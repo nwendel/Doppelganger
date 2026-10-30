@@ -1,0 +1,255 @@
+using Doppelganger.Tests.Contracts;
+
+namespace Doppelganger.Tests;
+
+public class SetupTests
+{
+    [Fact]
+    public void Mock_only_shows_mock_members()
+    {
+        var members = typeof(Mock<ICalculator>)
+            .GetMembers(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly)
+            .Where(static m => m is not System.Reflection.MethodInfo { IsSpecialName: true })
+            .Where(static m => m.GetCustomAttributes(typeof(System.ComponentModel.EditorBrowsableAttribute), false).Length == 0)
+            .Select(static m => m.Name)
+            .Distinct()
+            .Order();
+
+        Assert.Equal(["Instance", "Raise", "Setup", "Verify", "VerifyNoOtherCalls"], members);
+    }
+
+    [Fact]
+    public void Returns_value_for_matching_arguments()
+    {
+        var mock = Mock.Of<ICalculator>();
+        var calculator = mock.Instance;
+        mock.Setup(b => b.Add(1, 2).Returns(3));
+
+        Assert.Equal(3, calculator.Add(1, 2));
+        Assert.Equal(0, calculator.Add(2, 2));
+    }
+
+    [Fact]
+    public void Arguments_can_come_from_variables()
+    {
+        var (first, second) = (1, 2);
+        var mock = Mock.Of<ICalculator>();
+        var calculator = mock.Instance;
+        mock.Setup(b => b.Add(first, second + 1).Returns(4));
+
+        Assert.Equal(4, calculator.Add(1, 3));
+    }
+
+    [Fact]
+    public void Matches_with_It()
+    {
+        var mock = Mock.Of<ICalculator>();
+        var calculator = mock.Instance;
+        mock.Setup(b => b.Add(It.IsAny<int>(), It.Is<int>(v => v > 10)).Returns(100));
+
+        Assert.Equal(100, calculator.Add(5, 11));
+        Assert.Equal(0, calculator.Add(5, 10));
+    }
+
+    [Fact]
+    public void Latest_setup_wins()
+    {
+        var mock = Mock.Of<ICalculator>();
+        var calculator = mock.Instance;
+        mock.Setup(b => b.Add(It.IsAny<int>(), It.IsAny<int>()).Returns(1));
+        mock.Setup(b => b.Add(1, 2).Returns(2));
+
+        Assert.Equal(2, calculator.Add(1, 2));
+        Assert.Equal(1, calculator.Add(3, 4));
+
+        mock.Setup(b => b.Add(It.IsAny<int>(), It.IsAny<int>()).Returns(3));
+        Assert.Equal(3, calculator.Add(1, 2));
+    }
+
+    [Fact]
+    public void Returns_from_function_of_arguments()
+    {
+        var mock = Mock.Of<ICalculator>();
+        var calculator = mock.Instance;
+        mock.Setup(b => b.Add(It.IsAny<int>(), It.IsAny<int>()).Returns((int first, int second) => first + second));
+
+        Assert.Equal(7, calculator.Add(3, 4));
+    }
+
+    [Fact]
+    public void Returns_function_is_called_on_every_call()
+    {
+        var count = 0;
+        var mock = Mock.Of<ICalculator>();
+        var calculator = mock.Instance;
+        mock.Setup(b => b.Add(1, 2).Returns((_, _) => ++count));
+
+        calculator.Add(1, 2);
+        Assert.Equal(2, calculator.Add(1, 2));
+    }
+
+    // The analyzer reports block lambdas at compile time; these tests cover the runtime checks behind it
+#pragma warning disable DOPPEL001
+    [Fact]
+    public void A_setup_has_one_response()
+    {
+        var mock = Mock.Of<ICalculator>();
+
+        Assert.Throws<MockException>(() => mock.Setup(b =>
+        {
+            var setup = b.Add(1, 2);
+            setup.Returns(3);
+            return setup.Returns(4);
+        }));
+    }
+
+    [Fact]
+    public void A_setup_lambda_makes_one_setup()
+    {
+        var mock = Mock.Of<ICalculator>();
+
+        var exception = Assert.Throws<MockException>(() => mock.Setup(b =>
+        {
+            b.Clear();
+            return b.Add(1, 2).Returns(3);
+        }));
+        Assert.Contains("must make one call on the mock", exception.Message, StringComparison.Ordinal);
+    }
+#pragma warning restore DOPPEL001
+
+    [Fact]
+    public void A_setup_lambda_returns_its_setup()
+    {
+        var mock = Mock.Of<ICalculator>();
+        var other = Mock.Of<ICalculator>();
+        ICompletedSetup? completed = null;
+        other.Setup(b => completed = b.Clear());
+
+        var exception = Assert.Throws<MockException>(() => mock.Setup(_ => completed!));
+        Assert.Contains("must make one call on the mock", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Throws_exception()
+    {
+        var mock = Mock.Of<ICalculator>();
+        var calculator = mock.Instance;
+        mock.Setup(b => b.Clear().Throws(new InvalidOperationException("nope")));
+
+        var exception = Assert.Throws<InvalidOperationException>(calculator.Clear);
+        Assert.Equal("nope", exception.Message);
+    }
+
+    [Fact]
+    public void Callback_runs_with_arguments()
+    {
+        string? saved = null;
+        var repositoryMock = Mock.Of<IRepository<string>>();
+        var repository = repositoryMock.Instance;
+        repositoryMock.Setup(b => b.Save(It.IsAny<string>()).Callback((string item) => saved = item));
+
+        repository.Save("a");
+
+        Assert.Equal("a", saved);
+    }
+
+    [Fact]
+    public void Exceptions_from_delegates_reach_the_caller()
+    {
+        var mock = Mock.Of<ICalculator>();
+        var calculator = mock.Instance;
+        mock.Setup(b => b.Clear().Callback(() => throw new InvalidOperationException()));
+
+        Assert.Throws<InvalidOperationException>(calculator.Clear);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void Matchers_and_values_can_be_mixed(int value)
+    {
+        var mock = Mock.Of<ICalculator>();
+        var calculator = mock.Instance;
+        mock.Setup(b => b.Add(value, It.IsAny<int>()).Returns(5));
+        mock.Setup(b => b.Add(It.IsAny<int>(), value).Returns(6));
+
+        Assert.Equal(5, calculator.Add(value, 9));
+        Assert.Equal(6, calculator.Add(9, value));
+        Assert.Equal(0, calculator.Add(9, 9));
+    }
+
+    [Fact]
+    public void Out_arguments_get_a_plain_value()
+    {
+        var mock = Mock.Of<ICalculator>();
+        var calculator = mock.Instance;
+        mock.Setup(b => b.TryParse("1", 42).Returns(true));
+
+        Assert.True(calculator.TryParse("1", out var value));
+        Assert.Equal(42, value);
+        Assert.False(calculator.TryParse("2", out value));
+        Assert.Equal(0, value);
+    }
+
+    [Fact]
+    public void Out_arguments_match_anything()
+    {
+        var mock = Mock.Of<ICalculator>();
+        var calculator = mock.Instance;
+        mock.Setup(b => b.TryParse(It.IsAny<string>(), It.IsAny<int>()).Returns(true));
+
+        Assert.True(calculator.TryParse("1", out var value));
+        Assert.Equal(0, value);
+        mock.Verify(c => c.TryParse("1", It.IsAny<int>()), Times.Once);
+    }
+
+    [Fact]
+    public void Ref_arguments_are_matched_by_their_value()
+    {
+        var mock = Mock.Of<ICalculator>();
+        var calculator = mock.Instance;
+        mock.Setup(b => b.Accumulate(5, 1).Returns(true));
+
+        var current = 5;
+        Assert.True(calculator.Accumulate(ref current, 1));
+        current = 6;
+        Assert.False(calculator.Accumulate(ref current, 1));
+        Assert.Equal(6, current);
+    }
+
+    [Fact]
+    public void Out_arguments_can_be_computed_from_the_inputs()
+    {
+        var mock = Mock.Of<ICalculator>();
+        var calculator = mock.Instance;
+        mock.Setup(b => b.TryParse(It.IsAny<string>(), It.IsAny<int>()).Returns((string text, out int value) => int.TryParse(text, out value)));
+
+        Assert.True(calculator.TryParse("12", out var value));
+        Assert.Equal(12, value);
+        Assert.False(calculator.TryParse("x", out _));
+    }
+
+    [Fact]
+    public void Ref_arguments_can_be_assigned()
+    {
+        var mock = Mock.Of<ICalculator>();
+        var calculator = mock.Instance;
+        mock.Setup(b => b.Accumulate(It.IsAny<int>(), It.IsAny<int>()).Returns((ref int total, int value) =>
+        {
+            total += value;
+            return true;
+        }));
+
+        var current = 5;
+        Assert.True(calculator.Accumulate(ref current, 2));
+        Assert.Equal(7, current);
+    }
+
+    [Fact]
+    public void Out_arguments_take_no_predicates()
+    {
+        var mock = Mock.Of<ICalculator>();
+
+        Assert.Throws<MockException>(() => mock.Setup(b => b.TryParse("1", It.Is<int>(v => v > 1)).Returns(true)));
+    }
+}

@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <!-- Referenced as plain assemblies so tests can run the generator and the analyzer directly over a compilation -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Doppelganger\Doppelganger.csproj" />
+    <ProjectReference Include="..\..\src\Doppelganger.Analyzers\Doppelganger.Analyzers.csproj" />
+    <ProjectReference Include="..\..\src\Doppelganger.Generator\Doppelganger.Generator.csproj" />
+  </ItemGroup>
+
+</Project>

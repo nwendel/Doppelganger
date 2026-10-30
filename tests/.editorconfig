@@ -1,0 +1,4 @@
+[*.cs]
+
+# CA1707: Identifiers should not contain underscores (test names use Method_Scenario_Result)
+dotnet_diagnostic.CA1707.severity = none

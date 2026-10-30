@@ -1,0 +1,35 @@
+using Doppelganger.Matching;
+using Mimics;
+
+namespace Doppelganger.Setups;
+
+/// <summary>
+/// A registered setup: a call matcher and the response to calls it matches.
+/// </summary>
+internal sealed class Setup(CallMatcher matcher, Response response)
+{
+    public CallMatcher Matcher { get; } = matcher;
+
+    /// <summary>
+    /// Responds to a matching call. Fixed <c>out</c> values are assigned first, so a delegate can still change them.
+    /// </summary>
+    public IMethodReturn Respond(IMethodInvocation invocation)
+    {
+        var arguments = invocation.Arguments.ToArray();
+        for (var i = 0; i < arguments.Length; i++)
+        {
+            if (Matcher.Arguments[i] is OutputMatcher output)
+            {
+                arguments[i] = output.Value;
+            }
+        }
+
+        return response(invocation, arguments);
+    }
+}
+
+/// <summary>
+/// Produces the result of a call from its invocation and its arguments. <c>out</c> and <c>ref</c> values left in
+/// the arguments reach the caller.
+/// </summary>
+internal delegate IMethodReturn Response(IMethodInvocation invocation, object?[] arguments);

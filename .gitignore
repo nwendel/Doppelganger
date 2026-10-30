@@ -1,0 +1,12 @@
+.vs/
+.vscode/
+.idea/
+bin/
+obj/
+artifacts/
+*.user
+*.suo
+TestResults/
+
+# Verify snapshot test output
+*.received.*

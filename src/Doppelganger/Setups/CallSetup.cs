@@ -1,0 +1,57 @@
+using System.Reflection;
+using System.Runtime.ExceptionServices;
+using Doppelganger.Generated;
+using Doppelganger.Matching;
+using Mimics;
+
+namespace Doppelganger.Setups;
+
+/// <summary>
+/// One call made in a <c>Setup</c> or <c>Verify</c> lambda. The call is recorded against the mock only once the
+/// lambda has returned, so a setup is complete before it is registered.
+/// </summary>
+internal abstract class CallSetup(Func<CallMatcher> record, object? root, ResultKind kind) : ICall
+{
+    private CallMatcher? _matcher;
+    private Response? _response;
+
+    /// <summary>
+    /// The member handle this setup came from: itself, or the property or indexer it sets.
+    /// </summary>
+    public object Root => root ?? this;
+
+    public CallMatcher Matcher => _matcher ??= record();
+
+    protected ResultKind Kind { get; } = kind;
+
+    /// <summary>
+    /// The response without <c>Returns</c>, <c>Callback</c> or <c>Throws</c>, or null when the setup needs one.
+    /// </summary>
+    protected abstract Response? DefaultResponse { get; }
+
+    public Setup CreateSetup()
+        => new(Matcher, _response ?? DefaultResponse ?? throw new MockException($"The setup of {Matcher} has no Returns or Throws."));
+
+    protected void SetResponse(Response response)
+    {
+        if (_response is not null)
+        {
+            throw new MockException("A setup has one response.");
+        }
+
+        _response = response;
+    }
+
+    protected static object? Invoke(Delegate function, object?[] arguments)
+    {
+        try
+        {
+            return function.DynamicInvoke(arguments);
+        }
+        catch (TargetInvocationException exception) when (exception.InnerException is not null)
+        {
+            ExceptionDispatchInfo.Throw(exception.InnerException);
+            throw;
+        }
+    }
+}
