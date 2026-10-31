@@ -14,6 +14,7 @@ namespace Doppelganger.Analyzers;
 public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
 {
     private const string _mockName = "Doppelganger.Mock<T>";
+    private const string _httpClientMockName = "Doppelganger.HttpClientMock";
     private const string _itName = "Doppelganger.It";
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [DoppelgangerDiagnostics.LambdaNotExpression, DoppelgangerDiagnostics.MatcherOutsideLambda];
@@ -103,10 +104,12 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
             && IsArgumentOfMember(context, call);
     }
 
-    // The mock's members, and the setters of its properties and indexers, which take arguments
+    // The mock's members, and the setters of its properties and indexers, which take arguments. They are recognized by
+    // name rather than by their type parameters, which grow as setups gain features
     private static bool IsMemberReceiver(ITypeSymbol? type)
         => type is INamedTypeSymbol named
-            && new[] { named }.Concat(named.AllInterfaces).Any(static t => t.OriginalDefinition.ToDisplayString() is "Doppelganger.IMockedMembers<T>" or "Doppelganger.IPropertySetter<TValue>" or "Doppelganger.IIndexerSetter<TValue, TSetAction>");
+            && new[] { named }.Concat(named.AllInterfaces).Any(static t => t.ContainingNamespace?.ToDisplayString() == "Doppelganger"
+                && t.Name is "IMockedMembers" or "IHttpRequests" or "IPropertySetter" or "IIndexerSetter");
 
     private static bool IsFailedSetupOrVerify(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation)
     {
@@ -115,14 +118,14 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
     }
 
     private static bool IsSetupOrVerifyMethod(IMethodSymbol method)
-        => method.Name is "Setup" or "Verify" && method.ContainingType?.OriginalDefinition.ToDisplayString() == _mockName;
+        => method.Name is "Setup" or "Verify" && IsMock(method.ContainingType);
 
     private static bool IsSetupOrVerify(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation, out IMethodSymbol method)
     {
         method = null!;
         if (context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken).Symbol is not IMethodSymbol symbol
             || symbol.Name is not ("Setup" or "Verify")
-            || symbol.ContainingType?.OriginalDefinition.ToDisplayString() != _mockName)
+            || !IsMock(symbol.ContainingType))
         {
             return false;
         }
@@ -130,4 +133,8 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
         method = symbol;
         return true;
     }
+
+    // Mock<T>, and HttpClientMock from Doppelganger.HttpClient, whose lambdas work the same way
+    private static bool IsMock(INamedTypeSymbol? type)
+        => type?.OriginalDefinition.ToDisplayString() is _mockName or _httpClientMockName;
 }

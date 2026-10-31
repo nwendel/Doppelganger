@@ -12,11 +12,11 @@ public class ValueCallbackTests
         var names = new List<string?>();
         mock.Setup(b => b.Authenticate(It.IsAny<string[]>()).Callback(n => names.AddRange(n)));
         world.Setup(b => b.Users().Callback(() => names.Add("users")));
-        world.Setup(b => b.FindNameAsync(It.IsAny<int>()).Callback(id => names.Add($"{id}")));
+        world.Setup(b => b.LookUpNameAsync(It.IsAny<int>()).Callback(id => names.Add($"{id}")));
 
         Assert.False(mock.Instance.Authenticate("a", "b"));
         Assert.Empty(world.Instance.Users());
-        Assert.Null(await world.Instance.FindNameAsync(7));
+        Assert.Null(await world.Instance.LookUpNameAsync(7));
         Assert.Equal(["a", "b", "users", "7"], names);
     }
 

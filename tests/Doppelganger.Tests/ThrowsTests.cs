@@ -75,7 +75,7 @@ public class ThrowsTests
         Assert.True(name.IsFaulted);
         await Assert.ThrowsAsync<InvalidOperationException>(() => add);
         await Assert.ThrowsAsync<TimeoutException>(() => save);
-        await Assert.ThrowsAsync<FormatException>(async () => await name);
+        await Assert.ThrowsAsync<FormatException>(name.AsTask);
         Assert.Equal("3+4", (await Assert.ThrowsAsync<ArgumentException>(() => calculator.AddAsync(3, 4))).Message);
     }
 
@@ -86,12 +86,12 @@ public class ThrowsTests
         var calculator = mock.Instance;
         mock.Setup(b => b.Name.Throws<InvalidOperationException>());
         mock.Setup(b => b.Name.Set(It.IsAny<string?>()).ThrowsUsing(value => new ArgumentException(value)));
-        mock.Setup(b => b.Indexer(It.IsAny<int>()).ThrowsUsing(index => new IndexOutOfRangeException($"{index}")));
+        mock.Setup(b => b.Indexer(It.IsAny<int>()).ThrowsUsing(index => new ArgumentOutOfRangeException(nameof(index), index, "Out of range.")));
         mock.Setup(b => b.Indexer(1).Set(It.IsAny<int>()).ThrowsUsing((index, value) => new ArgumentException($"{index}={value}")));
 
         Assert.Throws<InvalidOperationException>(() => calculator.Name);
         Assert.Equal("a", Assert.Throws<ArgumentException>(() => calculator.Name = "a").Message);
-        Assert.Equal("5", Assert.Throws<IndexOutOfRangeException>(() => calculator[5]).Message);
+        Assert.Equal(5, Assert.Throws<ArgumentOutOfRangeException>(() => calculator[5]).ActualValue);
         Assert.Equal("1=2", Assert.Throws<ArgumentException>(() => calculator[1] = 2).Message);
     }
 

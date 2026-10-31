@@ -186,7 +186,7 @@ public class SimulacrumTests
         Assert.Empty(collections.ConcreteList());
         Assert.Empty(collections.ConcreteDictionary());
         Assert.Empty(collections.ConcreteSet());
-        Assert.Empty(await collections.ListAsync());
+        Assert.Empty(await collections.ReadListAsync());
         Assert.Empty(await collections.EnumerableValueAsync());
         await collections.CompletedValueAsync();
         Assert.Equal(0, await collections.NumberValueAsync());

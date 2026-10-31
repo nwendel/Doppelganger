@@ -113,6 +113,49 @@ calculator.VerifyNoOtherCalls();
 - `mock.Raise(x => x.Changed += null, args)` calls the subscribed handlers. For `(object sender, ...)` events the
   sender is always the mock, so only the remaining arguments are passed.
 
+## HttpClient
+
+The `Doppelganger.HttpClient` package mocks `HttpClient` the same way.
+
+```csharp
+var http = Mock.OfHttpClient();
+
+http.Setup(r => r.Get("users/1").Returns(HttpStatusCode.OK, new User(1, "Ada")));
+http.Setup(r => r.Post("users", It.Is<CreateUser>(u => u.Name == "Bob")).Returns(HttpStatusCode.Created));
+http.Setup(r => r.Put("users/1", new { name = "Ada L" }).Returns(HttpStatusCode.NoContent));
+http.Setup(r => r.Delete(It.IsAny<string>()).Throws<HttpRequestException>());
+http.Setup(r => r.Get("report").ReturnsUsing(url => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("a,b") }));
+http.Setup(r => r.Send(It.Is<HttpRequestMessage>(m => m.Headers.Authorization == null)).Returns(HttpStatusCode.Unauthorized));
+
+var sut = new UserService(http.Instance);
+await sut.Rename(1, "Ada L");
+
+http.Verify(r => r.Put("users/1", It.IsAny<UpdateUser>()), Times.Once);
+http.VerifyNoOtherCalls();
+```
+
+- `Mock.OfHttpClient()` returns an `HttpClientMock` with `Instance`, `Setup`, `Verify` and `VerifyNoOtherCalls`, loose by
+  default. `Instance` has the base address `http://localhost/`, and disposing it does nothing, so a mocked factory can hand
+  it out again.
+- Requests are `Get(url)`, `Delete(url)`, `Post(url, body)`, `Put(url, body)` and `Patch(url, body)`. A body is required:
+  `It.IsAny<T>()` matches any JSON body of that type. `Send(It.Is<HttpRequestMessage>(...))` covers everything else, such
+  as headers, other methods and bodies that are not JSON. It takes a matcher, never a plain request.
+- A URL is absolute, or relative to `Instance.BaseAddress`, and is compared with the whole URL, query string included. A
+  URL matcher gets the absolute URL.
+- A plain body is compared with the request's body as JSON, so records, classes and anonymous objects work. A body matcher
+  gets the body deserialized to its type, and a body that can't be deserialized doesn't match. JSON uses the web defaults,
+  as `ReadFromJsonAsync` does.
+- Every request needs one response: `Returns(status)` with an empty body, `Returns(status, value)` with a JSON body,
+  `ReturnsUsing` for anything else, or `Throws`, `Throws<TException>()` and `ThrowsUsing`, which fault the task. There is
+  no `Returns(HttpResponseMessage)`, because a response can be read only once. `Callback` may come first.
+- `ReturnsUsing`, `Callback` and `ThrowsUsing` take either the request member's parameters (`url` for `Get` and
+  `Delete`, `(url, body)` with the deserialized body for `Post`, `Put` and `Patch`) or the `HttpRequestMessage`. A
+  lambda with one untyped parameter gets the member's parameters, so on `Get` and `Delete` the request form is written
+  `(HttpRequestMessage request) => ...`. The request's content is buffered, so the code under test and the delegates can
+  all read it.
+- The latest matching setup wins, and setups are not used up. Loose mocks answer requests without a setup with
+  `404 Not Found`, and strict mocks throw a `MockException`.
+
 ## How it works
 
 `Mock.Of<T>()` is a `[SimulacrumGenerator]` method, so the Simulacra generator emits a simulacrum for every interface it is
@@ -164,6 +207,8 @@ is reported by its generator, and gets no generated member.
 | `src/Doppelganger.Generator` | Generates the members of each mocked interface for `Setup` and `Verify` (netstandard2.0). |
 | `src/Simulacra`, `src/Simulacra.Generator` | The proxy runtime and its generator. See [its README](src/Simulacra/README.md). |
 | `src/Doppelganger.Analyzers` | The Roslyn analyzer for `Setup` and `Verify` lambdas (netstandard2.0). |
+| `src/Doppelganger.HttpClient` | `Mock.OfHttpClient()`, packed as `Doppelganger.HttpClient`, which depends on `Doppelganger`. Nothing is generated. |
+| `tests/Doppelganger.HttpClient.Tests` | Tests of the HttpClient mock. |
 | `tests/Doppelganger.Tests` | Tests, with both generators and the analyzer referenced as analyzers. |
 | `tests/Doppelganger.Generator.Tests` | Snapshot tests of the generated code, using Verify. Snapshots are in `Snapshots/`. |
 | `tests/Doppelganger.Analyzers.Tests` | Runs the generator and analyzer over small compilations, and checks what does not compile. |

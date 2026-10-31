@@ -67,14 +67,14 @@ public class GenericTypeArgumentTests
         var consents = mock.Instance;
         var plain = new ConsentTemplate("plain");
         mock.Setup(b => b.Get<ConsentTemplate>().Returns(plain));
-        mock.Setup(b => b.GetAsync<ConsentTemplate>().Returns(new CustomConsentTemplate("custom")));
+        mock.Setup(b => b.LoadAsync<ConsentTemplate>().Returns(new CustomConsentTemplate("custom")));
 
         Assert.Same(plain, consents.Get<ConsentTemplate>());
         Assert.Null(consents.Get<CustomConsentTemplate>());
-        Assert.Equal("custom", (await consents.GetAsync<CustomConsentTemplate>())?.Name);
+        Assert.Equal("custom", (await consents.LoadAsync<CustomConsentTemplate>())?.Name);
 
-        mock.Setup(b => b.GetAsync<ConsentTemplate>().Throws(new InvalidOperationException()));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => consents.GetAsync<CustomConsentTemplate>());
+        mock.Setup(b => b.LoadAsync<ConsentTemplate>().Throws(new InvalidOperationException()));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => consents.LoadAsync<CustomConsentTemplate>());
     }
 
     [Fact]

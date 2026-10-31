@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
+using Doppelganger.Generator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Doppelganger.Generator;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Doppelganger.Analyzers.Tests;
@@ -14,12 +14,13 @@ internal static class AnalyzerRunner
             .Split(Path.PathSeparator)
             .Select(static path => MetadataReference.CreateFromFile(path)),
         MetadataReference.CreateFromFile(typeof(Mock).Assembly.Location),
+        MetadataReference.CreateFromFile(typeof(HttpClientMock).Assembly.Location),
         MetadataReference.CreateFromFile(typeof(Simulacra.Simulacrum).Assembly.Location),
     ];
 
     /// <summary>
     /// Compiles <paramref name="body"/> as the body of a test method, with a <c>Mock&lt;ICalculator&gt;</c> in scope as <c>mock</c>
-    /// and its instance as <c>calculator</c>, and returns the IDs of the analyzer diagnostics.
+    /// and its instance as <c>calculator</c>, and an <c>HttpClientMock</c> as <c>http</c>, and returns the IDs of the analyzer diagnostics.
     /// </summary>
     public static async Task<string[]> RunAsync(string body, string usings = "")
     {
@@ -29,7 +30,8 @@ internal static class AnalyzerRunner
 
         var diagnostics = await compilation
             .WithAnalyzers([new MockUsageAnalyzer()])
-            .GetAnalyzerDiagnosticsAsync();
+            .GetAnalyzerDiagnosticsAsync()
+            .ConfigureAwait(false);
 
         return [.. diagnostics.Select(static d => d.Id).Order()];
     }
@@ -41,7 +43,8 @@ internal static class AnalyzerRunner
     {
         var diagnostics = await Compile(body, string.Empty)
             .WithAnalyzers([new MockUsageAnalyzer()])
-            .GetAnalyzerDiagnosticsAsync();
+            .GetAnalyzerDiagnosticsAsync()
+            .ConfigureAwait(false);
 
         return [.. diagnostics.Select(static d => d.Id).Order()];
     }
@@ -75,7 +78,7 @@ internal static class AnalyzerRunner
 
             public static class Usage
             {
-                public static void Run(Mock<ICalculator> mock)
+                public static void Run(Mock<ICalculator> mock, HttpClientMock http)
                 {
                     var calculator = mock.Instance;
                     {{body}}

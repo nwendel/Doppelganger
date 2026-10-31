@@ -11,7 +11,7 @@ public interface IConsents
     T? Get<T>()
         where T : ConsentTemplate;
 
-    Task<T?> GetAsync<T>()
+    Task<T?> LoadAsync<T>()
         where T : ConsentTemplate;
 
     int Count<T>();

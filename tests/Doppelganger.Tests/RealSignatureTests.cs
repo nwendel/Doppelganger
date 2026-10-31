@@ -96,13 +96,13 @@ public class RealSignatureTests
         mock.Setup(b => b.FindName(1).Returns(null));
         mock.Setup(b => b.FindAge(1).Returns(null));
         mock.Setup(b => b.FindUser(1).Returns(null));
-        mock.Setup(b => b.FindNameAsync(1).Returns(null));
+        mock.Setup(b => b.LookUpNameAsync(1).Returns(null));
         mock.Setup(b => b.FindName(2).ReturnsUsing(id => $"name {id}"));
 
         Assert.Null(world.FindName(1));
         Assert.Null(world.FindAge(1));
         Assert.Null(world.FindUser(1));
-        Assert.Null(await world.FindNameAsync(1));
+        Assert.Null(await world.LookUpNameAsync(1));
         Assert.Equal("name 2", world.FindName(2));
     }
 
@@ -170,7 +170,9 @@ public class RealSignatureTests
     {
         var mock = Mock.Of<ICalculator>();
 
+#pragma warning disable DOPPEL002 // The misuse the analyzer reports is what the test checks at runtime
         var exception = Assert.Throws<MockException>(() => mock.Setup(b => b.Add(1, 2).Returns(It.IsAny<int>())));
+#pragma warning restore DOPPEL002
         Assert.Contains("outside the arguments", exception.Message, StringComparison.Ordinal);
     }
 }

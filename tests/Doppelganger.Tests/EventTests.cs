@@ -5,7 +5,7 @@ namespace Doppelganger.Tests;
 public class EventTests
 {
     [Fact]
-    public void Raise_passes_the_mock_as_sender()
+    public void Raising_passes_the_mock_as_sender()
     {
         var mock = Mock.Of<ICalculator>();
         var calculator = mock.Instance;
@@ -18,7 +18,7 @@ public class EventTests
     }
 
     [Fact]
-    public void Raise_rejects_an_explicit_sender()
+    public void Raising_rejects_an_explicit_sender()
     {
         var mock = Mock.Of<ICalculator>();
         var calculator = mock.Instance;
@@ -27,7 +27,7 @@ public class EventTests
     }
 
     [Fact]
-    public void Raise_event_without_sender()
+    public void Raising_an_event_without_sender()
     {
         var mock = Mock.Of<ICalculator>();
         var calculator = mock.Instance;

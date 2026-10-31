@@ -20,6 +20,7 @@
   <!-- Referenced as plain assemblies so tests can run the generator and the analyzer directly over a compilation -->
   <ItemGroup>
     <ProjectReference Include="..\..\src\Doppelganger\Doppelganger.csproj" />
+    <ProjectReference Include="..\..\src\Doppelganger.HttpClient\Doppelganger.HttpClient.csproj" />
     <ProjectReference Include="..\..\src\Doppelganger.Analyzers\Doppelganger.Analyzers.csproj" />
     <ProjectReference Include="..\..\src\Doppelganger.Generator\Doppelganger.Generator.csproj" />
   </ItemGroup>

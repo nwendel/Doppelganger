@@ -20,7 +20,7 @@ public interface IRealWorld
 
     User? FindUser(int id);
 
-    Task<string?> FindNameAsync(int id);
+    Task<string?> LookUpNameAsync(int id);
 
     bool TryGet(string key, out string? value);
 

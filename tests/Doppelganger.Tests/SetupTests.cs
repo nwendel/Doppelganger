@@ -261,6 +261,8 @@ public class SetupTests
     {
         var mock = Mock.Of<ICalculator>();
 
+#pragma warning disable DOPPEL002 // The misuse the analyzer reports is what the test checks at runtime
         Assert.Throws<MockException>(() => mock.Setup(b => b.TryParse("1", out It.Out(It.Is<int>(v => v > 1))).Returns(true)));
+#pragma warning restore DOPPEL002
     }
 }

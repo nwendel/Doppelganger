@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>Doppelganger.HttpClient</PackageId>
+    <Description>Doppelganger.HttpClient - mocks HttpClient with Doppelganger's setups and verifications</Description>
+    <RootNamespace>Doppelganger</RootNamespace>
+  </PropertyGroup>
+
+  <!-- PrivateAssets="none" so the package dependency brings Doppelganger's generator, analyzer and build files along -->
+  <ItemGroup>
+    <ProjectReference Include="..\Doppelganger\Doppelganger.csproj" PrivateAssets="none" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Doppelganger.HttpClient.Tests" />
+  </ItemGroup>
+
+</Project>
