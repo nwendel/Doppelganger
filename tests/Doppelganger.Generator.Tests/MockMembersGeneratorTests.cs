@@ -120,7 +120,6 @@ public class MockMembersGeneratorTests
 
             public interface IService
             {
-                int Sum(params int[] values);
                 ref int Find(int id);
                 int Length(ReadOnlySpan<char> text);
                 static int Create() => 0;
@@ -132,6 +131,453 @@ public class MockMembersGeneratorTests
             public static class Usage
             {
                 public static void Create() => Mock.Of<IService>();
+            }
+            """));
+
+    [Fact]
+    public void Interfaces_with_more_members_than_the_template_loop_limit()
+    {
+        var members = string.Join(Environment.NewLine, Enumerable.Range(0, 1200).Select(static i => $"    global::System.Collections.Generic.Dictionary<string, global::System.Collections.Generic.List<int>> Method{i}(string first, int second, global::System.Collections.Generic.IReadOnlyList<string> third, long fourth, global::System.Collections.Generic.Dictionary<string, global::System.Collections.Generic.List<int>> fifth);"));
+        var sources = GeneratorRunner.RunSources($$"""
+            using Doppelganger;
+
+            namespace Tests;
+
+            public interface IHuge
+            {
+            {{members}}
+            }
+
+            public static class Usage
+            {
+                public static void Create() => Mock.Of<IHuge>();
+            }
+            """);
+
+        var text = Assert.Single(sources).Value;
+        Assert.Contains("Method0(", text, StringComparison.Ordinal);
+        Assert.Contains("Method1199(", text, StringComparison.Ordinal);
+
+        // Past Scriban's default output limit of 1 MB, which would truncate the source
+        Assert.True(text.Length > 1024 * 1024, $"Only {text.Length} characters were generated.");
+    }
+
+    [Fact]
+    public Task Params_parameters()
+        => Verify(GeneratorRunner.Run("""
+            using System.Collections.Generic;
+            using Doppelganger;
+
+            namespace Tests;
+
+            public interface IService
+            {
+                bool Authenticate(params string[] names);
+                void Log(string format, params object?[] args);
+                int Sum(params IEnumerable<int> values);
+                void Delete(string form, int version = 1, params int[] ids);
+                T First<T>(params T[] items);
+            }
+
+            public static class Usage
+            {
+                public static void Create()
+                {
+                    var mock = Mock.Of<IService>();
+                    mock.Setup(b => b.Authenticate(It.IsAny<string[]>()).Returns(true));
+                    mock.Setup(b => b.Authenticate(new[] { "a", "b" }).Returns(true));
+                    mock.Setup(b => b.Log("x"));
+                    mock.Verify(c => c.Sum(It.IsAny<IEnumerable<int>>()), Times.Never);
+                    mock.Setup(b => b.Authenticate().Returns(true));
+                    mock.Setup(b => b.Authenticate(null!).Returns(true));
+                    mock.Setup(b => b.Authenticate("a").Returns(true));
+                    mock.Setup(b => b.Authenticate("a", It.IsAny<string>()).Returns(true));
+                    mock.Setup(b => b.Log("x", 1, null, It.IsAny<object?>()));
+                    mock.Setup(b => b.Log("x", new object?[] { 1 }));
+                    mock.Verify(c => c.Sum(1, 2), Times.Never);
+                    mock.Setup(b => b.Delete("form"));
+                    mock.Setup(b => b.Delete("form", 2, 3, 4));
+                    mock.Setup(b => b.First<int>(1, 2).Returns(1));
+                }
+            }
+            """));
+
+    [Fact]
+    public Task Optional_parameters_keep_their_defaults()
+        => Verify(GeneratorRunner.Run("""
+            using System.Threading;
+            using System.Threading.Tasks;
+            using Doppelganger;
+
+            namespace Tests;
+
+            public enum Level { Low, High }
+
+            public interface IService
+            {
+                Task SaveAsync(string name, CancellationToken cancellationToken = default);
+                void Log(string message, int level = 3, string? category = null, Level kind = Level.High, char separator = '\n',
+                    double ratio = 1.5, float scale = 2.5f, decimal price = 1.25m, int? limit = 5, bool enabled = true, long offset = -1,
+                    string text = "a \"quoted\" text", double missing = double.NaN, Level? optionalKind = null, object? state = null);
+                T Get<T>(T fallback = default!);
+            }
+
+            public static class Usage
+            {
+                public static void Create()
+                {
+                    var mock = Mock.Of<IService>();
+                    mock.Setup(b => b.SaveAsync("x"));
+                    mock.Setup(b => b.Log("x"));
+                    mock.Setup(b => b.Log("x", level: 4, enabled: false));
+                    mock.Verify(c => c.Get<int>(), Times.Never);
+                }
+            }
+            """));
+
+    [Fact]
+    public Task Nullable_annotations_are_kept()
+        => Verify(GeneratorRunner.Run("""
+            using System;
+            using System.Collections.Generic;
+            using System.Threading.Tasks;
+            using Doppelganger;
+
+            namespace Tests;
+
+            public interface IService
+            {
+                string? Name { get; set; }
+                string Id { get; set; }
+                string? this[string? key] { get; set; }
+                string? Find(string? key, string required);
+                Task<string?> FindAsync(string? key);
+                List<string?>? Values(Dictionary<string, string?>? map);
+                bool TryGet(string? key, out string? value);
+                T? Default<T>(T? value);
+                T Pick<T, TKey>(TKey? key) where T : class? where TKey : notnull, IComparable<TKey>?;
+            }
+
+            public interface IStore<T>
+            {
+                T Get(T fallback);
+            }
+
+            public interface INames : IStore<string?>
+            {
+            }
+
+            #nullable disable
+            public interface ILegacy
+            {
+                string Name { get; set; }
+                string Find(string key, out string value);
+                List<string> Values(string[] keys);
+            }
+            #nullable restore
+
+            public static class Usage
+            {
+                public static void Create()
+                {
+                    var mock = Mock.Of<IService>();
+                    mock.Setup(b => b.Find(null, "x").Returns((string?)null));
+                    mock.Setup(b => b.Find(null, "x").ReturnsUsing((string? key, string required) => key));
+                    mock.Setup(b => b.FindAsync(null).Returns((string?)null));
+                    mock.Setup(b => b.Name.Returns((string?)null));
+                    mock.Setup(b => b.Indexer(null).Returns((string?)null));
+                    mock.Setup(b => b.Values(null).Returns(new List<string?> { null }));
+                    mock.Setup(b => b.Default<string>(null).Returns((string?)null));
+
+                    var names = Mock.Of<INames>();
+                    names.Setup(b => b.Get(null).Returns((string?)null));
+
+                    var legacy = Mock.Of<ILegacy>();
+                    string? none = null;
+                    legacy.Setup(b => b.Name.Returns(none));
+                    legacy.Setup(b => b.Find(none, out _).Returns(none));
+                    legacy.Setup(b => b.Values(null).Returns(default(List<string>)));
+                }
+            }
+            """));
+
+    [Fact]
+    public Task Generic_base_interfaces_are_generated_for_their_construction()
+        => Verify(GeneratorRunner.Run("""
+            using System.Collections.Generic;
+            using Doppelganger;
+
+            namespace Tests;
+
+            public interface IEntity<TKey> { TKey Id { get; } }
+
+            public interface IRepository<T, TKey> where T : class, IEntity<TKey> where TKey : notnull
+            {
+                void Add(T item);
+                T? Get(TKey id);
+                IReadOnlyList<T> Find(System.Func<T, bool> predicate);
+            }
+
+            public sealed class ScheduledAction : IEntity<int> { public int Id { get; set; } }
+
+            public sealed class Customer : IEntity<string> { public string Id { get; set; } = ""; }
+
+            public interface IScheduledActionRepository : IRepository<ScheduledAction, int>
+            {
+                int Count();
+            }
+
+            public interface ICustomerRepository : IRepository<Customer, string>
+            {
+            }
+
+            public interface IHandler<T>
+            {
+                void Handle(T value);
+            }
+
+            public interface IHandlers : IHandler<int>, IHandler<string>
+            {
+            }
+
+            public static class Usage
+            {
+                public static void Create()
+                {
+                    var mock = Mock.Of<IScheduledActionRepository>();
+                    mock.Setup(b => b.Get(1).Returns(new ScheduledAction()));
+                    mock.Setup(b => b.Add(It.IsAny<ScheduledAction>()));
+                    mock.Verify(c => c.Find(It.IsAny<System.Func<ScheduledAction, bool>>()), Times.Never);
+
+                    var customers = Mock.Of<ICustomerRepository>();
+                    customers.Setup(b => b.Get("a").Returns(new Customer()));
+
+                    var open = Mock.Of<IRepository<ScheduledAction, int>>();
+                    open.Setup(b => b.Get(1).Returns(new ScheduledAction()));
+
+                    var handlers = Mock.Of<IHandlers>();
+                    handlers.Setup(b => b.Handle(1));
+                    handlers.Verify(c => c.Handle("a"), Times.Never);
+                }
+
+                public static void Open<T, TKey>() where T : class, IEntity<TKey> where TKey : notnull
+                {
+                    var mock = Mock.Of<IRepository<T, TKey>>();
+                    mock.Setup(b => b.Get(default!).Returns((T?)null));
+                }
+            }
+            """));
+
+    [Fact]
+    public Task Matchers_of_derived_types()
+        => Verify(GeneratorRunner.Run("""
+            using Doppelganger;
+
+            namespace Tests;
+
+            public class Command { }
+            public sealed class SaveCommand : Command { public string Name { get; set; } = ""; }
+            public interface IQuery<TResult> { }
+            public sealed class CountQuery : IQuery<int> { }
+
+            public interface IBus
+            {
+                void Execute(Command command);
+                bool Send(Command command, string channel, int priority = 0, Command? reply = null);
+                TResult Query<TResult>(IQuery<TResult> query);
+                void Store(object value, string key);
+                void Plain(string text, int count);
+                T Echo<T>(T value);
+                bool TryRun(Command command, out int result);
+            }
+
+            public static class Usage
+            {
+                public static void Create()
+                {
+                    var mock = Mock.Of<IBus>();
+                    var command = new Command();
+                    mock.Setup(b => b.Execute(It.Is<SaveCommand>(c => c.Name == "a")));
+                    mock.Setup(b => b.Execute(command));
+                    mock.Setup(b => b.Execute(null!));
+                    mock.Setup(b => b.Execute(It.IsAny<Command>()));
+                    mock.Setup(b => b.Send(command, "x").Returns(true));
+                    mock.Setup(b => b.Send(It.IsAny<SaveCommand>(), "x").Returns(true));
+                    mock.Setup(b => b.Send(It.IsAny<SaveCommand>(), "x", 1, It.IsAny<SaveCommand>()).Returns(true));
+                    mock.Setup(b => b.Query(It.IsAny<CountQuery>()).Returns(1));
+                    mock.Setup(b => b.Query<int>(It.IsAny<CountQuery>()).Returns(1));
+                    mock.Setup(b => b.Store(It.Is<SaveCommand>(c => c.Name == "a"), "key"));
+                    mock.Setup(b => b.Echo(It.IsAny<SaveCommand>()).Returns(new SaveCommand()));
+                    mock.Setup(b => b.TryRun(It.IsAny<SaveCommand>(), out It.Out(1)).Returns(true));
+                }
+            }
+            """));
+
+    [Fact]
+    public Task Overloads_with_the_same_arity_get_typed_placeholders()
+        => Verify(GeneratorRunner.Run("""
+            using System.Collections.Generic;
+            using Doppelganger;
+
+            namespace Tests;
+
+            public interface IService
+            {
+                string Describe(string value);
+                string Describe(object? value);
+                string Describe(int? value);
+                string Describe((int Count, string Name) value);
+                string Describe(int[] value);
+                string Describe(dynamic value, int marker);
+                string Describe(List<string?> value, int marker);
+                string Describe<T>(T value);
+                bool TryRead(out int value);
+                bool TryRead(out string? value);
+                bool TryRead(string? value);
+                int Measure(int value);
+                int Measure(in int value);
+                void Swap(int first, int second);
+                void Swap(ref int first, int second);
+                void Swap(int first, ref readonly int second);
+                void Add(int value, params int[] more);
+                void Add(long value, int other = 1);
+                string this[int index] { get; set; }
+                string this[string key] { get; set; }
+            }
+
+            public static class Usage
+            {
+                public static void Create()
+                {
+                    var mock = Mock.Of<IService>();
+                    mock.Setup(b => b.Describe(It.IsAny<string>()).Returns("string"));
+                    mock.Setup(b => b.Describe(It.IsAny<object?>()).Returns("object"));
+                    mock.Setup(b => b.Describe(It.IsAny<int?>()).Returns("int?"));
+                    mock.Setup(b => b.Describe<long>(1).Returns("generic"));
+                    mock.Setup(b => b.TryRead(It.Is<string?>("a")).Returns(true));
+                    mock.Setup(b => b.TryRead(out It.Out<string?>("a")).Returns(true));
+                    mock.Setup(b => b.Measure(1).Returns(1));
+                    mock.Setup(b => b.Measure(in It.Ref(1)).Returns(1));
+                    mock.Setup(b => b.Swap(1, 2));
+                    mock.Setup(b => b.Swap(ref It.Ref(1), 2));
+                    mock.Setup(b => b.Swap(1, in It.Ref(It.IsAny<int>())));
+                    mock.Setup(b => b.Indexer("a").Returns("a"));
+                    mock.Setup(b => b.Add(1L));
+                }
+            }
+            """));
+
+    [Fact]
+    public Task Experimental_and_obsolete_members_compile_without_warnings()
+        => Verify(GeneratorRunner.Run("""
+            using System;
+            using System.Diagnostics.CodeAnalysis;
+            using Doppelganger;
+
+            namespace Tests;
+
+            [Experimental("TEST001")]
+            public sealed class Preview { }
+
+            #pragma warning disable TEST001, CS0612, CS0618
+            public interface IService
+            {
+                Preview Create(Preview template);
+                [Experimental("TEST002")] void Try(int value);
+                [Obsolete] void Old(int value);
+                [Obsolete("Use New")] int Value { get; set; }
+            }
+
+            public static class Usage
+            {
+                public static void Create()
+                {
+                    var mock = Mock.Of<IService>();
+                    mock.Setup(b => b.Create(It.IsAny<Preview>()).Returns(new Preview()));
+                    mock.Setup(b => b.Try(1));
+                    mock.Setup(b => b.Old(1));
+                }
+            }
+            #pragma warning restore TEST001, CS0612, CS0618
+            """));
+
+    [Fact]
+    public Task Setup_member_calls_are_intercepted_with_their_matcher_positions()
+        => Verify(GeneratorRunner.Run("""
+            using System.Collections.Generic;
+            using Doppelganger;
+
+            namespace Tests;
+
+            public interface IService
+            {
+                int Add(int a, int b);
+                bool TryGet(string key, out int value);
+                void Update(ref int counter, int step);
+                void Delete(string form, params int[] ids);
+                T Convert<T>(T value) where T : struct;
+                string this[int index] { get; }
+            }
+
+            public interface IRepository<T>
+            {
+                void Save(T item, int version);
+            }
+
+            public interface IStrings : IRepository<string>
+            {
+            }
+
+            public static class Usage
+            {
+                public static void Create(int formId)
+                {
+                    var mock = Mock.Of<IService>();
+                    mock.Setup(b => b.Add(formId, It.IsAny<int>()).Returns(1));
+                    mock.Setup(b => b.Add(0, It.IsAny<int>()).Returns(2));
+                    mock.Setup(b => b.Add(It.IsAny<int>(), (It.Is<int>(v => v > 1))).Returns(3));
+                    mock.Setup(b => b.Add(1, 2).Returns(4));
+                    mock.Setup(b => b.Add(b: It.IsAny<int>(), a: 0).Returns(5));
+                    mock.Setup(b => b.TryGet(It.IsAny<string>(), out It.Out(5)).Returns(true));
+                    mock.Setup(b => b.Update(ref It.Ref(It.IsAny<int>()), 0));
+                    mock.Setup(b => b.Delete("form", 0, It.IsAny<int>()));
+                    mock.Setup(b => b.Delete("form", It.IsAny<int[]>()));
+                    mock.Setup(b => b.Convert(It.IsAny<int>()).Returns(1));
+                    mock.Setup(b => b.Indexer(It.IsAny<int>()).Returns("a"));
+                    mock.Verify(c => c.Add(formId, It.IsAny<int>()), Times.Once);
+
+                    var strings = Mock.Of<IStrings>();
+                    strings.Setup(b => b.Save(It.IsAny<string>(), 0));
+                }
+            }
+            """));
+
+    [Fact]
+    public Task Delegates_are_mocked_as_their_Invoke_method()
+        => Verify(GeneratorRunner.Run("""
+            using System;
+            using Doppelganger;
+
+            namespace Tests;
+
+            public interface IGenerator { }
+
+            public delegate IGenerator? Resolver(int type);
+
+            public delegate bool TryResolve(string key, out int value);
+
+            public static class Usage
+            {
+                public static void Create()
+                {
+                    var resolver = Mock.Of<Resolver>();
+                    resolver.Setup(x => x.Invoke(0).Returns(null));
+                    resolver.Setup(x => x.Invoke(It.IsAny<int>()).Throws<InvalidOperationException>());
+                    var tryResolve = Mock.Of<TryResolve>();
+                    tryResolve.Setup(x => x.Invoke(It.IsAny<string>(), out It.Out(1)).Returns(true));
+                    var func = Mock.Of<Func<int, string>>();
+                    func.Verify(x => x.Invoke(1), Times.Never);
+                }
             }
             """));
 

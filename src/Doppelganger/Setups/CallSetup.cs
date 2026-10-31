@@ -30,7 +30,13 @@ internal abstract class CallSetup(Func<CallMatcher> record, object? root, Result
     protected abstract Response? DefaultResponse { get; }
 
     public Setup CreateSetup()
-        => new(Matcher, _response ?? DefaultResponse ?? throw new MockException($"The setup of {Matcher} has no Returns or Throws."));
+        => new(Matcher, _response ?? DefaultResponse ?? throw new MockException($"The setup of {Matcher} has no Returns or Throws."), CanRespondTo);
+
+    /// <summary>
+    /// Whether the response fits a call of <paramref name="method"/>, which matched the setup's method or derives its
+    /// generic type arguments from it.
+    /// </summary>
+    protected virtual bool CanRespondTo(MethodInfo method) => true;
 
     protected void SetResponse(Response response)
     {

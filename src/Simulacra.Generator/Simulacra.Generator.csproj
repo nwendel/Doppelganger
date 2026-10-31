@@ -5,7 +5,20 @@
     <IsRoslynComponent>true</IsRoslynComponent>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <IsPackable>false</IsPackable>
+    <!-- Scriban is compiled into the generator from source, so it ships no extra assembly -->
+    <PackageScribanIncludeSource>true</PackageScribanIncludeSource>
+    <!-- Scriban's source uses trimming attributes, which PolySharp only generates when asked -->
+    <PolySharpIncludeRuntimeSupportedAttributes>true</PolySharpIncludeRuntimeSupportedAttributes>
   </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Templates\*.scriban" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- Formatting of signatures that both generators need -->
+  <ItemGroup>
+    <Compile Include="..\Shared\*.cs" Link="Shared\%(Filename)%(Extension)" />
+  </ItemGroup>
 
   <ItemGroup>
     <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
@@ -15,6 +28,10 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" PrivateAssets="all" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+    <!-- Scriban uses dynamic, which netstandard2.0 needs Microsoft.CSharp for; the compiler process provides it -->
+    <PackageReference Include="Microsoft.CSharp" PrivateAssets="all" />
+    <PackageReference Include="PolySharp" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers" />
+    <PackageReference Include="Scriban" IncludeAssets="build" PrivateAssets="all" />
   </ItemGroup>
 
 </Project>

@@ -11,12 +11,13 @@ There is one way to do each thing. Where Moq has several overloads or styles, Do
 var calculator = Mock.Of<ICalculator>();
 
 calculator.Setup(b => b.Add(1, 2).Returns(3));
-calculator.Setup(b => b.Add(It.IsAny<int>(), It.Is<int>(v => v > 10)).Returns((x, y) => x + y));
-calculator.Setup(b => b.TryParse(It.IsAny<string>(), It.IsAny<int>())
-    .Returns((string text, out int value) => int.TryParse(text, out value)));
+calculator.Setup(b => b.Add(It.IsAny<int>(), It.Is<int>(v => v > 10)).ReturnsUsing((x, y) => x + y));
+calculator.Setup(b => b.TryParse(It.IsAny<string>(), out _)
+    .ReturnsUsing((string text, out int value) => int.TryParse(text, out value)));
+calculator.Setup(b => b.TryParse("1", out It.Out(1)).Returns(true));
 calculator.Setup(b => b.Clear().Throws(new InvalidOperationException()));
 calculator.Setup(b => b.AddAsync(1, 2).Returns(3));      // async setups take the result
-calculator.Setup(b => b.Name.Returns("calc"));
+calculator.Setup(b => b.Name.Returns(null));
 calculator.Setup(b => b.Add(1, 2));                       // does not compile: no Returns
 
 var sut = new Accountant(calculator.Instance);
@@ -34,37 +35,68 @@ calculator.VerifyNoOtherCalls();
   the code under test gets `mock.Instance`. There is no implicit conversion, because C# doesn't allow one to an interface.
 - `Mock<T>` only shows mock members: `Setup`, `Verify`, `VerifyNoOtherCalls`, `Raise` and `Instance`. It can't be
   constructed or derived from directly.
-- Only interfaces can be mocked, and only directly: there are no recursive mocks. Every mock needs a type known at
-  compile time, so create the inner mock and set it up as a return value.
+- Interfaces and delegate types can be mocked, and only directly: there are no recursive mocks. Every mock needs a type
+  known at compile time, so create the inner mock and set it up as a return value.
+- A mocked delegate's `Instance` is a delegate of that type, to pass wherever one is expected. It is set up and verified
+  through its `Invoke` method: `resolver.Setup(x => x.Invoke(ArtifactType.Pdf).Returns(pdf))`,
+  `resolver.Verify(x => x.Invoke(It.IsAny<ArtifactType>()), Times.Once)`. `x => x(...)` does not work, because the
+  lambda gets the mock's members, not a delegate, and C# has no way to make those invocable.
 
 **Setting up**
-- `Setup` and `Verify` lambdas get the mock's members, generated for each mocked interface: `b.Add(1, 2)`, `b.Name`,
-  `b.Indexer(0)`. Every parameter is an `Arg<T>`, so the compiler checks every argument.
-- An argument is a plain value, matched by `Equals`, or a matcher: `It.IsAny<T>()` or `It.Is<T>(predicate)`. Anything
-  else (ranges, regexes, sets) is an `It.Is` predicate. Values and matchers mix freely, and a matcher outside a
-  setup is a type error, since it is an `Arg<T>`, not a `T`.
-- A parameter typed as an interface takes `It.Is(value)` instead of a plain value, because C# doesn't allow implicit
-  conversions from interfaces.
+- `Setup` and `Verify` lambdas get the mock's members, generated for each mocked interface with exactly the interface's
+  signatures: `b.Add(1, 2)`, `b.Name`, `b.Indexer(0)`. One setup member per interface member, so overload resolution,
+  type inference, optional and `params` arguments, user-defined conversions (`"key"` for a `RedisKey`) and nullable
+  annotations work as in a call on the interface.
+- An argument is a plain value, matched by `Equals` (collections by their elements), or a matcher: `It.IsAny<T>()`,
+  `It.Is<T>(predicate)` or `It.Is<T>(value)`. Anything else (ranges, regexes, sets) is an `It.Is` predicate. Values and
+  matchers mix freely. A matcher of a derived type only matches arguments of that type:
+  `b.Execute(It.Is<SaveCommand>(c => c.Name == "a"))` for `Execute(Command command)`.
+- A matcher returns a placeholder, `default`. The generator intercepts every setup member call in a `Setup` or `Verify`
+  lambda and tells the runtime which arguments are written as matchers, so `b.Add(0, It.IsAny<int>())` matches calls
+  with a first argument of 0, just as it reads. Write matchers directly as arguments (or inside `It.Ref` for `ref`): a
+  matcher in a local, a helper or another expression makes the setup throw, and the analyzer warns (DOPPEL002). The
+  package turns on interceptors for the `Doppelganger.Interceptors` namespace (`InterceptorsNamespaces`); a project that
+  references Doppelganger by project path imports `buildTransitive/Doppelganger.targets` itself. Setups of members of a
+  generic base interface mocked with type parameters, in generic code, are not intercepted, and pair matchers by their
+  placeholder values instead: there a plain argument equal to `default` next to a matcher of its type needs `It.Is`.
+- Optional parameters can be left out like in a call, and then match their default value.
+- A `params` parameter takes its elements like a call: `b.Authenticate("a", It.IsAny<string>())` matches calls with
+  exactly those two elements, `b.Authenticate()` an empty call, and a single array, `It.IsAny<string[]>()` or `null`
+  the whole collection.
+- `out` parameters are passed with `out`, as in a call: `out _` or `out var value` leave the value to the delegate, or
+  the default, and `out It.Out(42)` assigns 42. `ref` parameters are passed with `ref`: `ref local` matches the
+  local's current value, `ref It.Ref(5)` matches 5, and `ref It.Ref(It.IsAny<int>())` anything. `in` parameters take
+  plain values and matchers like any other; `in It.Ref(...)` picks an `in` overload. The delegate has the real `out`
+  and `ref` parameters, and whatever it leaves in them reaches the caller.
 - `Setup` takes a lambda that makes one setup and returns it, in the style of FluentRegistration. Only a complete setup
-  can be returned, so a member that returns a value without `Returns` or `Throws` is a compile error. A member that
-  returns nothing is complete as it is, which allows the call. The lambda must be an inline expression lambda
-  (DOPPEL001), so it makes exactly one setup.
-- Each setup has exactly one response: `Returns` or `Throws`, or for members that return nothing, optionally `Callback`
-  or `Throws`.
+  can be returned, so a member that returns a value without `Returns`, `ReturnsUsing` or `Throws` is a compile error.
+  A member that returns nothing is complete as it is, which allows the call. The lambda must be an inline expression
+  lambda (DOPPEL001), so it makes exactly one setup.
+- Each setup has exactly one response. Members that return a value take `Returns(value)`, `ReturnsUsing(function)`,
+  `Throws(exception)`, `Throws<TException>()` or `ThrowsUsing(...)`, optionally after a `Callback`; a `Callback` alone
+  returns the default value (null, zero, an empty collection or a completed task). Members that return nothing take
+  `Callback`, `Throws`, `Throws<TException>()` or `ThrowsUsing`, or nothing.
+- `Throws(exception)` throws the same instance on every call, `Throws<TException>()` a new one, and `ThrowsUsing` the one
+  a function makes: `ThrowsUsing(() => new X())`, or `ThrowsUsing((a, b) => new X(a, b))` from the call's arguments.
+  On async members (`Task`, `ValueTask`, with or without a result) every form returns a faulted task instead of
+  throwing.
 - The latest matching setup wins, so a specific setup goes after a general one, and a new setup replaces an old one.
-- `Returns` takes a value, or a delegate with exactly the member's parameters that runs on every call, such as
-  `(a, b) => a + b`. The delegate type is generated for the member, so its parameter types are inferred and checked.
-  `Callback` is only for members that return nothing; for members that return a value, side effects go in `Returns`.
+- A setup of a generic method also matches calls whose reference type arguments derive from the setup's, as in Moq:
+  `b.Save<ConsentTemplate>(...)` matches `Save<CustomConsentTemplate>(...)`, and so does `Verify`. Value type arguments
+  must be the same. Where the type argument is in the result, a `Returns` value applies to such a call only if it fits
+  the call's result type, and `ReturnsUsing` only to calls with the setup's own type arguments; otherwise the call gets
+  no answer from that setup.
+- `Returns` takes a value, `null` included. `ReturnsUsing` takes a delegate with exactly the member's parameters that
+  runs on every call, such as `(a, b) => a + b`. The delegate type is generated for the member, so its parameter types
+  are inferred and checked. `Callback` takes a delegate with the member's parameters too, and runs before the response
+  on every matching call: `b.Save(It.IsAny<User>()).Callback(u => saved = u).Returns(true)`.
 - Async members (`Task`, `Task<T>`, `ValueTask`, `ValueTask<T>`) are set up with the result, never a task.
   `Throws` on an async member returns a faulted task, and so does an exception thrown by a delegate.
-- `out` and `ref` parameters take an `Arg<T>` like any other. For `out`, a plain value is the value a matching call
-  assigns, and `It.IsAny` leaves it to the delegate, or the default. `ref` arguments are matched like values. The
-  delegate has the real `out` and `ref` parameters, and whatever it leaves in them reaches the caller.
 - Properties are set up with `b.Name.Returns(...)` and `b.Name.Set(value)`, indexers with `b.Indexer(key).Returns(...)`
   and `b.Indexer(key).Set(value)`.
-
 **Loose and strict**
-- Loose mocks return default values for calls without a setup: `null`, zero, or a completed task. Their properties
+- Loose mocks return default values for calls without a setup: `null`, zero, a completed task, or an empty collection
+  (arrays, collection interfaces, `List<T>` and the like, `IAsyncEnumerable<T>`), also inside tasks. Their properties
   remember the values they are set to, and a getter setup takes precedence.
 - Strict mocks throw a `MockException` for any call without a setup, including property setters. Allow those with
   `Setup(b => b.Name.Set(It.IsAny<string>()))`.
@@ -94,24 +126,34 @@ called with. The simulacrum's pipeline has a single behavior, `MockCore`, which 
 5. Strict mocks throw. Loose mocks remember property values, or return defaults.
 
 The Doppelganger generator finds every `Mock<T>` and `Mock.Of<T>()` and emits the interface's members as C# 14
-extension members on `IMockedMembers<T>`, with base interfaces getting their own. A generated member takes an
-`Arg<T>` per parameter and returns a setup typed with the member's result and a delegate for its exact signature
-(`Func`/`Action`, or a generated delegate when there are `out` or `ref` parameters). Once the lambda has returned, the
-setup is recorded by calling the member on the mock with placeholder arguments, which finds the member without
-reflection lookups, and the `Arg<T>` matchers are lined up with its parameters.
+extension members on `IMockedMembers<T>`, with base interfaces getting their own. A generated member has the interface
+member's signature and returns a setup typed with the member's result and a delegate for its exact signature
+(`Func`/`Action`, or a generated delegate when there are `out` or `ref` parameters). `It` matchers push themselves onto
+a per-thread list as the arguments are evaluated, and the member pairs them with its arguments by position, type and
+placeholder value; `out` matchers are found by the variable they hand out. The generator also emits an interceptor
+(`[InterceptsLocation]`) for each setup member call in a lambda, which tells the runtime which argument positions are
+matchers before the call, so pairing never depends on the placeholder values. Once the lambda has returned, the setup is
+recorded by calling the member on the mock with placeholder arguments, which finds the member without reflection
+lookups.
+
+Both generators write their code with [Scriban](https://github.com/scriban/scriban) templates, in each generator's
+`Templates` folder: the C# side works out the names and types, and the template lays out the code. Scriban is compiled
+into each generator from source (`PackageScribanIncludeSource`), with PolySharp supplying the attributes netstandard2.0
+lacks, so neither package ships an extra assembly.
 
 ## Analyzer
 
-`Doppelganger.Analyzers` ships inside the package. The types catch nearly every mistake, so it has one rule:
+`Doppelganger.Analyzers` ships inside the package. The types catch most mistakes, so it has two rules:
 
 | Rule | Severity | Reports |
 |---|---|---|
 | `DOPPEL001` | Error | A `Setup` or `Verify` lambda with a block body, or not written inline, which could make more than one call. |
+| `DOPPEL002` | Warning | `It.IsAny`, `It.Is` or `It.Out` used anywhere but directly as an argument of the mock's members in a `Setup` or `Verify` lambda. |
 
 ## Not supported (yet)
 
-Sequences of return values, setting up classes, recursive mocks, mocks that implement more than one interface, and
-`params` parameters. Anything Simulacra cannot generate (ref returns, `Span<T>` parameters, static abstract members)
+Sequences of return values, setting up classes, recursive mocks, and mocks that implement more than one interface.
+Anything Simulacra cannot generate (ref returns, `Span<T>` parameters, static abstract members)
 is reported by its generator, and gets no generated member.
 
 ## Layout

@@ -27,6 +27,11 @@
           Visible="false" />
   </ItemGroup>
 
+  <!-- Lets the compiler accept the generated interceptors, in projects that reference the package directly or not -->
+  <ItemGroup>
+    <None Include="buildTransitive\Doppelganger.targets" Pack="true" PackagePath="build;buildTransitive" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Doppelganger.Tests" />
   </ItemGroup>

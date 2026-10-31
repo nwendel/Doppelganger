@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
+using Doppelganger.Matching;
 using Doppelganger.Setups;
 using Simulacra;
 using static Doppelganger.MockCore;
@@ -27,8 +28,8 @@ public static class Mock
 /// It only has the members that configure and check the mock; the mocked instance is <see cref="Instance"/>.
 /// </summary>
 /// <remarks>
-/// <c>Setup</c> and <c>Verify</c> lambdas receive the mock's members, generated for every mocked interface with an
-/// <see cref="Arg{T}"/> for every parameter.
+/// <c>Setup</c> and <c>Verify</c> lambdas receive the mock's members, generated for every mocked interface with the
+/// interface's own signatures. Arguments are plain values or matchers from <see cref="It"/>.
 /// </remarks>
 [SuppressMessage("StyleCop.CSharp.MaintainabilityRules", "SA1402:FileMayOnlyContainASingleType", Justification = "Generic and non-generic types with the same name share a file")]
 public sealed class Mock<T>
@@ -39,7 +40,7 @@ public sealed class Mock<T>
     internal Mock(MockBehavior behavior)
     {
         _core = new MockCore(behavior);
-        Instance = (T)Simulacrum.Create([typeof(T)], [_core]);
+        Instance = Simulacrum.Create<T>([_core]);
     }
 
     /// <summary>
@@ -49,14 +50,14 @@ public sealed class Mock<T>
 
     /// <summary>
     /// Sets up one member of the mock, such as <c>Setup(b => b.Add(1, It.IsAny&lt;int&gt;()).Returns(3))</c>.
-    /// The lambda must return a complete setup: members that return a value need <c>Returns</c> or <c>Throws</c>.
+    /// The lambda must return a complete setup: members that return a value need <c>Returns</c>, <c>ReturnsUsing</c> or <c>Throws</c>.
     /// The latest setup that matches a call wins.
     /// </summary>
     public void Setup(Func<IMockedMembers<T>, ICompletedSetup> setup)
     {
         ArgumentNullException.ThrowIfNull(setup);
         var members = new MockedMembers<T>(_core, Instance);
-        _core.AddSetup(members.Single(setup(members), nameof(Setup)).CreateSetup());
+        _core.AddSetup(members.Single(Run(setup, members, nameof(Setup)), nameof(Setup)).CreateSetup());
     }
 
     /// <summary>
@@ -68,7 +69,7 @@ public sealed class Mock<T>
     {
         ArgumentNullException.ThrowIfNull(call);
         var members = new MockedMembers<T>(_core, Instance);
-        _core.Verify(members.Single(call(members), nameof(Verify)).Matcher, times);
+        _core.Verify(members.Single(Run(call, members, nameof(Verify)), nameof(Verify)).Matcher, times);
     }
 
     /// <summary>
@@ -86,6 +87,28 @@ public sealed class Mock<T>
         ArgumentNullException.ThrowIfNull(subscription);
         ArgumentNullException.ThrowIfNull(arguments);
         _core.Raise(Instance, _core.Record(() => subscription(Instance), CallKind.Subscription, null), arguments);
+    }
+
+    /// <summary>
+    /// Runs a <c>Setup</c> or <c>Verify</c> lambda. Every matcher it makes must be an argument of the call it makes.
+    /// </summary>
+    private static TResult Run<TResult>(Func<IMockedMembers<T>, TResult> lambda, MockedMembers<T> members, string method)
+    {
+        MatcherCapture.Clear();
+        try
+        {
+            var result = lambda(members);
+            if (MatcherCapture.Count > 0)
+            {
+                throw new MockException($"The lambda passed to {method} used It.IsAny, It.Is or It.Out outside the arguments of the call it makes, such as in Returns. Matchers only work as arguments of the mock's members.");
+            }
+
+            return result;
+        }
+        finally
+        {
+            MatcherCapture.Clear();
+        }
     }
 
     /// <inheritdoc/>

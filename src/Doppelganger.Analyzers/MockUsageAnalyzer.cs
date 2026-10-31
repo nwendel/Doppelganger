@@ -7,15 +7,16 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace Doppelganger.Analyzers;
 
 /// <summary>
-/// Reports <c>Setup</c> and <c>Verify</c> lambdas that could make more than one call on the mock's members.
-/// Everything else about a setup is checked by its types.
+/// Reports <c>Setup</c> and <c>Verify</c> lambdas that could make more than one call on the mock's members, and matchers
+/// from <c>It</c> used outside those lambdas. Everything else about a setup is checked by its types.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
 {
     private const string _mockName = "Doppelganger.Mock<T>";
+    private const string _itName = "Doppelganger.It";
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [DoppelgangerDiagnostics.LambdaNotExpression];
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [DoppelgangerDiagnostics.LambdaNotExpression, DoppelgangerDiagnostics.MatcherOutsideLambda];
 
     public override void Initialize(AnalysisContext context)
     {
@@ -29,9 +30,14 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
     private static void Analyze(SyntaxNodeAnalysisContext context)
     {
         var invocation = (InvocationExpressionSyntax)context.Node;
+        if (invocation.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "IsAny" or "Is" or "Out" } or GenericNameSyntax { Identifier.ValueText: "IsAny" or "Is" } or IdentifierNameSyntax { Identifier.ValueText: "Is" or "Out" })
+        {
+            AnalyzeMatcher(context, invocation);
+            return;
+        }
+
         if (invocation.Expression is not MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Setup" or "Verify" }
-            || context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken).Symbol is not IMethodSymbol method
-            || method.ContainingType?.OriginalDefinition.ToDisplayString() != _mockName)
+            || !IsSetupOrVerify(context, invocation, out var method))
         {
             return;
         }
@@ -42,5 +48,86 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
         {
             context.ReportDiagnostic(Diagnostic.Create(DoppelgangerDiagnostics.LambdaNotExpression, argument.GetLocation(), method.Name));
         }
+    }
+
+    // A matcher belongs in an argument of a mock member called in a lambda passed to Setup or Verify, which takes it
+    private static void AnalyzeMatcher(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation)
+    {
+        if (context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken).Symbol is not IMethodSymbol matcher
+            || matcher.ContainingType?.ToDisplayString() != _itName)
+        {
+            return;
+        }
+
+        var takenByMember = IsArgumentOfMember(context, invocation);
+
+        var lambda = invocation.Ancestors().OfType<LambdaExpressionSyntax>().FirstOrDefault();
+        var outer = lambda?.Parent is ArgumentSyntax { Parent: ArgumentListSyntax list } ? list.Parent as InvocationExpressionSyntax : null;
+
+        // A Setup or Verify that does not compile already has an error, and its lambda may not have bound either
+        if (outer is not null && IsFailedSetupOrVerify(context, outer))
+        {
+            return;
+        }
+
+        var inLambda = outer is not null && IsSetupOrVerify(context, outer, out _);
+        if (!takenByMember || !inLambda)
+        {
+            context.ReportDiagnostic(Diagnostic.Create(DoppelgangerDiagnostics.MatcherOutsideLambda, invocation.GetLocation(), matcher.Name));
+        }
+    }
+
+    // Written directly as an argument of a mock member, or inside It.Ref for a ref argument, where the generated
+    // interceptor sees it; anywhere else its placeholder can't be told from a plain value
+    private static bool IsArgumentOfMember(SyntaxNodeAnalysisContext context, ExpressionSyntax expression)
+    {
+        SyntaxNode node = expression;
+        while (node.Parent is ParenthesizedExpressionSyntax or PostfixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.SuppressNullableWarningExpression })
+        {
+            node = node.Parent;
+        }
+
+        if (node.Parent is not ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax call } })
+        {
+            return false;
+        }
+
+        if (call.Expression is MemberAccessExpressionSyntax access
+            && IsMemberReceiver(context.SemanticModel.GetTypeInfo(access.Expression, context.CancellationToken).Type))
+        {
+            return true;
+        }
+
+        return context.SemanticModel.GetSymbolInfo(call, context.CancellationToken).Symbol is IMethodSymbol { Name: "Ref" } wrapper
+            && wrapper.ContainingType?.ToDisplayString() == _itName
+            && IsArgumentOfMember(context, call);
+    }
+
+    // The mock's members, and the setters of its properties and indexers, which take arguments
+    private static bool IsMemberReceiver(ITypeSymbol? type)
+        => type is INamedTypeSymbol named
+            && new[] { named }.Concat(named.AllInterfaces).Any(static t => t.OriginalDefinition.ToDisplayString() is "Doppelganger.IMockedMembers<T>" or "Doppelganger.IPropertySetter<TValue>" or "Doppelganger.IIndexerSetter<TValue, TSetAction>");
+
+    private static bool IsFailedSetupOrVerify(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation)
+    {
+        var info = context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken);
+        return info.Symbol is null && info.CandidateSymbols.OfType<IMethodSymbol>().Any(IsSetupOrVerifyMethod);
+    }
+
+    private static bool IsSetupOrVerifyMethod(IMethodSymbol method)
+        => method.Name is "Setup" or "Verify" && method.ContainingType?.OriginalDefinition.ToDisplayString() == _mockName;
+
+    private static bool IsSetupOrVerify(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation, out IMethodSymbol method)
+    {
+        method = null!;
+        if (context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken).Symbol is not IMethodSymbol symbol
+            || symbol.Name is not ("Setup" or "Verify")
+            || symbol.ContainingType?.OriginalDefinition.ToDisplayString() != _mockName)
+        {
+            return false;
+        }
+
+        method = symbol;
+        return true;
     }
 }

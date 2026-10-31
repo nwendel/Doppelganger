@@ -6,7 +6,8 @@ namespace Doppelganger.Generator.Tests;
 
 internal static class GeneratorRunner
 {
-    private static readonly CSharpParseOptions _parseOptions = new(LanguageVersion.Preview);
+    private static readonly CSharpParseOptions _parseOptions = new CSharpParseOptions(LanguageVersion.Preview)
+        .WithFeatures([new("InterceptorsNamespaces", "Doppelganger.Interceptors")]);
 
     private static readonly ImmutableArray<MetadataReference> _references =
     [
@@ -39,4 +40,10 @@ internal static class GeneratorRunner
 
         return driver;
     }
+
+    /// <summary>
+    /// Runs the generator like <see cref="Run"/> and returns the generated sources by file name.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> RunSources(string source)
+        => Run(source).GetRunResult().GeneratedTrees.ToDictionary(static t => Path.GetFileName(t.FilePath), static t => t.ToString());
 }

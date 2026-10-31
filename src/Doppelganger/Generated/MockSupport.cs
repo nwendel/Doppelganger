@@ -10,77 +10,106 @@ namespace Doppelganger.Generated;
 /// </summary>
 /// <remarks>
 /// Each method takes a lambda that makes the call on the mock with placeholder arguments, which is recorded to find
-/// the member, and the <see cref="Arg{T}"/> values to match its arguments with.
+/// the member, and the member's arguments, which are paired with the matchers <see cref="It"/> made for them.
 /// </remarks>
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static class MockSupport
 {
-    public static ISetup<TResult, TFunction> Method<TMock, TResult, TFunction>(IMockedMembers<TMock> members, Action<TMock> call, ResultKind kind, params IArgument[] arguments)
+    public static ISetup<TResult, TFunction, TAction, TThrowFunction> Method<TMock, TResult, TFunction, TAction, TThrowFunction>(IMockedMembers<TMock> members, Action<TMock> call, ResultKind kind, string member, params Slot[] arguments)
         where TMock : class
         where TFunction : Delegate
+        where TAction : Delegate
+        where TThrowFunction : Delegate
     {
         var (state, instance) = Unpack(members);
-        return state.Add(new ValueSetup<TResult, TFunction>(() => state.Core.Record(() => call(instance), CallKind.Call, Matchers(arguments)), null, kind));
+        ArgumentNullException.ThrowIfNull(arguments);
+        var matchers = ArgumentPairing.Pair(member, arguments);
+        return state.Add(new ValueSetup<TResult, TFunction, TAction, TThrowFunction>(() => state.Core.Record(() => call(instance), CallKind.Call, matchers), null, kind));
     }
 
-    public static IVoidSetup<TAction> VoidMethod<TMock, TAction>(IMockedMembers<TMock> members, Action<TMock> call, ResultKind kind, params IArgument[] arguments)
+    public static IVoidSetup<TAction, TThrowFunction> VoidMethod<TMock, TAction, TThrowFunction>(IMockedMembers<TMock> members, Action<TMock> call, ResultKind kind, string member, params Slot[] arguments)
         where TMock : class
         where TAction : Delegate
+        where TThrowFunction : Delegate
     {
         var (state, instance) = Unpack(members);
-        return state.Add(new VoidSetup<TAction>(() => state.Core.Record(() => call(instance), CallKind.Call, Matchers(arguments)), null, kind));
+        ArgumentNullException.ThrowIfNull(arguments);
+        var matchers = ArgumentPairing.Pair(member, arguments);
+        return state.Add(new VoidSetup<TAction, TThrowFunction>(() => state.Core.Record(() => call(instance), CallKind.Call, matchers), null, kind));
     }
 
-    public static IPropertySetup<TValue> Property<TMock, TValue>(IMockedMembers<TMock> members, Action<TMock> get, Action<TMock> set)
+    public static IPropertySetup<TValue> Property<TMock, TValue>(IMockedMembers<TMock> members, Action<TMock> get, Action<TMock> set, string member)
         where TMock : class
     {
         var (state, instance) = Unpack(members);
         return state.Add(new PropertySetup<TValue>(
+            member,
             () => state.Core.Record(() => get(instance), CallKind.Call, []),
             value => state.Core.Record(() => set(instance), CallKind.Setter, [value])));
     }
 
-    public static ISetup<TValue, Func<TValue>> PropertyGetter<TMock, TValue>(IMockedMembers<TMock> members, Action<TMock> get)
+    public static ISetup<TValue, Func<TValue>, Action, Func<Exception>> PropertyGetter<TMock, TValue>(IMockedMembers<TMock> members, Action<TMock> get)
         where TMock : class
     {
         var (state, instance) = Unpack(members);
-        return state.Add(new ValueSetup<TValue, Func<TValue>>(() => state.Core.Record(() => get(instance), CallKind.Call, []), null, ResultKind.Value));
+        return state.Add(new ValueSetup<TValue, Func<TValue>, Action, Func<Exception>>(() => state.Core.Record(() => get(instance), CallKind.Call, []), null, ResultKind.Value));
     }
 
-    public static IPropertySetter<TValue> PropertySetter<TMock, TValue>(IMockedMembers<TMock> members, Action<TMock> set)
+    public static IPropertySetter<TValue> PropertySetter<TMock, TValue>(IMockedMembers<TMock> members, Action<TMock> set, string member)
         where TMock : class
     {
         var (state, instance) = Unpack(members);
-        return state.Add(new PropertySetter<TValue>(value => state.Core.Record(() => set(instance), CallKind.Setter, [value])));
+        return state.Add(new PropertySetter<TValue>(member, value => state.Core.Record(() => set(instance), CallKind.Setter, [value])));
     }
 
-    public static IIndexerSetup<TValue, TGetFunction, TSetAction> Indexer<TMock, TValue, TGetFunction, TSetAction>(IMockedMembers<TMock> members, Action<TMock> get, Action<TMock> set, params IArgument[] keys)
+    public static IIndexerSetup<TValue, TGetFunction, TGetAction, TGetThrowFunction, TSetAction, TSetThrowFunction> Indexer<TMock, TValue, TGetFunction, TGetAction, TGetThrowFunction, TSetAction, TSetThrowFunction>(IMockedMembers<TMock> members, Action<TMock> get, Action<TMock> set, string member, params Slot[] keys)
         where TMock : class
         where TGetFunction : Delegate
+        where TGetAction : Delegate
+        where TGetThrowFunction : Delegate
         where TSetAction : Delegate
+        where TSetThrowFunction : Delegate
     {
         var (state, instance) = Unpack(members);
-        var matchers = Matchers(keys);
-        return state.Add(new IndexerSetup<TValue, TGetFunction, TSetAction>(
+        ArgumentNullException.ThrowIfNull(keys);
+        var matchers = ArgumentPairing.Pair(member, keys);
+        return state.Add(new IndexerSetup<TValue, TGetFunction, TGetAction, TGetThrowFunction, TSetAction, TSetThrowFunction>(
+            member,
             () => state.Core.Record(() => get(instance), CallKind.Call, matchers),
             value => state.Core.Record(() => set(instance), CallKind.Setter, [.. matchers, value])));
     }
 
-    public static ISetup<TValue, TGetFunction> IndexerGetter<TMock, TValue, TGetFunction>(IMockedMembers<TMock> members, Action<TMock> get, params IArgument[] keys)
+    public static ISetup<TValue, TGetFunction, TGetAction, TGetThrowFunction> IndexerGetter<TMock, TValue, TGetFunction, TGetAction, TGetThrowFunction>(IMockedMembers<TMock> members, Action<TMock> get, string member, params Slot[] keys)
         where TMock : class
         where TGetFunction : Delegate
+        where TGetAction : Delegate
+        where TGetThrowFunction : Delegate
     {
         var (state, instance) = Unpack(members);
-        return state.Add(new ValueSetup<TValue, TGetFunction>(() => state.Core.Record(() => get(instance), CallKind.Call, Matchers(keys)), null, ResultKind.Value));
+        ArgumentNullException.ThrowIfNull(keys);
+        var matchers = ArgumentPairing.Pair(member, keys);
+        return state.Add(new ValueSetup<TValue, TGetFunction, TGetAction, TGetThrowFunction>(() => state.Core.Record(() => get(instance), CallKind.Call, matchers), null, ResultKind.Value));
     }
 
-    public static IIndexerSetter<TValue, TSetAction> IndexerSetter<TMock, TValue, TSetAction>(IMockedMembers<TMock> members, Action<TMock> set, params IArgument[] keys)
+    public static IIndexerSetter<TValue, TSetAction, TSetThrowFunction> IndexerSetter<TMock, TValue, TSetAction, TSetThrowFunction>(IMockedMembers<TMock> members, Action<TMock> set, string member, params Slot[] keys)
         where TMock : class
         where TSetAction : Delegate
+        where TSetThrowFunction : Delegate
     {
         var (state, instance) = Unpack(members);
-        var matchers = Matchers(keys);
-        return state.Add(new IndexerSetter<TValue, TSetAction>(value => state.Core.Record(() => set(instance), CallKind.Setter, [.. matchers, value])));
+        ArgumentNullException.ThrowIfNull(keys);
+        var matchers = ArgumentPairing.Pair(member, keys);
+        return state.Add(new IndexerSetter<TValue, TSetAction, TSetThrowFunction>(member, value => state.Core.Record(() => set(instance), CallKind.Setter, [.. matchers, value])));
+    }
+
+    /// <summary>
+    /// Called by a generated interceptor before the setup member call it intercepts, with the positions of the arguments
+    /// written as matchers, so they are paired by position rather than by their placeholder values.
+    /// </summary>
+    public static void MatcherPositions(string positions)
+    {
+        ArgumentNullException.ThrowIfNull(positions);
+        MatcherCapture.SetPositions(positions);
     }
 
     private static (MockedMembers State, TMock Instance) Unpack<TMock>(IMockedMembers<TMock> members)
@@ -90,9 +119,6 @@ public static class MockSupport
         var state = (MockedMembers)members;
         return (state, (TMock)state.Instance);
     }
-
-    private static IArgumentMatcher[] Matchers(IArgument[] arguments)
-        => [.. arguments.Select(static a => ((IMatcherSource)a).Matcher)];
 }
 
 /// <summary>

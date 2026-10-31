@@ -25,7 +25,7 @@ internal sealed class CallMatcher
 
     public bool Matches(IMethodInvocation invocation)
     {
-        if (!Accessors.IsSameMethod(Method, invocation.Method))
+        if (!Accessors.IsSameOrDerivedMethod(Method, invocation.Method))
         {
             return false;
         }

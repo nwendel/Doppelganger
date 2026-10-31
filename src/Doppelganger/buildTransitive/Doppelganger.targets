@@ -1,0 +1,9 @@
+<Project>
+
+  <!-- The Doppelganger generator intercepts calls to setup members, to tell the runtime which arguments are matchers.
+       The compiler only accepts interceptors in namespaces the project lists -->
+  <PropertyGroup>
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);Doppelganger.Interceptors</InterceptorsNamespaces>
+  </PropertyGroup>
+
+</Project>

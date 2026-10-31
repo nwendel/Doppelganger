@@ -9,10 +9,18 @@ public static class Simulacrum
 {
     private static readonly ConcurrentDictionary<TypeSetKey, Func<IEnumerable<ISimulacrumBehavior>, ISimulacrum>> _factories = new();
 
+    /// <summary>
+    /// Creates a simulacrum of the interface <typeparamref name="T"/>, or of the delegate type <typeparamref name="T"/>:
+    /// a delegate whose calls go through the pipeline as calls of its <c>Invoke</c> method.
+    /// </summary>
     [SimulacrumGenerator]
     public static T Create<T>(params IEnumerable<ISimulacrumBehavior> behaviors)
         where T : class
-        => (T)Create([typeof(T)], behaviors);
+        => Create([typeof(T)], behaviors) switch
+        {
+            T simulacrum => simulacrum,
+            var simulacrum => (T)(object)Delegate.CreateDelegate(typeof(T), simulacrum, "Invoke"),
+        };
 
     [SimulacrumGenerator]
     public static T Create<T, T2>(params IEnumerable<ISimulacrumBehavior> behaviors)
@@ -29,7 +37,8 @@ public static class Simulacrum
 
     /// <summary>
     /// Creates a simulacrum that implements all of <paramref name="interfaces"/>. The set must have been seen by the
-    /// source generator through a call to a <see cref="SimulacrumGeneratorAttribute"/> method.
+    /// source generator through a call to a <see cref="SimulacrumGeneratorAttribute"/> method. For a single delegate
+    /// type, the simulacrum has a public <c>Invoke</c> method with the delegate's signature.
     /// </summary>
     public static ISimulacrum Create(IEnumerable<Type> interfaces, IEnumerable<ISimulacrumBehavior> behaviors)
     {
@@ -42,7 +51,7 @@ public static class Simulacrum
             return factory(behaviors);
         }
 
-        throw new SimulacrumException($"No simulacrum was generated for {key}. Simulacra are only generated for interface sets passed as type arguments to a [SimulacrumGenerator] method.");
+        throw new SimulacrumException($"No simulacrum was generated for {key}. Simulacra are only generated for interface sets and delegate types passed as type arguments to a [SimulacrumGenerator] method.");
     }
 
     /// <summary>
@@ -71,9 +80,10 @@ public static class Simulacrum
                 throw new ArgumentException("At least one interface type must be provided", nameof(types));
             }
 
-            if (set.FirstOrDefault(static t => !t.IsInterface) is { } notInterface)
+            // A delegate type is simulated on its own; anything else must be a set of interfaces
+            if (!(set is [{ } single] && typeof(Delegate).IsAssignableFrom(single)) && set.FirstOrDefault(static t => !t.IsInterface) is { } notInterface)
             {
-                throw new ArgumentException($"{notInterface.FullName} is not an interface", nameof(types));
+                throw new ArgumentException($"{notInterface.FullName} is not an interface or a delegate type", nameof(types));
             }
 
             Array.Sort(set, static (x, y) => string.CompareOrdinal(x.AssemblyQualifiedName, y.AssemblyQualifiedName));

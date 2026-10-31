@@ -166,6 +166,71 @@ public class SimulacrumTests
     }
 
     [Fact]
+    public async Task DefaultValueBehavior_ReturnsEmptyCollections()
+    {
+        var collections = Simulacrum.Create<ICollections>(new DefaultValueBehavior());
+
+        Assert.Empty(collections.Array());
+        Assert.Empty(collections.Enumerable());
+        Assert.Empty(collections.Collection());
+        Assert.Empty(collections.List());
+        Assert.Empty(collections.ReadOnlyCollection());
+        Assert.Empty(collections.ReadOnlyList());
+        Assert.Empty(collections.Set());
+        Assert.Empty(collections.ReadOnlySet());
+        Assert.Empty(collections.Dictionary());
+        Assert.Empty(collections.ReadOnlyDictionary());
+        Assert.Empty(collections.NonGenericEnumerable());
+        Assert.Empty(collections.NonGenericCollection());
+        Assert.Empty(collections.NonGenericList());
+        Assert.Empty(collections.ConcreteList());
+        Assert.Empty(collections.ConcreteDictionary());
+        Assert.Empty(collections.ConcreteSet());
+        Assert.Empty(await collections.ListAsync());
+        Assert.Empty(await collections.EnumerableValueAsync());
+        await collections.CompletedValueAsync();
+        Assert.Equal(0, await collections.NumberValueAsync());
+        Assert.True(collections.TryGetList(out var list) is false && list.Count == 0);
+        Assert.Null(collections.Text());
+
+        var count = 0;
+        await foreach (var unused in collections.AsyncEnumerable())
+        {
+            count++;
+        }
+
+        Assert.Equal(0, count);
+    }
+
+    [Fact]
+    public void Create_Delegate_RoutesInvokeThroughThePipeline()
+    {
+        IMethodInvocation? seen = null;
+        var format = Simulacrum.Create<Func<int, string>>(new AnonymousBehavior((invocation, next) =>
+        {
+            seen = invocation;
+            return invocation.CreateValueReturn($"#{invocation.Arguments[0]}");
+        }));
+
+        Assert.Equal("#5", format(5));
+        Assert.Equal(typeof(Func<int, string>).GetMethod("Invoke"), seen!.Method);
+        Assert.IsAssignableFrom<ISimulacrum>(format.Target);
+    }
+
+    [Fact]
+    public void DefaultValueBehavior_ReturnsFreshMutableCollections()
+    {
+        var collections = Simulacrum.Create<ICollections>(new DefaultValueBehavior());
+
+        collections.List().Add(1);
+        collections.ConcreteList().Add(1);
+
+        Assert.Empty(collections.List());
+        Assert.Empty(collections.ConcreteList());
+        Assert.NotSame(collections.Dictionary(), collections.Dictionary());
+    }
+
+    [Fact]
     public void DefaultValueBehavior_ReturnsDefaults()
     {
         var calculator = Simulacrum.Create<ICalculator>(new DefaultValueBehavior());
@@ -247,7 +312,23 @@ public class SimulacrumTests
         Assert.Equal((0, null), simulacrum.Tuple(("a", 1)));
         Assert.Null(simulacrum.Dynamic(1, []));
         Assert.Equal("default", simulacrum.DefaultImplementation());
+        Assert.Equal(0, simulacrum.Optional("a"));
         simulacrum.Dispose();
+    }
+
+    [Fact]
+    public void Implementation_KeepsParamsAndDefaultValues()
+    {
+        var type = Simulacrum.Create<IEdgeCases>().GetType();
+        var methods = type.GetMethods(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+        var modifiers = methods.Single(static m => m.Name.EndsWith(".Modifiers", StringComparison.Ordinal)).GetParameters();
+        Assert.True(modifiers[^1].IsDefined(typeof(ParamArrayAttribute), inherit: false));
+
+        var optional = methods.Single(static m => m.Name.EndsWith(".Optional", StringComparison.Ordinal)).GetParameters();
+        Assert.False(optional[0].HasDefaultValue);
+        Assert.Equal(3, optional[1].DefaultValue);
+        Assert.True(optional[2].HasDefaultValue);
     }
 
     [Fact]

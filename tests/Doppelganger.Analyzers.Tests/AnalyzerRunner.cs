@@ -35,6 +35,18 @@ internal static class AnalyzerRunner
     }
 
     /// <summary>
+    /// Like <see cref="RunAsync"/>, for code that does not compile: returns the IDs of the analyzer diagnostics only.
+    /// </summary>
+    public static async Task<string[]> RunWithErrorsAsync(string body)
+    {
+        var diagnostics = await Compile(body, string.Empty)
+            .WithAnalyzers([new MockUsageAnalyzer()])
+            .GetAnalyzerDiagnosticsAsync();
+
+        return [.. diagnostics.Select(static d => d.Id).Order()];
+    }
+
+    /// <summary>
     /// Compiles <paramref name="body"/> like <see cref="RunAsync"/>, and returns the IDs of the compiler errors.
     /// </summary>
     public static Task<string[]> CompileErrorsAsync(string body)
@@ -54,6 +66,7 @@ internal static class AnalyzerRunner
                 int Add(int a, int b);
                 void Clear();
                 bool TryParse(string text, out int value);
+                bool Accumulate(ref int total, int value);
                 void Dispose(IDisposable target);
                 string Name { get; set; }
                 int this[int index] { get; set; }
@@ -70,7 +83,8 @@ internal static class AnalyzerRunner
             }
             """;
 
-        var parseOptions = new CSharpParseOptions(LanguageVersion.Preview);
+        var parseOptions = new CSharpParseOptions(LanguageVersion.Preview)
+            .WithFeatures([new("InterceptorsNamespaces", "Doppelganger.Interceptors")]);
         var compilation = CSharpCompilation.Create(
             "Tests",
             [CSharpSyntaxTree.ParseText(source, parseOptions)],

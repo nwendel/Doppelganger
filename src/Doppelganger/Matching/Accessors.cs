@@ -22,6 +22,37 @@ internal static class Accessors
             : null;
 
     /// <summary>
+    /// Whether a setup of <paramref name="setup"/> applies to a call of <paramref name="call"/>: the same method, or the
+    /// same generic method with reference type arguments that derive from the setup's, as Moq matches them. Value type
+    /// arguments must be the same.
+    /// </summary>
+    public static bool IsSameOrDerivedMethod(MethodInfo setup, MethodInfo call)
+    {
+        if (IsSameMethod(setup, call))
+        {
+            return true;
+        }
+
+        if (!setup.IsGenericMethod || !call.IsGenericMethod || setup.DeclaringType != call.DeclaringType
+            || setup.GetGenericMethodDefinition().MethodHandle != call.GetGenericMethodDefinition().MethodHandle)
+        {
+            return false;
+        }
+
+        var setupArguments = setup.GetGenericArguments();
+        var callArguments = call.GetGenericArguments();
+        for (var i = 0; i < setupArguments.Length; i++)
+        {
+            if (setupArguments[i] != callArguments[i] && (callArguments[i].IsValueType || !setupArguments[i].IsAssignableFrom(callArguments[i])))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Compares methods by handle and declaring type, since the same method can be reflected more than once.
     /// The declaring type matters because instantiations of a generic interface can share a method handle.
     /// </summary>

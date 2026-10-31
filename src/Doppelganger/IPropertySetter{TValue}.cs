@@ -5,5 +5,5 @@ namespace Doppelganger;
 /// </summary>
 public interface IPropertySetter<TValue> : IFluentInterface
 {
-    IVoidSetup<Action<TValue>> Set(Arg<TValue> value);
+    IVoidSetup<Action<TValue>, Func<TValue, Exception>> Set(TValue value);
 }

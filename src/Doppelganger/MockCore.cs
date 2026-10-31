@@ -53,7 +53,7 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
         // The latest matching setup wins
         for (var i = setups.Length - 1; i >= 0; i--)
         {
-            if (setups[i].Matcher.Matches(invocation))
+            if (setups[i].Applies(invocation))
             {
                 return setups[i].Respond(invocation);
             }
@@ -125,7 +125,7 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
                 : matcher switch
                 {
                     ValueMatcher value => new OutputMatcher(value.Value),
-                    AnyMatcher any => any,
+                    OutputMatcher or AnyMatcher => matcher,
                     _ => throw new MockException($"The out parameter {parameters[i].Name} of {CallMatcher.Describe(invocation)} takes a value to assign or It.IsAny, not a predicate."),
                 };
         }

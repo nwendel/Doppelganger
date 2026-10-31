@@ -6,26 +6,58 @@ namespace Doppelganger;
 /// <summary>
 /// Argument matchers for setups and verifications. Other arguments are plain values, matched by equality.
 /// </summary>
+/// <remarks>
+/// A matcher returns a placeholder, <c>default</c>, and is paired with the argument it is passed as. Use matchers only
+/// as arguments in <c>Setup</c> and <c>Verify</c> lambdas. When a member has several arguments of the same type and only
+/// some are matchers, a plain argument equal to <c>default</c> cannot be told from a matcher; use matchers for all of
+/// them then.
+/// </remarks>
 public static class It
 {
     /// <summary>
-    /// Matches any value of type <typeparamref name="T"/>, including null. For an <c>out</c> parameter it leaves the
-    /// value to the setup's delegate, or the default.
+    /// Matches any value of type <typeparamref name="T"/>, including null.
     /// </summary>
-    public static Arg<T> IsAny<T>() => new(new AnyMatcher(typeof(T)));
-
-    /// <summary>
-    /// Matches values of type <typeparamref name="T"/> that satisfy <paramref name="predicate"/>.
-    /// </summary>
-    public static Arg<T> Is<T>(Func<T, bool> predicate, [CallerArgumentExpression(nameof(predicate))] string? predicateSource = null)
+    public static T IsAny<T>()
     {
-        ArgumentNullException.ThrowIfNull(predicate);
-        return new(new PredicateMatcher<T>(predicate, predicateSource));
+        MatcherCapture.Push(new AnyMatcher(typeof(T)), typeof(T));
+        return default!;
     }
 
     /// <summary>
-    /// Matches values equal to <paramref name="value"/>. Plain values convert to an argument by themselves, except for
-    /// parameters typed as an interface or <see cref="object"/>, where C# does not allow the conversion.
+    /// Matches values of type <typeparamref name="T"/> that satisfy <paramref name="predicate"/>. For a parameter of a
+    /// base type, only arguments of type <typeparamref name="T"/> match.
     /// </summary>
-    public static Arg<T> Is<T>(T value) => new(new ValueMatcher(value));
+    public static T Is<T>(Func<T, bool> predicate, [CallerArgumentExpression(nameof(predicate))] string? predicateSource = null)
+    {
+        ArgumentNullException.ThrowIfNull(predicate);
+        MatcherCapture.Push(new PredicateMatcher<T>(predicate, predicateSource), typeof(T));
+        return default!;
+    }
+
+    /// <summary>
+    /// Matches values equal to <paramref name="value"/>. A plain value does the same, except where it would be taken for
+    /// a matcher's placeholder; see the remarks on <see cref="It"/>.
+    /// </summary>
+    public static T Is<T>(T value)
+    {
+        MatcherCapture.Push(new ValueMatcher(value), typeof(T));
+        return default!;
+    }
+
+    /// <summary>
+    /// The value a setup assigns to an <c>out</c> parameter: <c>b.TryParse("1", out It.Out(42))</c>. Without it, as in
+    /// <c>out _</c> or <c>out var value</c>, the parameter is left to the setup's delegate, or the default.
+    /// </summary>
+    public static ref T Out<T>(T value)
+    {
+        var box = new StrongBox<T>();
+        MatcherCapture.Push(new OutputMatcher(value), typeof(T), box);
+        return ref box.Value!;
+    }
+
+    /// <summary>
+    /// A variable for a <c>ref</c> argument holding <paramref name="value"/>: <c>ref It.Ref(5)</c> matches 5, and
+    /// <c>ref It.Ref(It.IsAny&lt;int&gt;())</c> anything. A local passed as <c>ref local</c> matches its current value.
+    /// </summary>
+    public static ref T Ref<T>(T value) => ref new StrongBox<T>(value).Value!;
 }

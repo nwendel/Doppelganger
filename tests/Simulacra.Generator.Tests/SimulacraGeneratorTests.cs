@@ -219,6 +219,250 @@ public class SimulacraGeneratorTests
     }
 
     [Fact]
+    public void Generate_MoreMembersThanTheTemplateLoopLimit_Compiles()
+    {
+        var members = string.Join(Environment.NewLine, Enumerable.Range(0, 1200).Select(static i => $"    global::System.Collections.Generic.Dictionary<string, global::System.Collections.Generic.List<int>> Method{i}(string first, int second, global::System.Collections.Generic.IReadOnlyList<string> third, long fourth, global::System.Collections.Generic.Dictionary<string, global::System.Collections.Generic.List<int>> fifth);"));
+        var result = GeneratorRunner.Run($$"""
+            using Simulacra;
+
+            namespace Tests;
+
+            public interface IHuge
+            {
+            {{members}}
+            }
+
+            public static class Usage
+            {
+                public static IHuge Create() => Simulacrum.Create<IHuge>();
+            }
+            """);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilationDiagnostics);
+        var source = result.Sources["IHugeSimulacrum.g.cs"];
+        Assert.Contains("global::Tests.IHuge.Method1199(string first", source, StringComparison.Ordinal);
+
+        // Past Scriban's default output limit of 1 MB, which would truncate the source
+        Assert.True(source.Length > 1024 * 1024, $"Only {source.Length} characters were generated.");
+    }
+
+    [Fact]
+    public void Generate_ParamsParameters_KeepParams()
+    {
+        var result = GeneratorRunner.Run("""
+            using System.Collections.Generic;
+            using Simulacra;
+
+            namespace Tests;
+
+            public interface IService
+            {
+                bool Authenticate(params string[] names);
+                int Sum(int first, params IEnumerable<int> rest);
+            }
+
+            public static class Usage
+            {
+                public static IService Create() => Simulacrum.Create<IService>();
+            }
+            """);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilationDiagnostics);
+        var source = result.Sources["IServiceSimulacrum.g.cs"];
+        Assert.Contains("bool global::Tests.IService.Authenticate(params string[] names)", source, StringComparison.Ordinal);
+        Assert.Contains("int global::Tests.IService.Sum(int first, params global::System.Collections.Generic.IEnumerable<int> rest)", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Generate_OptionalParameters_KeepTheirDefaults()
+    {
+        var result = GeneratorRunner.Run("""
+            using System.Threading;
+            using System.Threading.Tasks;
+            using Simulacra;
+
+            namespace Tests;
+
+            public enum Level { Low, High, Flags = 4 }
+
+            public interface IService
+            {
+                Task SaveAsync(string name, CancellationToken cancellationToken = default);
+                void Log(string message, int level = 3, string? category = null, Level kind = Level.High, char separator = '\n',
+                    double ratio = 1.5, float scale = 2.5f, decimal price = 1.25m, int? limit = 5, bool enabled = true, long offset = -1,
+                    string text = "a \"quoted\" text", double missing = double.NaN, Level? optionalKind = null, object? state = null,
+                    Level combined = (Level)5, uint mask = 7, ulong big = ulong.MaxValue, float tiny = float.NegativeInfinity, byte small = 255);
+                T Get<T>(T fallback = default!);
+            }
+
+            public static class Usage
+            {
+                public static IService Create() => Simulacrum.Create<IService>();
+            }
+            """);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilationDiagnostics);
+        var source = result.Sources["IServiceSimulacrum.g.cs"];
+        Assert.Contains("global::System.Threading.CancellationToken cancellationToken = default)", source, StringComparison.Ordinal);
+        Assert.Contains(
+            "void global::Tests.IService.Log(string message, int level = 3, string? category = null, global::Tests.Level kind = global::Tests.Level.High, char separator = '\\n', "
+            + "double ratio = 1.5, float scale = 2.5F, decimal price = 1.25M, int? limit = 5, bool enabled = true, long offset = -1L, "
+            + "string text = \"a \\\"quoted\\\" text\", double missing = double.NaN, global::Tests.Level? optionalKind = null, object? state = null, "
+            + "global::Tests.Level combined = (global::Tests.Level)(5), uint mask = 7U, ulong big = 18446744073709551615UL, float tiny = float.NegativeInfinity, byte small = 255)",
+            source,
+            StringComparison.Ordinal);
+        Assert.Contains("T global::Tests.IService.Get<T>(T fallback = default!)", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Generate_NullableAnnotations_MatchTheInterface()
+    {
+        var result = GeneratorRunner.Run("""
+            using System;
+            using System.Collections.Generic;
+            using System.Diagnostics.CodeAnalysis;
+            using System.Threading.Tasks;
+            using Simulacra;
+
+            namespace Tests;
+
+            public interface IService<TItem> where TItem : class?
+            {
+                string? Name { get; set; }
+                TItem? Current { get; }
+                string? this[string? key] { get; set; }
+                string? Find(string? key, string required);
+                Task<string?> FindAsync(string? key);
+                List<string?>? Values(Dictionary<string, string?>? map);
+                bool TryGet(string? key, [NotNullWhen(true)] out string? value);
+                [return: MaybeNull] T Default<T>([AllowNull] T value);
+                [return: NotNullIfNotNull(nameof(value))] string? Echo(string? value);
+                void Ensure([NotNull] ref string? value);
+                [return: NotNull] string? Require(string? value);
+                T? Pick<T, TKey>(TKey? key) where T : class? where TKey : notnull, IComparable<TKey>?;
+                event EventHandler<string?>? Changed;
+            }
+
+            #nullable disable
+            public interface ILegacy
+            {
+                string Name { get; set; }
+                string Find(string key, out string value);
+                List<string> Values(string[] keys);
+            }
+            #nullable restore
+
+            public static class Usage
+            {
+                public static void Create()
+                {
+                    Simulacrum.Create<IService<string?>>();
+                    Simulacrum.Create<ILegacy>();
+                }
+            }
+            """);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilationDiagnostics);
+        var source = result.Sources["IServiceOfStringSimulacrum.g.cs"];
+        Assert.Contains("bool global::Tests.IService<string?>.TryGet(string? key, [global::System.Diagnostics.CodeAnalysis.NotNullWhenAttribute(true)] out string? value)", source, StringComparison.Ordinal);
+        Assert.Contains("[return: global::System.Diagnostics.CodeAnalysis.MaybeNullAttribute]", source, StringComparison.Ordinal);
+        Assert.Contains("T global::Tests.IService<string?>.Default<T>([global::System.Diagnostics.CodeAnalysis.AllowNullAttribute] T value)", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Generate_ExperimentalAndObsoleteMembers_CompileWithoutWarnings()
+    {
+        var result = GeneratorRunner.Run("""
+            using System;
+            using System.Diagnostics.CodeAnalysis;
+            using Simulacra;
+
+            namespace Tests;
+
+            [Experimental("TEST001")]
+            public sealed class Preview { }
+
+            #pragma warning disable TEST001, CS0612, CS0618
+            public interface IService
+            {
+                Preview Create(Preview template);
+                [Experimental("TEST002")] void Try(int value);
+                [Obsolete] void Old(int value);
+                [Obsolete("Use New")] int Value { get; set; }
+                [Obsolete] event EventHandler? Changed;
+            }
+
+            public static class Usage
+            {
+                public static IService Create() => Simulacrum.Create<IService>();
+            }
+            #pragma warning restore TEST001, CS0612, CS0618
+            """);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilationDiagnostics);
+        Assert.All(result.Sources.Values, static source => Assert.Contains("// <auto-generated/>\n#pragma warning disable\n", source, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Generate_NullableTypeParameterConstrainedToAClass_Compiles()
+    {
+        var result = GeneratorRunner.Run("""
+            using System.Threading.Tasks;
+            using Simulacra;
+
+            namespace Tests;
+
+            public class Template { }
+
+            public interface IService
+            {
+                T? Get<T>() where T : Template;
+                Task<T?> GetAsync<T>() where T : Template;
+            }
+
+            public static class Usage
+            {
+                public static IService Create() => Simulacrum.Create<IService>();
+            }
+            """);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilationDiagnostics);
+    }
+
+    [Fact]
+    public void Generate_Delegate_HasPublicInvoke()
+    {
+        var result = GeneratorRunner.Run("""
+            using System;
+            using Simulacra;
+
+            namespace Tests;
+
+            public delegate bool TryResolve(string key, out int value, params string[] tags);
+
+            public static class Usage
+            {
+                public static void Create()
+                {
+                    Simulacrum.Create<TryResolve>();
+                    Simulacrum.Create<Func<int, string?>>();
+                }
+            }
+            """);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilationDiagnostics);
+        Assert.Contains("public bool Invoke(string key, out int value, params string[] tags)", result.Sources["TryResolveSimulacrum.g.cs"], StringComparison.Ordinal);
+        Assert.Contains("public string? Invoke(int arg)", result.Sources["FuncOfInt32AndStringSimulacrum.g.cs"], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Generate_InternalInterface_Compiles()
     {
         var result = GeneratorRunner.Run("""

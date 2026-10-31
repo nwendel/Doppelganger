@@ -9,23 +9,104 @@ namespace Doppelganger.Generator;
 /// <summary>
 /// Emits the members of one interface as C# 14 extension members on <c>IMockedMembers&lt;TInterface&gt;</c>. Every
 /// parameter becomes an <c>Arg&lt;T&gt;</c>, and every setup takes a delegate with the member's exact signature.
+/// The text is in <c>Templates/Members.scriban</c>; this class works out what goes into it.
 /// </summary>
 internal static class MembersEmitter
 {
-    private const string _support = "global::Doppelganger.Generated.MockSupport";
-    private const string _receiver = "__members";
-
     private static readonly SymbolDisplayFormat _format = SymbolDisplayFormat.FullyQualifiedFormat
         .AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
 
+    // Names of generated classes, which include type arguments when a generic interface is generated as constructed
+    private static readonly SymbolDisplayFormat _nameFormat = SymbolDisplayFormat.FullyQualifiedFormat
+        .WithGlobalNamespaceStyle(SymbolDisplayGlobalNamespaceStyle.Omitted)
+        .WithGenericsOptions(SymbolDisplayGenericsOptions.None);
+
+    /// <summary>
+    /// Emits the members of <paramref name="interface"/>: a generic extension block for a generic interface
+    /// definition, or one for exactly the given construction, such as <c>IRepository&lt;Customer, int&gt;</c>.
+    /// </summary>
     public static GeneratedSource Emit(INamedTypeSymbol @interface)
     {
         var className = GetClassName(@interface);
-        var interfaceType = @interface.ToDisplayString(_format);
-        var typeParameters = @interface.TypeParameters.Length == 0 ? string.Empty : $"<{string.Join(", ", @interface.TypeParameters.Select(static t => t.Name))}>";
+        var interfaceTypeParameters = GetTypeParameters(@interface);
+        var members = new List<object>();
+        var callbacks = new List<CallbackModel>();
+        foreach (var (member, suffix) in GetSupportedMembers(@interface))
+        {
+            members.Add(member switch
+            {
+                IMethodSymbol method => GetMethod(callbacks, @interface, interfaceTypeParameters, method, suffix),
+                IPropertySymbol { IsIndexer: true } indexer => GetProperty("indexer", indexer),
+                _ => (object)GetProperty("property", (IPropertySymbol)member),
+            });
+        }
 
-        var members = new StringBuilder();
-        var delegates = new StringBuilder();
+        var model = new MembersModel(
+            className,
+            EscapeXml(@interface.OriginalDefinition.ToDisplayString()),
+            GetTypeParameters(@interface).IsEmpty && @interface.IsGenericType ? $" as <c>{EscapeXml(@interface.ToDisplayString())}</c>" : string.Empty,
+            FormatTypeParameters(interfaceTypeParameters),
+            @interface.ToDisplayString(_format),
+            FormatConstraints(interfaceTypeParameters),
+            members,
+            callbacks);
+
+        return new GeneratedSource($"{className}.g.cs", Templates.Templates.Render("Members", model));
+    }
+
+    /// <summary>
+    /// The type a generated setup member of <paramref name="interface"/> returns for <paramref name="member"/>, a method
+    /// or an indexer, or null when it gets none. Interceptors of setup member calls declare the same type.
+    /// </summary>
+    internal static string? GetSetupType(INamedTypeSymbol @interface, ISymbol member)
+    {
+        var definition = member is IMethodSymbol method ? method.ConstructedFrom : member;
+        foreach (var (supported, suffix) in GetSupportedMembers(@interface))
+        {
+            if (!SymbolEqualityComparer.Default.Equals(supported, definition))
+            {
+                continue;
+            }
+
+            if (supported is IMethodSymbol supportedMethod)
+            {
+                var (_, result) = GetResult(supportedMethod.ReturnType, supportedMethod.ReturnsVoid);
+                var callback = GetCallback([], @interface, GetTypeParameters(@interface), supportedMethod, suffix, result);
+                return result is null ? $"global::Doppelganger.IVoidSetup<{callback}>" : $"global::Doppelganger.ISetup<{result}, {callback}>";
+            }
+
+            var indexer = (IPropertySymbol)supported;
+            var type = indexer.Type.ToDisplayString(_format);
+            var keys = string.Concat(indexer.Parameters.Select(static p => p.Type.ToDisplayString(_format) + ", "));
+            var get = $"global::System.Func<{keys}{type}>, global::System.Action<{keys.Substring(0, keys.Length - 2)}>, global::System.Func<{keys}global::System.Exception>";
+            var set = $"global::System.Action<{keys}{type}>, global::System.Func<{keys}{type}, global::System.Exception>";
+            return (indexer.GetMethod is not null, indexer.SetMethod is { IsInitOnly: false }) switch
+            {
+                (true, true) => $"global::Doppelganger.IIndexerSetup<{type}, {get}, {set}>",
+                (true, false) => $"global::Doppelganger.ISetup<{type}, {get}>",
+                _ => $"global::Doppelganger.IIndexerSetter<{type}, {set}>",
+            };
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The members that get a setup member, with the suffix that tells apart the callback delegates of overloads.
+    /// </summary>
+    private static IEnumerable<(ISymbol Member, string Suffix)> GetSupportedMembers(INamedTypeSymbol @interface)
+    {
+        // A delegate is mocked as its Invoke method
+        if (@interface is { TypeKind: TypeKind.Delegate, DelegateInvokeMethod: { } invoke })
+        {
+            if (IsSupported(invoke.ReturnType, invoke.ReturnsByRef || invoke.ReturnsByRefReadonly, invoke.Parameters))
+            {
+                yield return (invoke, string.Empty);
+            }
+
+            yield break;
+        }
+
         var overloaded = @interface.GetMembers().OfType<IMethodSymbol>().GroupBy(static m => m.Name).Where(static g => g.Count() > 1).Select(static g => g.Key).ToImmutableHashSet();
         var index = 0;
         foreach (var member in @interface.GetMembers())
@@ -38,137 +119,119 @@ internal static class MembersEmitter
             switch (member)
             {
                 case IMethodSymbol { MethodKind: MethodKind.Ordinary } method when IsSupported(method.ReturnType, method.ReturnsByRef || method.ReturnsByRefReadonly, method.Parameters):
-                    AddMethod(members, delegates, @interface, interfaceType, method, overloaded.Contains(method.Name) ? (index++).ToString(CultureInfo.InvariantCulture) : string.Empty);
+                    yield return (method, overloaded.Contains(method.Name) ? (index++).ToString(CultureInfo.InvariantCulture) : string.Empty);
                     break;
                 case IPropertySymbol { IsIndexer: false } property when IsSupported(property.Type, property.ReturnsByRef || property.ReturnsByRefReadonly, property.Parameters):
-                    AddProperty(members, interfaceType, property);
+                    yield return (property, string.Empty);
                     break;
                 case IPropertySymbol { IsIndexer: true } indexer when IsSupported(indexer.Type, indexer.ReturnsByRef || indexer.ReturnsByRefReadonly, indexer.Parameters)
                     && indexer.Parameters.All(static p => p.RefKind == RefKind.None):
-                    AddIndexer(members, interfaceType, indexer);
+                    yield return (indexer, string.Empty);
                     break;
             }
         }
-
-        var source = new StringBuilder()
-            .AppendLine("// <auto-generated/>")
-            .AppendLine("#nullable enable")
-            .AppendLine()
-            .AppendLine("namespace Doppelganger")
-            .AppendLine("{")
-            .AppendLine($"    /// <summary>The members of <see cref=\"{EscapeXml(@interface.ToDisplayString())}\"/> for Setup and Verify lambdas.</summary>")
-            .AppendLine($"    internal static class {className}")
-            .AppendLine("    {")
-            .AppendLine($"        extension{typeParameters}(global::Doppelganger.IMockedMembers<{interfaceType}> {_receiver}){FormatConstraints(@interface.TypeParameters)}")
-            .AppendLine("        {")
-            .Append(members)
-            .AppendLine("        }")
-            .Append(delegates)
-            .AppendLine("    }")
-            .AppendLine("}")
-            .ToString();
-
-        return new GeneratedSource($"{className}.g.cs", source);
     }
 
-    private static void AddMethod(StringBuilder members, StringBuilder delegates, INamedTypeSymbol @interface, string interfaceType, IMethodSymbol method, string suffix)
+    private static MethodModel GetMethod(List<CallbackModel> callbacks, INamedTypeSymbol @interface, ImmutableArray<ITypeParameterSymbol> interfaceTypeParameters, IMethodSymbol method, string suffix)
     {
-        Separate(members);
         var (kind, result) = GetResult(method.ReturnType, method.ReturnsVoid);
-        var methodTypeParameters = method.TypeParameters.Length == 0 ? string.Empty : $"<{string.Join(", ", method.TypeParameters.Select(static t => t.Name))}>";
-        var callback = GetDelegate(delegates, @interface, method, suffix, result);
-
-        var setup = result is null
-            ? $"global::Doppelganger.IVoidSetup<{callback}>"
-            : $"global::Doppelganger.ISetup<{result}, {callback}>";
-        var support = result is null
-            ? $"{_support}.VoidMethod<{interfaceType}, {callback}>"
-            : $"{_support}.Method<{interfaceType}, {result}, {callback}>";
-
-        var parameters = string.Join(", ", method.Parameters.Select(static p => $"global::Doppelganger.Arg<{p.Type.ToDisplayString(_format)}> {Escape(p.Name)}"));
-        var arguments = string.Concat(method.Parameters.Select(static p => ", " + Escape(p.Name)));
-
-        members.AppendLine($"            public {setup} {Escape(method.Name)}{methodTypeParameters}({parameters}){FormatConstraints(method.TypeParameters)}");
-        members.AppendLine($"                => {support}({_receiver}, static x => {{ {Placeholders(method.Parameters)}x.{Escape(method.Name)}{methodTypeParameters}({PlaceholderArguments(method.Parameters)}); }}, global::Doppelganger.Generated.ResultKind.{kind}{arguments});");
+        return new MethodModel(
+            Escape(method.Name),
+            $"{@interface.Name}.{method.Name}",
+            FormatTypeParameters(method.TypeParameters),
+            GetParameters(method.Parameters),
+            FormatConstraints(method.TypeParameters),
+            result,
+            GetCallback(callbacks, @interface, interfaceTypeParameters, method, suffix, result),
+            kind,
+            IsOblivious(method.Parameters, method.ReturnsVoid ? null : method.ReturnType));
     }
 
-    private static void AddProperty(StringBuilder members, string interfaceType, IPropertySymbol property)
-    {
-        Separate(members);
-        var type = property.Type.ToDisplayString(_format);
-        var name = Escape(property.Name);
-        var get = $"static x => _ = x.{name}";
-        var set = $"static x => x.{name} = default!";
-        var canSet = property.SetMethod is { IsInitOnly: false };
-
-        var (setup, call) = (property.GetMethod is not null, canSet) switch
-        {
-            (true, true) => ($"global::Doppelganger.IPropertySetup<{type}>", $"{_support}.Property<{interfaceType}, {type}>({_receiver}, {get}, {set})"),
-            (true, false) => ($"global::Doppelganger.ISetup<{type}, global::System.Func<{type}>>", $"{_support}.PropertyGetter<{interfaceType}, {type}>({_receiver}, {get})"),
-            _ => ($"global::Doppelganger.IPropertySetter<{type}>", $"{_support}.PropertySetter<{interfaceType}, {type}>({_receiver}, {set})"),
-        };
-
-        members.AppendLine($"            public {setup} {name} => {call};");
-    }
-
-    private static void AddIndexer(StringBuilder members, string interfaceType, IPropertySymbol indexer)
-    {
-        Separate(members);
-        var type = indexer.Type.ToDisplayString(_format);
-        var keyTypes = indexer.Parameters.Select(static p => p.Type.ToDisplayString(_format)).ToArray();
-        var getFunction = $"global::System.Func<{string.Join(", ", keyTypes.Append(type))}>";
-        var setAction = $"global::System.Action<{string.Join(", ", keyTypes.Append(type))}>";
-        var placeholders = string.Join(", ", indexer.Parameters.Select(static _ => "default!"));
-        var get = $"static x => _ = x[{placeholders}]";
-        var set = $"static x => x[{placeholders}] = default!";
-        var canSet = indexer.SetMethod is { IsInitOnly: false };
-
-        var (setup, call) = (indexer.GetMethod is not null, canSet) switch
-        {
-            (true, true) => ($"global::Doppelganger.IIndexerSetup<{type}, {getFunction}, {setAction}>", $"{_support}.Indexer<{interfaceType}, {type}, {getFunction}, {setAction}>({_receiver}, {get}, {set}"),
-            (true, false) => ($"global::Doppelganger.ISetup<{type}, {getFunction}>", $"{_support}.IndexerGetter<{interfaceType}, {type}, {getFunction}>({_receiver}, {get}"),
-            _ => ($"global::Doppelganger.IIndexerSetter<{type}, {setAction}>", $"{_support}.IndexerSetter<{interfaceType}, {type}, {setAction}>({_receiver}, {set}"),
-        };
-
-        var parameters = string.Join(", ", indexer.Parameters.Select(static p => $"global::Doppelganger.Arg<{p.Type.ToDisplayString(_format)}> {Escape(p.Name)}"));
-        var arguments = string.Concat(indexer.Parameters.Select(static p => ", " + Escape(p.Name)));
-        members.AppendLine($"            public {setup} Indexer({parameters}) => {call}{arguments});");
-    }
+    private static PropertyModel GetProperty(string kind, IPropertySymbol property)
+        => new(kind, Escape(property.Name), $"{property.ContainingType.Name}.{(property.IsIndexer ? "this[]" : property.Name)}", property.Type.ToDisplayString(_format), property.GetMethod is not null, property.SetMethod is { IsInitOnly: false }, GetParameters(property.Parameters), IsOblivious(property.Parameters, property.Type));
 
     /// <summary>
-    /// Puts a blank line between members.
+    /// The delegates a setup takes, as type arguments of its setup type: for a method that returns a value, one that
+    /// returns the result, one that returns nothing for <c>Callback</c> and one that returns an exception for
+    /// <c>ThrowsUsing</c>; for a method that returns nothing, the last two. Each is a Func or Action when the parameters
+    /// allow it, otherwise one generated for the member.
     /// </summary>
-    private static void Separate(StringBuilder members)
-    {
-        if (members.Length > 0)
-        {
-            members.AppendLine();
-        }
-    }
-
-    /// <summary>
-    /// The delegate a setup takes: a Func or Action when the parameters allow it, otherwise one generated for the member.
-    /// </summary>
-    private static string GetDelegate(StringBuilder delegates, INamedTypeSymbol @interface, IMethodSymbol method, string suffix, string? result)
+    private static string GetCallback(List<CallbackModel> callbacks, INamedTypeSymbol @interface, ImmutableArray<ITypeParameterSymbol> interfaceTypeParameters, IMethodSymbol method, string suffix, string? result)
     {
         var types = method.Parameters.Select(static p => p.Type.ToDisplayString(_format)).ToList();
         if (method.Parameters.All(static p => p.RefKind == RefKind.None) && types.Count < 16)
         {
-            return result is null
-                ? types.Count == 0 ? "global::System.Action" : $"global::System.Action<{string.Join(", ", types)}>"
-                : $"global::System.Func<{string.Join(", ", types.Append(result))}>";
+            var action = types.Count == 0 ? "global::System.Action" : $"global::System.Action<{string.Join(", ", types)}>";
+            var exception = $"global::System.Func<{string.Join(", ", types.Append("global::System.Exception"))}>";
+            return result is null ? $"{action}, {exception}" : $"global::System.Func<{string.Join(", ", types.Append(result))}>, {action}, {exception}";
         }
 
-        var typeParameters = @interface.TypeParameters.Concat(method.TypeParameters).ToArray();
-        var typeParameterList = typeParameters.Length == 0 ? string.Empty : $"<{string.Join(", ", typeParameters.Select(static t => t.Name))}>";
-        var name = $"{method.Name}{suffix}Callback";
-        var parameters = string.Join(", ", method.Parameters.Select(static p => $"{FormatRefKind(p.RefKind)}{p.Type.ToDisplayString(_format)} {Escape(p.Name)}"));
+        var typeParameters = interfaceTypeParameters.Concat(method.TypeParameters).ToArray();
+        var oblivious = IsOblivious(method.Parameters, method.ReturnsVoid ? null : method.ReturnType);
+        string Add(string kind, string returns)
+        {
+            var name = $"{method.Name}{suffix}{kind}";
+            callbacks.Add(new CallbackModel(EscapeXml(method.Name), returns, name, FormatTypeParameters(typeParameters), GetParameters(method.Parameters), FormatConstraints(typeParameters), oblivious));
+            return $"{GetClassName(@interface)}.{name}{FormatTypeParameters(typeParameters)}";
+        }
 
-        delegates.AppendLine();
-        delegates.AppendLine($"        /// <summary>The delegate a setup of <c>{EscapeXml(method.Name)}</c> takes, with its by-reference parameters.</summary>");
-        delegates.AppendLine($"        public delegate {result ?? "void"} {name}{typeParameterList}({parameters}){FormatConstraints(typeParameters)};");
+        return result is null
+            ? $"{Add("Callback", "void")}, {Add("Exception", "global::System.Exception")}"
+            : $"{Add("Callback", result)}, {Add("Action", "void")}, {Add("Exception", "global::System.Exception")}";
+    }
 
-        return $"{GetClassName(@interface)}.{name}{typeParameterList}";
+    /// <summary>
+    /// The parameters, declared as on the interface, with how the setup member hands each argument to
+    /// <c>MockSupport</c>: an <c>out</c> argument by reference, to find the value <c>It.Out</c> gave it, and the
+    /// elements of a params argument one by one.
+    /// </summary>
+    private static List<ParameterModel> GetParameters(ImmutableArray<IParameterSymbol> parameters)
+    {
+        var defaults = SourceGeneration.Parameters.GetDefaults(parameters);
+        return [.. parameters.Select(p =>
+        {
+            var type = p.Type.ToDisplayString(_format);
+            var name = Escape(p.Name);
+
+            // A dynamic argument would make the whole call dynamically bound, so it goes as an object
+            var slot = p switch
+            {
+                { RefKind: RefKind.Out } => $"global::Doppelganger.Generated.Slot.Out<{type}>(ref {name})",
+                { Type: IDynamicTypeSymbol } => $"global::Doppelganger.Generated.Slot.Value<object>((object){name})",
+                { IsParams: true } when GetElementType(p.Type) is { } element => $"global::Doppelganger.Generated.Slot.Params<{type}, {element.ToDisplayString(_format)}>({name})",
+                _ => $"global::Doppelganger.Generated.Slot.Value<{type}>({name})",
+            };
+
+            var declaration = $"{(p.IsParams ? "params " : string.Empty)}{FormatRefKind(p.RefKind)}{type} {name}{(defaults[p.Ordinal] is { } value ? " = " + value : string.Empty)}";
+            return new ParameterModel(type, name, GetPass(p.RefKind), p.Ordinal, FormatRefKind(p.RefKind), declaration, slot);
+        })];
+    }
+
+    // The element type of an array or of a params collection, such as IEnumerable<T> or List<T>
+    private static ITypeSymbol? GetElementType(ITypeSymbol type) => type switch
+    {
+        IArrayTypeSymbol array => array.ElementType,
+        INamedTypeSymbol { IsGenericType: true, ConstructedFrom.SpecialType: SpecialType.System_Collections_Generic_IEnumerable_T } enumerable => enumerable.TypeArguments[0],
+        _ => type.AllInterfaces.FirstOrDefault(static i => i.ConstructedFrom.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T)?.TypeArguments[0],
+    };
+
+    // Members declared in a nullable-oblivious context are generated in one, so their types take null like the originals
+    private static bool IsOblivious(ImmutableArray<IParameterSymbol> parameters, ITypeSymbol? type)
+        => parameters.Any(static p => SourceGeneration.Parameters.IsOblivious(p.Type)) || (type is not null && SourceGeneration.Parameters.IsOblivious(type));
+
+    // How the recording call passes an argument; ref readonly is passed like in
+    private static string GetPass(RefKind refKind) => refKind switch
+    {
+        RefKind.Out => "out",
+        RefKind.Ref => "ref",
+        RefKind.In or RefKind.RefReadOnlyParameter => "in",
+        _ => "value",
+    };
+
+    private static string FormatTypeParameters(IEnumerable<ITypeParameterSymbol> typeParameters)
+    {
+        var names = string.Join(", ", typeParameters.Select(static t => t.Name));
+        return names.Length == 0 ? string.Empty : $"<{names}>";
     }
 
     private static (string Kind, string? Result) GetResult(ITypeSymbol type, bool returnsVoid)
@@ -189,23 +252,8 @@ internal static class MembersEmitter
         };
     }
 
-    // ref, in and ref readonly arguments need a variable to pass
-    private static string Placeholders(IEnumerable<IParameterSymbol> parameters)
-        => string.Concat(parameters
-            .Where(static p => p.RefKind is RefKind.Ref or RefKind.In or RefKind.RefReadOnlyParameter)
-            .Select(static p => $"{p.Type.ToDisplayString(_format)} __{p.Ordinal} = default!; "));
-
-    private static string PlaceholderArguments(IEnumerable<IParameterSymbol> parameters)
-        => string.Join(", ", parameters.Select(static p => p.RefKind switch
-        {
-            RefKind.Out => "out _",
-            RefKind.Ref => $"ref __{p.Ordinal}",
-            RefKind.In or RefKind.RefReadOnlyParameter => $"in __{p.Ordinal}",
-            _ => "default!",
-        }));
-
     private static bool IsSupported(ITypeSymbol type, bool returnsByRef, IEnumerable<IParameterSymbol> parameters)
-        => !returnsByRef && IsSupported(type) && parameters.All(static p => IsSupported(p.Type) && !p.IsParams);
+        => !returnsByRef && IsSupported(type) && parameters.All(static p => IsSupported(p.Type));
 
     // Simulacra cannot generate members with these, so the mock never sees their calls
     private static bool IsSupported(ITypeSymbol type) => type switch
@@ -224,7 +272,7 @@ internal static class MembersEmitter
         _ => string.Empty,
     };
 
-    private static string FormatConstraints(IEnumerable<ITypeParameterSymbol> typeParameters)
+    internal static string FormatConstraints(IEnumerable<ITypeParameterSymbol> typeParameters)
     {
         var builder = new StringBuilder();
         foreach (var typeParameter in typeParameters)
@@ -263,12 +311,23 @@ internal static class MembersEmitter
         return builder.ToString();
     }
 
-    private static string GetClassName(INamedTypeSymbol @interface)
+    private static ImmutableArray<ITypeParameterSymbol> GetTypeParameters(INamedTypeSymbol @interface)
+        => SymbolEqualityComparer.Default.Equals(@interface, @interface.OriginalDefinition) ? @interface.TypeParameters : [];
+
+    // Tests_IRepository_1MockMembers for a definition, Tests_IRepository_1_Tests_CustomerMockMembers for a construction
+    internal static string GetClassName(INamedTypeSymbol @interface)
     {
-        var name = @interface.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat.WithGlobalNamespaceStyle(SymbolDisplayGlobalNamespaceStyle.Omitted).WithGenericsOptions(SymbolDisplayGenericsOptions.None));
-        var safe = new string([.. name.Select(static c => char.IsLetterOrDigit(c) ? c : '_')]);
-        return $"{safe}{(@interface.Arity > 0 ? "_" + @interface.Arity : string.Empty)}MockMembers";
+        var name = Sanitize(@interface.ToDisplayString(_nameFormat)) + (@interface.Arity > 0 ? "_" + @interface.Arity : string.Empty);
+        var typeArguments = GetTypeParameters(@interface).IsEmpty ? GetAllTypeArguments(@interface).ToList() : [];
+        return typeArguments.Count == 0
+            ? $"{name}MockMembers"
+            : $"{name}_{string.Join("_", typeArguments.Select(static t => Sanitize(t.ToDisplayString(_nameFormat))))}MockMembers";
     }
+
+    private static IEnumerable<ITypeSymbol> GetAllTypeArguments(INamedTypeSymbol type)
+        => (type.ContainingType is { } containing ? GetAllTypeArguments(containing) : []).Concat(type.TypeArguments);
+
+    private static string Sanitize(string name) => new([.. name.Select(static c => char.IsLetterOrDigit(c) ? c : '_')]);
 
     private static string Escape(string name) => SyntaxFacts.GetKeywordKind(name) != Microsoft.CodeAnalysis.CSharp.SyntaxKind.None ? "@" + name : name;
 

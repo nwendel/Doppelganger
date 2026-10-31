@@ -3,8 +3,11 @@ using Doppelganger.Matching;
 
 namespace Doppelganger.Setups;
 
-internal sealed class PropertySetter<TValue>(Func<IArgumentMatcher, CallMatcher> recordSetter) : IPropertySetter<TValue>
+internal sealed class PropertySetter<TValue>(string member, Func<IArgumentMatcher, CallMatcher> recordSetter) : IPropertySetter<TValue>
 {
-    public IVoidSetup<Action<TValue>> Set(Arg<TValue> value)
-        => new VoidSetup<Action<TValue>>(() => recordSetter(((IMatcherSource)value).Matcher), this, ResultKind.Value);
+    public IVoidSetup<Action<TValue>, Func<TValue, Exception>> Set(TValue value)
+    {
+        var matcher = ArgumentPairing.PairSingle(member, value);
+        return new VoidSetup<Action<TValue>, Func<TValue, Exception>>(() => recordSetter(matcher), this, ResultKind.Value);
+    }
 }

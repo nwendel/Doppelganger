@@ -26,4 +26,7 @@
     <ProjectReference Include="..\..\src\Doppelganger.Analyzers\Doppelganger.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
+  <!-- What the Doppelganger package brings to a consumer, as the project reference does not -->
+  <Import Project="..\..\src\Doppelganger\buildTransitive\Doppelganger.targets" />
+
 </Project>

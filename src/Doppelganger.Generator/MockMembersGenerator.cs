@@ -30,6 +30,22 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
                 context.AddSource(source.HintName, source.Text);
             }
         });
+
+        // Calls to the setup members in Setup and Verify lambdas, which are intercepted to report their matchers
+        var interceptors = context.SyntaxProvider
+            .CreateSyntaxProvider(
+                predicate: static (node, _) => InterceptorEmitter.IsCandidate(node),
+                transform: static (context, cancellationToken) => InterceptorEmitter.GetInterceptor(context, cancellationToken))
+            .Where(static i => i is not null)
+            .Collect();
+
+        context.RegisterSourceOutput(interceptors, static (context, interceptors) =>
+        {
+            if (!interceptors.IsEmpty)
+            {
+                context.AddSource("DoppelgangerInterceptors.g.cs", InterceptorEmitter.Emit(interceptors!));
+            }
+        });
     }
 
     private static ImmutableArray<GeneratedSource> GetSources(GeneratorSyntaxContext context, CancellationToken cancellationToken)
@@ -41,16 +57,28 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
             _ => null,
         };
 
-        if (mocked is not INamedTypeSymbol { TypeKind: TypeKind.Interface } @interface)
+        if (mocked is not INamedTypeSymbol { TypeKind: TypeKind.Interface or TypeKind.Delegate } @interface)
         {
             return [];
         }
 
-        // Members of base interfaces are generated on their own receivers, which IMockedMembers<T> converts to
+        // Members of base interfaces are generated on their own receivers, which IMockedMembers<T> converts to. A
+        // constructed interface, such as IRepository<Customer, int>, gets a receiver of exactly that type: a generic
+        // receiver relies on type inference, which fails when an interface inherits several constructions of one base.
+        // A delegate only has its Invoke method; the interfaces every delegate implements are not mocked
         var compilation = context.SemanticModel.Compilation;
-        return [.. @interface.AllInterfaces.Prepend(@interface)
-            .Select(static i => i.OriginalDefinition)
+        return [.. (@interface.TypeKind == TypeKind.Delegate ? [] : @interface.AllInterfaces).Prepend(@interface)
+            .Select(static i => ContainsTypeParameter(i) ? i.OriginalDefinition : i)
             .Where(i => compilation.IsSymbolAccessibleWithin(i, compilation.Assembly))
             .Select(MembersEmitter.Emit)];
     }
+
+    private static bool ContainsTypeParameter(ITypeSymbol type) => type switch
+    {
+        ITypeParameterSymbol => true,
+        IArrayTypeSymbol array => ContainsTypeParameter(array.ElementType),
+        IPointerTypeSymbol pointer => ContainsTypeParameter(pointer.PointedAtType),
+        INamedTypeSymbol named => named.TypeArguments.Any(ContainsTypeParameter) || (named.ContainingType is { } containing && ContainsTypeParameter(containing)),
+        _ => false,
+    };
 }

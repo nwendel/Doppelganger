@@ -33,6 +33,8 @@ var calculator = Stub.Of<ICalculator>();   // ICalculatorSimulacrum is generated
   one `internal sealed` class per distinct interface set into `Simulacra.Generated`.
 - Every interface member is implemented explicitly, so members with the same signature on different interfaces
   never clash. Members with a default implementation keep it.
+- A single delegate type works too: `Simulacrum.Create<Func<int, string>>(...)` returns a delegate whose calls go
+  through the pipeline as calls of the delegate type's `Invoke` method, which the generated class implements publicly.
 - Each call becomes an `IMethodInvocation` that runs through the simulacrum's `BehaviorPipeline`. A behavior either returns
   a result or calls `next`. If no behavior handles a call, it throws `NotImplementedException`.
 - `out` arguments carry the caller's current value into the invocation; they are not reset first. A behavior that
@@ -41,6 +43,9 @@ var calculator = Stub.Of<ICalculator>();   // ICalculatorSimulacrum is generated
   as their accessor methods, and generic methods are closed over the call's type arguments.
 - A module initializer registers each simulacrum with `Simulacrum`, so `Simulacrum.Create` finds it by interface set without
   `Activator` or assembly scanning.
+- The generated code is written by [Scriban](https://github.com/scriban/scriban) templates in
+  `src/Simulacra.Generator/Templates`. Scriban is compiled into the generator from source, with PolySharp supplying the
+  attributes netstandard2.0 lacks, so the package ships a single generator assembly.
 
 ## Not supported (yet)
 

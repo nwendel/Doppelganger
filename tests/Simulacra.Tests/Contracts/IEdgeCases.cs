@@ -12,6 +12,8 @@ public interface IEdgeCases
 
     dynamic Dynamic(dynamic value, IList<dynamic> list);
 
+    int Optional(string? text, int count = 3, CancellationToken cancellationToken = default);
+
     string DefaultImplementation() => "default";
 }
 
