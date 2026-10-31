@@ -1,0 +1,148 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Simulacra.Generator;
+
+namespace Doppelganger.Generator.Tests;
+
+/// <summary>
+/// A type that can't be mocked is reported once, by the Simulacra generator, at the <c>Mock.Of</c> call: it is a
+/// <c>[SimulacrumGenerator]</c> method, so Simulacra sees the call, and Doppelganger adds no diagnostic of its own.
+/// </summary>
+public class UnmockableTypeTests
+{
+    [Theory]
+    [InlineData("Mock.Of<Service>()", "it is a class")]
+    [InlineData("Mock.Of<SealedService>(MockBehavior.Strict)", "it is a sealed class")]
+    [InlineData("Mock.Of<Person>()", "it is a record")]
+    public void Unmockable_type_is_reported_once_at_the_call(string call, string reason)
+    {
+        var (diagnostics, generated) = Run($$"""
+            using Doppelganger;
+
+            namespace Tests;
+
+            public class Service { public virtual int Count() => 0; }
+            public sealed class SealedService { }
+            public record Person(string Name);
+
+            public static class Usage
+            {
+                public static void Create() => {{call}};
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("SIMULACRA003", diagnostic.Id);
+        Assert.Contains(reason, diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        Assert.Equal(call, diagnostic.Location.SourceTree!.ToString().Substring(diagnostic.Location.SourceSpan.Start, diagnostic.Location.SourceSpan.Length));
+        Assert.Empty(generated);
+    }
+
+    [Fact]
+    public void Interfaces_and_delegates_report_nothing()
+    {
+        var (diagnostics, generated) = Run("""
+            using System;
+            using Doppelganger;
+
+            namespace Tests;
+
+            public interface IService { int Count(); }
+
+            public static class Usage
+            {
+                public static void Create()
+                {
+                    Mock.Of<IService>();
+                    Mock.Of<Func<int, string>>();
+                }
+
+                [Simulacra.SimulacrumGenerator]
+                public static Mock<T> Generic<T>() where T : class => Mock.Of<T>();
+            }
+            """);
+
+        Assert.Empty(diagnostics);
+        Assert.NotEmpty(generated);
+    }
+
+    [Fact]
+    public void Unmarked_generic_helper_is_reported_at_its_Mock_Of_call()
+    {
+        var (diagnostics, _) = Run("""
+            using Doppelganger;
+
+            namespace Tests;
+
+            public interface IService { int Count(); }
+
+            public static class Helpers
+            {
+                public static Mock<T> MockOf<T>() where T : class => Mock.Of<T>();
+            }
+
+            public static class Usage
+            {
+                public static void Create() => Helpers.MockOf<IService>();
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("SIMULACRA004", diagnostic.Id);
+        Assert.Contains("mark 'Helpers.MockOf<T>()' with [SimulacrumGenerator]", diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        Assert.Equal("Mock.Of<T>()", diagnostic.Location.SourceTree!.ToString().Substring(diagnostic.Location.SourceSpan.Start, diagnostic.Location.SourceSpan.Length));
+    }
+
+    [Fact]
+    public void Marked_generic_helper_gets_simulacra_and_checks_at_its_callers()
+    {
+        var (diagnostics, generated) = Run("""
+            using Doppelganger;
+            using Simulacra;
+
+            namespace Tests;
+
+            public interface IService { int Count(); }
+            public class Service { }
+
+            public static class Helpers
+            {
+                [SimulacrumGenerator]
+                public static Mock<T> MockOf<T>() where T : class => Mock.Of<T>();
+            }
+
+            public static class Usage
+            {
+                public static void Create()
+                {
+                    Helpers.MockOf<IService>();
+                    Helpers.MockOf<Service>();
+                }
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("SIMULACRA003", diagnostic.Id);
+        Assert.Equal("Helpers.MockOf<Service>()", diagnostic.Location.SourceTree!.ToString().Substring(diagnostic.Location.SourceSpan.Start, diagnostic.Location.SourceSpan.Length));
+        Assert.Contains(generated, static path => path.EndsWith("IServiceSimulacrum.g.cs", StringComparison.Ordinal));
+    }
+
+    private static (IReadOnlyList<Diagnostic> Diagnostics, IReadOnlyList<string> Generated) Run(string source)
+    {
+        var parseOptions = new CSharpParseOptions(LanguageVersion.Preview).WithFeatures([new("InterceptorsNamespaces", "Doppelganger.Interceptors")]);
+        var compilation = CSharpCompilation.Create(
+            "Tests",
+            [CSharpSyntaxTree.ParseText(source, parseOptions)],
+            [
+                .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(static path => MetadataReference.CreateFromFile(path)),
+                MetadataReference.CreateFromFile(typeof(Mock).Assembly.Location),
+                MetadataReference.CreateFromFile(typeof(Simulacra.Simulacrum).Assembly.Location),
+            ],
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+
+        var driver = CSharpGeneratorDriver.Create([new SimulacraGenerator().AsSourceGenerator(), new MockMembersGenerator().AsSourceGenerator()], parseOptions: parseOptions)
+            .RunGeneratorsAndUpdateCompilation(compilation, out _, out var diagnostics);
+
+        return ([.. diagnostics], [.. driver.GetRunResult().GeneratedTrees.Where(static t => !t.FilePath.EndsWith("SimulacraRegistration.g.cs", StringComparison.Ordinal)).Select(static t => t.FilePath)]);
+    }
+}

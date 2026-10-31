@@ -18,7 +18,7 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
     {
         var sources = context.SyntaxProvider
             .CreateSyntaxProvider(
-                predicate: static (node, _) => node is GenericNameSyntax { TypeArgumentList.Arguments.Count: 1, Identifier.ValueText: "Mock" or "Of" },
+                predicate: static (node, _) => node is GenericNameSyntax { TypeArgumentList.Arguments.Count: > 0 },
                 transform: static (context, cancellationToken) => GetSources(context, cancellationToken))
             .SelectMany(static (sources, _) => sources)
             .Collect();
@@ -54,10 +54,18 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
         {
             INamedTypeSymbol type when type.OriginalDefinition.ToDisplayString() == _mockName => type.TypeArguments[0],
             IMethodSymbol { Name: "Of" } method when method.ContainingType.ToDisplayString() == _factoryName => method.TypeArguments[0],
+
+            // A helper marked [SimulacrumGenerator] that returns a mock, such as Mock<T> MockOf<T>(), passes its type along
+            IMethodSymbol { ReturnType: INamedTypeSymbol { TypeArguments: [var returned] } returnType } method
+                when returnType.OriginalDefinition.ToDisplayString() == _mockName
+                    && method.OriginalDefinition.GetAttributes().Any(static a => a.AttributeClass?.ToDisplayString() == "Simulacra.SimulacrumGeneratorAttribute") => returned,
             _ => null,
         };
 
-        if (mocked is not INamedTypeSymbol { TypeKind: TypeKind.Interface or TypeKind.Delegate } @interface)
+        // The Simulacra generator reports types that can't be mocked at the same call, which is a [SimulacrumGenerator] method.
+        // An interface with type parameters, as in a generic helper, still gets setup members for its definition
+        if (mocked is not INamedTypeSymbol { TypeKind: TypeKind.Interface or TypeKind.Delegate } @interface
+            || SourceGeneration.Proxyability.Check([mocked], out _) == SourceGeneration.ProxyCheck.Unsupported)
         {
             return [];
         }

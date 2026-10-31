@@ -37,6 +37,13 @@ calculator.VerifyNoOtherCalls();
   constructed or derived from directly.
 - Interfaces and delegate types can be mocked, and only directly: there are no recursive mocks. Every mock needs a type
   known at compile time, so create the inner mock and set it up as a return value.
+- Anything else, such as `Mock.Of<SomeClass>()`, is a compile error at the call: `SIMULACRA003` from the Simulacra
+  generator, which sees `Mock.Of` because it is a `[SimulacrumGenerator]` method. Structs, enums and static classes
+  don't compile already, because `Mock.Of<T>` requires a class type.
+- A generic helper that calls `Mock.Of<T>()` with its own type parameter must be marked `[SimulacrumGenerator]` (from
+  Simulacra), so the mocks of its callers are generated and checked: `[SimulacrumGenerator] static Mock<T> MockOf<T>()
+  where T : class => Mock.Of<T>();`. Otherwise `SIMULACRA004` is reported at the `Mock.Of<T>()` call. A marked helper
+  that returns a `Mock<T>` also gets the setup members for the types its callers pass.
 - A mocked delegate's `Instance` is a delegate of that type, to pass wherever one is expected. It is set up and verified
   through its `Invoke` method: `resolver.Setup(x => x.Invoke(ArtifactType.Pdf).Returns(pdf))`,
   `resolver.Verify(x => x.Invoke(It.IsAny<ArtifactType>()), Times.Once)`. `x => x(...)` does not work, because the

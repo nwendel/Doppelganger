@@ -7,3 +7,5 @@ Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 SIMULACRA001 | Simulacra | Error | SimulacraDiagnostics
 SIMULACRA002 | Simulacra | Error | SimulacraDiagnostics
+SIMULACRA003 | Simulacra | Error | SimulacraDiagnostics
+SIMULACRA004 | Simulacra | Error | SimulacraDiagnostics

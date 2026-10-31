@@ -462,6 +462,115 @@ public class SimulacraGeneratorTests
         Assert.Contains("public string? Invoke(int arg)", result.Sources["FuncOfInt32AndStringSimulacrum.g.cs"], StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("Simulacrum.Create<Service>()", "'Tests.Service' cannot be proxied because it is a class")]
+    [InlineData("Simulacrum.Create<SealedService>()", "'Tests.SealedService' cannot be proxied because it is a sealed class")]
+    [InlineData("Simulacrum.Create<Person>()", "'Tests.Person' cannot be proxied because it is a record")]
+    [InlineData("Simulacrum.Create<IService, Func<int>>()", "a delegate type is proxied on its own")]
+    [InlineData("Simulacrum.Create<IService, Service>()", "'Tests.Service' cannot be proxied because it is a class")]
+    public void Generate_UnsupportedType_ReportsItAtTheCall(string call, string reason)
+    {
+        var result = GeneratorRunner.Run($$"""
+            using System;
+            using Simulacra;
+
+            namespace Tests;
+
+            public interface IService { }
+            public class Service { }
+            public sealed class SealedService { }
+            public record Person(string Name);
+
+            public static class Usage
+            {
+                public static void Create() => {{call}};
+            }
+            """);
+
+        var diagnostic = Assert.Single(result.GeneratorDiagnostics);
+        Assert.Equal("SIMULACRA003", diagnostic.Id);
+        Assert.Equal(Microsoft.CodeAnalysis.DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Contains(reason, diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        Assert.Contains(call, diagnostic.Location.SourceTree!.ToString().Substring(diagnostic.Location.SourceSpan.Start, diagnostic.Location.SourceSpan.Length), StringComparison.Ordinal);
+        Assert.Empty(result.Sources);
+    }
+
+    [Fact]
+    public void Generate_TypeParameterOfAMarkedFactory_ReportsNothingThere()
+    {
+        var result = GeneratorRunner.Run("""
+            using Simulacra;
+
+            namespace Tests;
+
+            public static class Factory
+            {
+                [SimulacrumGenerator]
+                public static T Make<T>() where T : class => Simulacrum.Create<T>();
+            }
+            """);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+    }
+
+    [Fact]
+    public void Generate_MarkedFactory_ReportsUnsupportedTypesAtItsCallers()
+    {
+        var result = GeneratorRunner.Run("""
+            using Simulacra;
+
+            namespace Tests;
+
+            public class Service { }
+
+            public static class Factory
+            {
+                [SimulacrumGenerator]
+                public static T Make<T>() where T : class => Simulacrum.Create<T>();
+            }
+
+            public static class Usage
+            {
+                public static Service Create() => Factory.Make<Service>();
+            }
+            """);
+
+        var diagnostic = Assert.Single(result.GeneratorDiagnostics);
+        Assert.Equal("SIMULACRA003", diagnostic.Id);
+        Assert.Contains("Factory.Make<Service>()", diagnostic.Location.SourceTree!.ToString().Substring(diagnostic.Location.SourceSpan.Start, diagnostic.Location.SourceSpan.Length), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(
+        "public static class Helper { public static T Make<T>() where T : class => Simulacrum.Create<T>(); }",
+        "'Simulacrum.Create<T>' is called with type parameter 'T' of 'Helper.Make<T>()', so no simulacrum is generated for its callers; mark 'Helper.Make<T>()' with [SimulacrumGenerator]")]
+    [InlineData(
+        "public static class Helper { public static object Make<T>() where T : class => Simulacrum.Create<IList<T>>(); }",
+        "'Simulacrum.Create<System.Collections.Generic.IList<T>>' is called with type parameter 'T' of 'Helper.Make<T>()'")]
+    [InlineData(
+        "public static class Helper { public static object Make<T>() where T : class { return Local<T>(); static TItem Local<TItem>() where TItem : class => Simulacrum.Create<TItem>(); } }",
+        "type parameter 'TItem' of 'Local<TItem>()'")]
+    [InlineData(
+        "public class Fixture<T> where T : class { public T Create() => Simulacrum.Create<T>(); }",
+        "'Simulacrum.Create<T>' is called with type parameter 'T' of the generic type 'Fixture<T>', so no simulacrum can be generated for it")]
+    public void Generate_TypeParameterOfAnUnmarkedMethodOrType_ReportsIt(string code, string message)
+    {
+        var result = GeneratorRunner.Run($$"""
+            using System.Collections.Generic;
+            using Simulacra;
+
+            namespace Tests;
+
+            {{code}}
+            """);
+
+        var diagnostic = Assert.Single(result.GeneratorDiagnostics);
+        Assert.Equal("SIMULACRA004", diagnostic.Id);
+        Assert.Equal(Microsoft.CodeAnalysis.DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Contains(message, diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        Assert.StartsWith("Simulacrum.Create<", diagnostic.Location.SourceTree!.ToString().Substring(diagnostic.Location.SourceSpan.Start), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Generate_InternalInterface_Compiles()
     {

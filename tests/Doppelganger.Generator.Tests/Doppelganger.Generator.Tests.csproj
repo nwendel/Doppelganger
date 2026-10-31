@@ -23,6 +23,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Doppelganger\Doppelganger.csproj" />
     <ProjectReference Include="..\..\src\Doppelganger.Generator\Doppelganger.Generator.csproj" />
+    <ProjectReference Include="..\..\src\Simulacra.Generator\Simulacra.Generator.csproj" />
   </ItemGroup>
 
 </Project>

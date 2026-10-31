@@ -50,7 +50,14 @@ var calculator = Stub.Of<ICalculator>();   // ICalculatorSimulacrum is generated
 ## Not supported (yet)
 
 Reported as `SIMULACRA001` at the call site: ref returns, ref struct parameters or returns (such as `Span<T>`), pointers,
-and static abstract members. Classes cannot be simulated, only interfaces.
+and static abstract members. Only interfaces and a single delegate type can be simulated: a class, struct, record, or a
+delegate type together with other types is reported as `SIMULACRA003` at the call site, rather than failing when the
+simulacrum is created. An interface that isn't accessible from the calling assembly is reported as `SIMULACRA002`.
+
+A generic factory that passes its type parameter on to a `[SimulacrumGenerator]` method must be marked
+`[SimulacrumGenerator]` itself: the simulacrum is generated, and the type checked, where the type parameter gets a
+concrete type, which the generator only looks at for marked methods. An unmarked one is reported as `SIMULACRA004` at
+the inner call, as is a type parameter of a generic type, which no attribute can make concrete.
 
 ## Layout
 
