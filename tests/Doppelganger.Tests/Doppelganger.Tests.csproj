@@ -17,11 +17,11 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
-  <!-- Analyzers do not flow through project references, so the Mimics generator and the Doppelganger generator and
-       analyzer are referenced here directly. A consumer gets them from the Mimics and Doppelganger packages instead -->
+  <!-- Analyzers do not flow through project references, so the Simulacra generator and the Doppelganger generator and
+       analyzer are referenced here directly. A consumer gets them from the Simulacra and Doppelganger packages instead -->
   <ItemGroup>
     <ProjectReference Include="..\..\src\Doppelganger\Doppelganger.csproj" />
-    <ProjectReference Include="..\..\src\Mimics.Generator\Mimics.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\src\Simulacra.Generator\Simulacra.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\Doppelganger.Generator\Doppelganger.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\Doppelganger.Analyzers\Doppelganger.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>

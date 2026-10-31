@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>Simulacra</PackageId>
+    <Description>Simulacra - source-generated proxies for .NET</Description>
+  </PropertyGroup>
+
+  <!-- The generator is not referenced at runtime; it ships inside the Simulacra package as an analyzer -->
+  <ItemGroup>
+    <ProjectReference Include="..\Simulacra.Generator\Simulacra.Generator.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\Simulacra.Generator\bin\$(Configuration)\netstandard2.0\Simulacra.Generator.dll"
+          Pack="true"
+          PackagePath="analyzers/dotnet/cs"
+          Visible="false" />
+  </ItemGroup>
+
+</Project>

@@ -1,7 +1,7 @@
 # Doppelganger
 
 An opinionated mocking library for .NET interfaces, in the style of classic Moq. Mocks are
-[Mimics](src/Mimics/README.md): generated at compile time, with nothing emitted at runtime.
+[Simulacra](src/Simulacra/README.md): generated at compile time, with nothing emitted at runtime.
 
 There is one way to do each thing. Where Moq has several overloads or styles, Doppelganger keeps one.
 
@@ -83,8 +83,8 @@ calculator.VerifyNoOtherCalls();
 
 ## How it works
 
-`Mock.Of<T>()` is a `[MimicGenerator]` method, so the Mimics generator emits a mimic for every interface it is
-called with. The mimic's pipeline has a single behavior, `MockCore`, which `Mock<T>` creates and keeps next to the
+`Mock.Of<T>()` is a `[SimulacrumGenerator]` method, so the Simulacra generator emits a simulacrum for every interface it is
+called with. The simulacrum's pipeline has a single behavior, `MockCore`, which `Mock<T>` creates and keeps next to the
 `Instance`. It handles each call in this order:
 
 1. While a setup or verification is recorded, the call is captured and returns a default value.
@@ -111,22 +111,22 @@ reflection lookups, and the `Arg<T>` matchers are lined up with its parameters.
 ## Not supported (yet)
 
 Sequences of return values, setting up classes, recursive mocks, mocks that implement more than one interface, and
-`params` parameters. Anything Mimics cannot generate (ref returns, `Span<T>` parameters, static abstract members)
+`params` parameters. Anything Simulacra cannot generate (ref returns, `Span<T>` parameters, static abstract members)
 is reported by its generator, and gets no generated member.
 
 ## Layout
 
 | Project | |
 |---|---|
-| `src/Doppelganger` | The library. References Mimics by project path. Packs the generator and the analyzer. |
+| `src/Doppelganger` | The library. References Simulacra by project path. Packs the generator and the analyzer. |
 | `src/Doppelganger.Generator` | Generates the members of each mocked interface for `Setup` and `Verify` (netstandard2.0). |
-| `src/Mimics`, `src/Mimics.Generator` | The proxy runtime and its generator. See [its README](src/Mimics/README.md). |
+| `src/Simulacra`, `src/Simulacra.Generator` | The proxy runtime and its generator. See [its README](src/Simulacra/README.md). |
 | `src/Doppelganger.Analyzers` | The Roslyn analyzer for `Setup` and `Verify` lambdas (netstandard2.0). |
 | `tests/Doppelganger.Tests` | Tests, with both generators and the analyzer referenced as analyzers. |
 | `tests/Doppelganger.Generator.Tests` | Snapshot tests of the generated code, using Verify. Snapshots are in `Snapshots/`. |
 | `tests/Doppelganger.Analyzers.Tests` | Runs the generator and analyzer over small compilations, and checks what does not compile. |
-| `tests/Mimics.Tests`, `tests/Mimics.Generator.Tests` | Mimics' own tests. |
+| `tests/Simulacra.Tests`, `tests/Simulacra.Generator.Tests` | Simulacra's own tests. |
 
-Mimics lives in this solution for now, so both are built and tested together. `dotnet pack Doppelganger.slnx` produces
-two packages with the same version: `Mimics` (runtime plus generator) and `Doppelganger` (library plus generator and analyzer), which
-depends on `Mimics`.
+Simulacra lives in this solution for now, so both are built and tested together. `dotnet pack Doppelganger.slnx` produces
+two packages with the same version: `Simulacra` (runtime plus generator) and `Doppelganger` (library plus generator and analyzer), which
+depends on `Simulacra`.

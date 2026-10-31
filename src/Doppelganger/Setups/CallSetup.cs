@@ -2,7 +2,7 @@ using System.Reflection;
 using System.Runtime.ExceptionServices;
 using Doppelganger.Generated;
 using Doppelganger.Matching;
-using Mimics;
+using Simulacra;
 
 namespace Doppelganger.Setups;
 

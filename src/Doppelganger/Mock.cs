@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using Doppelganger.Setups;
-using Mimics;
+using Simulacra;
 using static Doppelganger.MockCore;
 
 namespace Doppelganger;
@@ -16,7 +16,7 @@ public static class Mock
     /// <see cref="Mock{T}"/>, and pass <see cref="Mock{T}.Instance"/> to the code under test.
     /// The class behind it is generated at compile time for every interface this method is called with.
     /// </summary>
-    [MimicGenerator]
+    [SimulacrumGenerator]
     public static Mock<T> Of<T>(MockBehavior behavior = MockBehavior.Loose)
         where T : class
         => new(behavior);
@@ -39,7 +39,7 @@ public sealed class Mock<T>
     internal Mock(MockBehavior behavior)
     {
         _core = new MockCore(behavior);
-        Instance = (T)Mimic.Create([typeof(T)], [_core]);
+        Instance = (T)Simulacrum.Create([typeof(T)], [_core]);
     }
 
     /// <summary>

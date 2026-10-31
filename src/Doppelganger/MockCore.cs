@@ -3,16 +3,16 @@ using System.Runtime.ExceptionServices;
 using System.Text;
 using Doppelganger.Matching;
 using Doppelganger.Setups;
-using Mimics;
-using Mimics.Behaviors;
+using Simulacra;
+using Simulacra.Behaviors;
 
 namespace Doppelganger;
 
 /// <summary>
-/// The state of a mock, and the only behavior in its mimic's pipeline. Every call is handled here, in this order:
+/// The state of a mock, and the only behavior in its simulacrum's pipeline. Every call is handled here, in this order:
 /// recorded calls, setups, event subscriptions, then the loose or strict fallback.
 /// </summary>
-internal sealed class MockCore(MockBehavior behavior) : IMimicBehavior
+internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
 {
     private static readonly DefaultValueBehavior _defaultValues = new();
 

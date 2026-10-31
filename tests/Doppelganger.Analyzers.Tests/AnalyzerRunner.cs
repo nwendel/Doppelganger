@@ -14,7 +14,7 @@ internal static class AnalyzerRunner
             .Split(Path.PathSeparator)
             .Select(static path => MetadataReference.CreateFromFile(path)),
         MetadataReference.CreateFromFile(typeof(Mock).Assembly.Location),
-        MetadataReference.CreateFromFile(typeof(Mimics.Mimic).Assembly.Location),
+        MetadataReference.CreateFromFile(typeof(Simulacra.Simulacrum).Assembly.Location),
     ];
 
     /// <summary>

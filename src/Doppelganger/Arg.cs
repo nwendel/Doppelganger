@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using Doppelganger.Matching;
 
 namespace Doppelganger;
@@ -7,6 +8,7 @@ namespace Doppelganger;
 /// An argument in a setup or verification: a plain value, which converts implicitly, or a matcher from <see cref="It"/>.
 /// <c>out</c> and <c>ref</c> parameters take one too: a value for an <c>out</c> parameter is the value a setup assigns.
 /// </summary>
+[SuppressMessage("Performance", "CA1815:Override equals and operator equals on value types", Justification = "An argument is a matcher, not a value; comparing two is meaningless.")]
 public readonly struct Arg<T> : IArgument, IMatcherSource
 {
     private readonly IArgumentMatcher? _matcher;

@@ -5,9 +5,9 @@
     <PackageId>Doppelganger</PackageId>
   </PropertyGroup>
 
-  <!-- Mimics is in this solution for now. As a package, Mimics brings its generator along as an analyzer -->
+  <!-- Simulacra is in this solution for now. As a package, Simulacra brings its generator along as an analyzer -->
   <ItemGroup>
-    <ProjectReference Include="..\Mimics\Mimics.csproj" />
+    <ProjectReference Include="..\Simulacra\Simulacra.csproj" />
   </ItemGroup>
 
   <!-- The generator and the analyzer are not referenced at runtime; they ship inside the Doppelganger package -->

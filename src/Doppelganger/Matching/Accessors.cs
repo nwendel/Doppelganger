@@ -4,7 +4,7 @@ using System.Reflection;
 namespace Doppelganger.Matching;
 
 /// <summary>
-/// Maps accessor methods back to the property or event they belong to. Mimics reports those as plain methods.
+/// Maps accessor methods back to the property or event they belong to. Simulacra reports those as plain methods.
 /// </summary>
 internal static class Accessors
 {

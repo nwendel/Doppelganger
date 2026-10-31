@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Doppelganger.Generated;
 using Doppelganger.Matching;
-using Mimics;
+using Simulacra;
 
 namespace Doppelganger.Setups;
 

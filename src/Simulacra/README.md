@@ -1,0 +1,57 @@
+# Simulacra
+
+Source-generated proxies for .NET interfaces. Every simulacrum is generated at compile time by a Roslyn incremental
+generator; nothing is emitted at runtime, so there is no Reflection.Emit or Castle fallback.
+
+## Usage
+
+```csharp
+var calculator = Simulacrum.Create<ICalculator>(new DefaultValueBehavior());
+
+calculator.AddBehavior((invocation, next) =>
+    invocation.Method.Name == nameof(ICalculator.Add)
+        ? invocation.CreateValueReturn(42)
+        : next(invocation));
+```
+
+A library built on Simulacra exposes its own factory by marking a generic method with `[SimulacrumGenerator]`. The generator
+emits a simulacrum for every set of interfaces the method is called with:
+
+```csharp
+public static class Stub
+{
+    [SimulacrumGenerator]
+    public static T Of<T>() where T : class => Simulacrum.Create<T>(new DefaultValueBehavior());
+}
+
+var calculator = Stub.Of<ICalculator>();   // ICalculatorSimulacrum is generated for this call
+```
+
+## How it works
+
+- The generator looks for calls to `[SimulacrumGenerator]` methods whose type arguments are concrete interfaces, and emits
+  one `internal sealed` class per distinct interface set into `Simulacra.Generated`.
+- Every interface member is implemented explicitly, so members with the same signature on different interfaces
+  never clash. Members with a default implementation keep it.
+- Each call becomes an `IMethodInvocation` that runs through the simulacrum's `BehaviorPipeline`. A behavior either returns
+  a result or calls `next`. If no behavior handles a call, it throws `NotImplementedException`.
+- `out` arguments carry the caller's current value into the invocation; they are not reset first. A behavior that
+  returns without setting them leaves the caller's variable as it was. `DefaultValueBehavior` sets them to default.
+- The interface `MethodInfo`s are looked up once per simulacrum type in static fields. Properties and events are reported
+  as their accessor methods, and generic methods are closed over the call's type arguments.
+- A module initializer registers each simulacrum with `Simulacrum`, so `Simulacrum.Create` finds it by interface set without
+  `Activator` or assembly scanning.
+
+## Not supported (yet)
+
+Reported as `SIMULACRA001` at the call site: ref returns, ref struct parameters or returns (such as `Span<T>`), pointers,
+and static abstract members. Classes cannot be simulated, only interfaces.
+
+## Layout
+
+| Project | |
+|---|---|
+| `src/Simulacra` | Runtime: `Simulacrum`, `ISimulacrum`, behaviors, invocation and pipeline. Packs the generator as an analyzer. |
+| `src/Simulacra.Generator` | The incremental source generator (netstandard2.0). |
+| `tests/Simulacra.Tests` | End-to-end tests, with the generator wired up as a consumer would get it. |
+| `tests/Simulacra.Generator.Tests` | Runs the generator through a `GeneratorDriver` and checks output and diagnostics. |

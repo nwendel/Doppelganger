@@ -207,7 +207,7 @@ internal static class MembersEmitter
     private static bool IsSupported(ITypeSymbol type, bool returnsByRef, IEnumerable<IParameterSymbol> parameters)
         => !returnsByRef && IsSupported(type) && parameters.All(static p => IsSupported(p.Type) && !p.IsParams);
 
-    // Mimics cannot generate members with these, so the mock never sees their calls
+    // Simulacra cannot generate members with these, so the mock never sees their calls
     private static bool IsSupported(ITypeSymbol type) => type switch
     {
         { IsRefLikeType: true } => false,
