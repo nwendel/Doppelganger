@@ -32,7 +32,7 @@ public class StrictTests
 
         Assert.Throws<MockException>(() => calculator.Name = "a");
 
-        mock.Setup(b => b.Name.Set(It.IsAny<string?>()));
+        mock.Setup(b => b.Name.Set(Any<string?>()));
         calculator.Name = "a";
     }
 

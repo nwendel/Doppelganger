@@ -13,7 +13,7 @@ public class GenericTypeArgumentTests
         var mock = new Mock<IConsents>();
         var consents = mock.Instance;
         var saved = new List<string>();
-        mock.Setup(b => b.Save(It.IsAny<ConsentTemplate>()).Callback(t => saved.Add(t.Name)));
+        mock.Setup(b => b.Save(Any<ConsentTemplate>()).Callback(t => saved.Add(t.Name)));
 
         consents.Save(new CustomConsentTemplate("custom"));
         consents.Save(new ConsentTemplate("plain"));
@@ -26,7 +26,7 @@ public class GenericTypeArgumentTests
     {
         var mock = new Mock<IConsents>();
         var consents = mock.Instance;
-        mock.Setup(b => b.Accepts(It.Is<ConsentTemplate>(t => t.Name == "a")).Returns(true));
+        mock.Setup(b => b.Accepts(Any<ConsentTemplate>(t => t.Name == "a")).Returns(true));
 
         Assert.True(consents.Accepts(new CustomConsentTemplate("a")));
         Assert.False(consents.Accepts(new CustomConsentTemplate("b")));
@@ -97,8 +97,8 @@ public class GenericTypeArgumentTests
         consents.Save(new CustomConsentTemplate("a"));
         consents.Save(new ConsentTemplate("b"));
 
-        mock.Verify(c => c.Save(It.IsAny<ConsentTemplate>()), Times.Exactly(2));
-        mock.Verify(c => c.Save(It.IsAny<CustomConsentTemplate>()), Times.Once);
+        mock.Verify(c => c.Save(Any<ConsentTemplate>()), Times.Exactly(2));
+        mock.Verify(c => c.Save(Any<CustomConsentTemplate>()), Times.Once);
     }
 
     [Fact]
@@ -106,7 +106,7 @@ public class GenericTypeArgumentTests
     {
         var mock = new Mock<IConsents>(MockBehavior.Strict);
         var consents = mock.Instance;
-        mock.Setup(b => b.Save(It.IsAny<ConsentTemplate>()));
+        mock.Setup(b => b.Save(Any<ConsentTemplate>()));
         mock.Setup(b => b.Get<ConsentTemplate>().Returns(new ConsentTemplate("plain")));
 
         consents.Save(new CustomConsentTemplate("custom"));

@@ -16,12 +16,12 @@ public class MatcherPositionTests
         var formId = 0;
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
-        mock.Setup(b => b.Add(formId, It.IsAny<int>()).Returns(1));
+        mock.Setup(b => b.Add(formId, Any<int>()).Returns(1));
 
         Assert.Equal(1, calculator.Add(0, 7));
         Assert.Equal(0, calculator.Add(7, 7));
-        mock.Verify(c => c.Add(formId, It.IsAny<int>()), Times.Once);
-        mock.Verify(c => c.Add(It.IsAny<int>(), 7), Times.Exactly(2));
+        mock.Verify(c => c.Add(formId, Any<int>()), Times.Once);
+        mock.Verify(c => c.Add(Any<int>(), 7), Times.Exactly(2));
     }
 
     [Fact]
@@ -40,7 +40,7 @@ public class MatcherPositionTests
     {
         var mock = new Mock<IAccountService>();
         var service = mock.Instance;
-        mock.Setup(b => b.DeleteByForm("form", 0, 0, It.Is<int>(i => i > 0)).Returns(1));
+        mock.Setup(b => b.DeleteByForm("form", 0, 0, Any<int>(i => i > 0)).Returns(1));
 
         Assert.Equal(1, service.DeleteByForm("form", 0, 0, 5));
         Assert.Equal(0, service.DeleteByForm("form", 0, 1, 5));
@@ -53,8 +53,8 @@ public class MatcherPositionTests
         var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
         var calls = 0;
-        mock.Setup(b => b.Update(ref It.Ref(0), It.IsAny<int>()).Callback((ref int counter, in int step) => calls++));
-        mock.Setup(b => b.TryGet(It.IsAny<string>(), out It.Out<string?>(null)).Returns(true));
+        mock.Setup(b => b.Update(ref Ref(0), Any<int>()).Callback((ref int counter, in int step) => calls++));
+        mock.Setup(b => b.TryGet(Any<string>(), out Out<string?>(null)).Returns(true));
 
         var counter = 0;
         world.Update(ref counter, 3);
@@ -70,7 +70,7 @@ public class MatcherPositionTests
     {
         var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
-        mock.Setup(b => b.GetValue(It.IsAny<SettingDefinition<int>>()).Returns(3));
+        mock.Setup(b => b.GetValue(Any<SettingDefinition<int>>()).Returns(3));
 
         Assert.Equal(3, world.GetValue(_validMinutes));
     }
@@ -80,7 +80,7 @@ public class MatcherPositionTests
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
-        mock.Setup(b => b.Indexer(It.Is<int>(i => i > 0)).Returns(1));
+        mock.Setup(b => b.Indexer(Any<int>(i => i > 0)).Returns(1));
 
         Assert.Equal(1, calculator[1]);
         Assert.Equal(0, calculator[0]);
@@ -96,6 +96,6 @@ public class MatcherPositionTests
     }
 
 #pragma warning disable DOPPEL002 // The helper is what the test is about
-    private static int AnyNumber() => It.IsAny<int>();
+    private static int AnyNumber() => Any<int>();
 #pragma warning restore DOPPEL002
 }

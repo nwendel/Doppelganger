@@ -14,8 +14,8 @@ public class VerifyTests
         calculator.Add(1, 3);
 
         mock.Verify(c => c.Add(1, 2), Times.Once);
-        mock.Verify(c => c.Add(1, It.IsAny<int>()), Times.Exactly(2));
-        mock.Verify(c => c.Add(2, It.IsAny<int>()), Times.Never);
+        mock.Verify(c => c.Add(1, Any<int>()), Times.Exactly(2));
+        mock.Verify(c => c.Add(2, Any<int>()), Times.Never);
         mock.Verify(c => c.Clear(), Times.AtMost(1));
     }
 
@@ -28,11 +28,20 @@ public class VerifyTests
         calculator.Add(1, 3);
         calculator.Name = "x";
 
-        var exception = Assert.Throws<MockException>(() => mock.Verify(c => c.Add(1, It.Is<int>(b => b > 5)), Times.AtLeast(1)));
+        var exception = Assert.Throws<MockException>(() => mock.Verify(c => c.Add(1, Any<int>(b => b > 5)), Times.AtLeast(1)));
         Assert.Equal(
-            $"Expected ICalculator.Add(1, It.Is<int>(b => b > 5)) to be called at least once, but it was called 0 times.{Environment.NewLine}"
+            $"Expected ICalculator.Add(1, Any<int>(b => b > 5)) to be called at least once, but it was called 0 times.{Environment.NewLine}"
             + $"Calls made on the mock:{Environment.NewLine}    ICalculator.Add(1, 3){Environment.NewLine}    ICalculator.Name = \"x\"",
             exception.Message);
+    }
+
+    [Fact]
+    public void Verify_failure_describes_Not_and_Any()
+    {
+        var mock = new Mock<ICalculator>();
+
+        var exception = Assert.Throws<MockException>(() => mock.Verify(c => c.Add(Not(0), Any<int>()), Times.Once));
+        Assert.StartsWith("Expected ICalculator.Add(Not(0), Any<int>()) to be called exactly once", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

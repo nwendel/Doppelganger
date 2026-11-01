@@ -45,8 +45,8 @@ public class ThrowsTests
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
-        mock.Setup(b => b.Add(It.IsAny<int>(), It.IsAny<int>()).ThrowsUsing((a, b) => new ArgumentException($"{a}+{b}")));
-        mock.Setup(b => b.TryParse(It.IsAny<string>(), out _).ThrowsUsing((string text, out int value) =>
+        mock.Setup(b => b.Add(Any<int>(), Any<int>()).ThrowsUsing((a, b) => new ArgumentException($"{a}+{b}")));
+        mock.Setup(b => b.TryParse(Any<string>(), out _).ThrowsUsing((string text, out int value) =>
         {
             value = 0;
             return new FormatException(text);
@@ -64,7 +64,7 @@ public class ThrowsTests
         mock.Setup(b => b.AddAsync(1, 2).Throws<InvalidOperationException>());
         mock.Setup(b => b.SaveAsync().ThrowsUsing(() => new TimeoutException()));
         mock.Setup(b => b.GetNameAsync().ThrowsUsing(() => new FormatException()));
-        mock.Setup(b => b.AddAsync(3, It.IsAny<int>()).ThrowsUsing((a, b) => new ArgumentException($"{a}+{b}")));
+        mock.Setup(b => b.AddAsync(3, Any<int>()).ThrowsUsing((a, b) => new ArgumentException($"{a}+{b}")));
 
         var add = calculator.AddAsync(1, 2);
         var save = calculator.SaveAsync();
@@ -85,9 +85,9 @@ public class ThrowsTests
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.Name.Throws<InvalidOperationException>());
-        mock.Setup(b => b.Name.Set(It.IsAny<string?>()).ThrowsUsing(value => new ArgumentException(value)));
-        mock.Setup(b => b.Indexer(It.IsAny<int>()).ThrowsUsing(index => new ArgumentOutOfRangeException(nameof(index), index, "Out of range.")));
-        mock.Setup(b => b.Indexer(1).Set(It.IsAny<int>()).ThrowsUsing((index, value) => new ArgumentException($"{index}={value}")));
+        mock.Setup(b => b.Name.Set(Any<string?>()).ThrowsUsing(value => new ArgumentException(value)));
+        mock.Setup(b => b.Indexer(Any<int>()).ThrowsUsing(index => new ArgumentOutOfRangeException(nameof(index), index, "Out of range.")));
+        mock.Setup(b => b.Indexer(1).Set(Any<int>()).ThrowsUsing((index, value) => new ArgumentException($"{index}={value}")));
 
         Assert.Throws<InvalidOperationException>(() => calculator.Name);
         Assert.Equal("a", Assert.Throws<ArgumentException>(() => calculator.Name = "a").Message);
@@ -101,7 +101,7 @@ public class ThrowsTests
         var mock = new Mock<IConsents>();
         var consents = mock.Instance;
         mock.Setup(b => b.Get<ConsentTemplate>().Throws<InvalidOperationException>());
-        mock.Setup(b => b.Save(It.IsAny<ConsentTemplate>()).ThrowsUsing(t => new ArgumentException(t.Name)));
+        mock.Setup(b => b.Save(Any<ConsentTemplate>()).ThrowsUsing(t => new ArgumentException(t.Name)));
 
         Assert.Throws<InvalidOperationException>(() => consents.Get<CustomConsentTemplate>());
         Assert.Equal("custom", Assert.Throws<ArgumentException>(() => consents.Save(new CustomConsentTemplate("custom"))).Message);
@@ -112,7 +112,7 @@ public class ThrowsTests
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
-        mock.Setup(b => b.Add(It.IsAny<int>(), It.IsAny<int>()).Throws<InvalidOperationException>());
+        mock.Setup(b => b.Add(Any<int>(), Any<int>()).Throws<InvalidOperationException>());
 
         Assert.Throws<InvalidOperationException>(() => calculator.Add(1, 2));
 

@@ -8,7 +8,7 @@ namespace Doppelganger.Generator;
 /// <summary>
 /// Intercepts the calls to setup members in <c>Setup</c> and <c>Verify</c> lambdas, to tell the runtime which arguments
 /// are written as matchers. A matcher returns a placeholder, so without this the runtime pairs matchers with arguments
-/// by their values, which can't tell a plain <c>0</c> from the placeholder of <c>It.IsAny&lt;int&gt;()</c>.
+/// by their values, which can't tell a plain <c>0</c> from the placeholder of <c>Any&lt;int&gt;()</c>.
 /// </summary>
 internal static class InterceptorEmitter
 {
@@ -197,7 +197,8 @@ internal static class InterceptorEmitter
             || !model.Compilation.ClassifyConversion(type, parameter.Type).IsImplicit;
     }
 
-    // It.IsAny, It.Is and It.Out written as the argument, or inside It.Ref for a ref argument
+    // Any, Is, Not and Out from Arguments written as the argument, or inside Ref for a ref argument. They are found by
+    // symbol, so a bare call through using static is recognized as well as Arguments.Any
     private static bool IsMatcher(SemanticModel model, ExpressionSyntax expression, CancellationToken cancellationToken)
     {
         while (expression is ParenthesizedExpressionSyntax or PostfixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.SuppressNullableWarningExpression })
@@ -207,14 +208,14 @@ internal static class InterceptorEmitter
 
         if (expression is not InvocationExpressionSyntax call
             || model.GetSymbolInfo(call, cancellationToken).Symbol is not IMethodSymbol { ContainingType: { } type } method
-            || type.ToDisplayString() != "Doppelganger.It")
+            || type.ToDisplayString() != "Doppelganger.Arguments")
         {
             return false;
         }
 
         return method.Name switch
         {
-            "IsAny" or "Is" or "Out" => true,
+            "Any" or "Is" or "Not" or "Out" => true,
             "Ref" => call.ArgumentList.Arguments.Count == 1 && IsMatcher(model, call.ArgumentList.Arguments[0].Expression, cancellationToken),
             _ => false,
         };

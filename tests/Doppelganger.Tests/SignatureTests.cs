@@ -11,7 +11,7 @@ public class SignatureTests
     {
         var mock = new Mock<IAccountService>();
         var service = mock.Instance;
-        mock.Setup(b => b.Authenticate(It.IsAny<string[]>()).Returns(true));
+        mock.Setup(b => b.Authenticate(Any<string[]>()).Returns(true));
 
         Assert.True(service.Authenticate("a", "b"));
         Assert.True(service.Authenticate());
@@ -27,7 +27,7 @@ public class SignatureTests
         Assert.True(service.Authenticate("a", "b"));
         Assert.False(service.Authenticate("a"));
         mock.Verify(c => c.Authenticate(_names), Times.Once);
-        mock.Verify(c => c.Authenticate(It.Is<string[]>(n => n.Length == 1)), Times.Once);
+        mock.Verify(c => c.Authenticate(Any<string[]>(n => n.Length == 1)), Times.Once);
     }
 
     [Fact]
@@ -35,7 +35,7 @@ public class SignatureTests
     {
         var mock = new Mock<IAccountService>();
         var service = mock.Instance;
-        mock.Setup(b => b.Format("{0}", It.IsAny<object?[]>()).ReturnsUsing((string template, object?[] values) => string.Format(System.Globalization.CultureInfo.InvariantCulture, template, values)));
+        mock.Setup(b => b.Format("{0}", Any<object?[]>()).ReturnsUsing((string template, object?[] values) => string.Format(System.Globalization.CultureInfo.InvariantCulture, template, values)));
 
         Assert.Equal("1", service.Format("{0}", 1));
     }
@@ -46,16 +46,16 @@ public class SignatureTests
         var mock = new Mock<IAccountService>();
         var service = mock.Instance;
         mock.Setup(b => b.Authenticate("a", "b").Returns(true));
-        mock.Setup(b => b.Authenticate(It.IsAny<string>(), "c").Returns(true));
+        mock.Setup(b => b.Authenticate(Any<string>(), "c").Returns(true));
 
         Assert.True(service.Authenticate("a", "b"));
         Assert.True(service.Authenticate("x", "c"));
         Assert.False(service.Authenticate("a"));
         Assert.False(service.Authenticate("a", "b", "c"));
         mock.Verify(c => c.Authenticate("a", "b"), Times.Once);
-        mock.Verify(c => c.Authenticate(It.IsAny<string>(), It.IsAny<string>()), Times.Exactly(2));
+        mock.Verify(c => c.Authenticate(Any<string>(), Any<string>()), Times.Exactly(2));
         mock.Verify(c => c.Authenticate("a"), Times.Once);
-        mock.Verify(c => c.Authenticate(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Once);
+        mock.Verify(c => c.Authenticate(Any<string>(), Any<string>(), Any<string>()), Times.Once);
     }
 
     [Fact]
@@ -86,13 +86,13 @@ public class SignatureTests
     {
         var mock = new Mock<IAccountService>();
         var service = mock.Instance;
-        mock.Setup(b => b.DeleteByForm("form", 1, 10, 11, It.Is<int>(i => i > 100)).Returns(3));
+        mock.Setup(b => b.DeleteByForm("form", 1, 10, 11, Any<int>(i => i > 100)).Returns(3));
         mock.Setup(b => b.DeleteByForm("empty").Returns(-1));
 
         Assert.Equal(3, service.DeleteByForm("form", 1, 10, 11, 101));
         Assert.Equal(0, service.DeleteByForm("form", 1, 10, 11, 12));
         Assert.Equal(-1, service.DeleteByForm("empty"));
-        mock.Verify(c => c.DeleteByForm("form", 1, 10, 11, It.IsAny<int>()), Times.Exactly(2));
+        mock.Verify(c => c.DeleteByForm("form", 1, 10, 11, Any<int>()), Times.Exactly(2));
     }
 
     [Fact]
@@ -101,12 +101,12 @@ public class SignatureTests
         var mock = new Mock<IAccountService>();
         var service = mock.Instance;
         mock.Setup(b => b.Count("a", "b").Returns(2));
-        mock.Setup(b => b.Format("{0} {1}", It.IsAny<object?>(), 2).Returns("two"));
+        mock.Setup(b => b.Format("{0} {1}", Any<object?>(), 2).Returns("two"));
 
         Assert.Equal(2, service.Count("a", "b"));
         Assert.Equal(0, service.Count("a"));
         Assert.Equal("two", service.Format("{0} {1}", "x", 2));
-        mock.Verify(c => c.Count(It.IsAny<IEnumerable<string>>()), Times.Exactly(2));
+        mock.Verify(c => c.Count(Any<IEnumerable<string>>()), Times.Exactly(2));
     }
 
     [Fact]
@@ -133,7 +133,7 @@ public class SignatureTests
     {
         var mock = new Mock<IAccountService>();
         var service = mock.Instance;
-        mock.Setup(b => b.FindAsync(null, It.IsAny<CancellationToken>()).ReturnsUsing((string? name, CancellationToken _) => name ?? "none"));
+        mock.Setup(b => b.FindAsync(null, Any<CancellationToken>()).ReturnsUsing((string? name, CancellationToken _) => name ?? "none"));
 
         Assert.Equal("none", await service.FindAsync(null));
     }
@@ -145,7 +145,7 @@ public class SignatureTests
         var repository = mock.Instance;
         var action = new ScheduledAction(1);
         mock.Setup(b => b.Get(1).Returns(action));
-        mock.Setup(b => b.Find(It.IsAny<Func<ScheduledAction, bool>>()).Returns([action]));
+        mock.Setup(b => b.Find(Any<Func<ScheduledAction, bool>>()).Returns([action]));
         mock.Setup(b => b.Count().Returns(1));
 
         repository.Add(action);
@@ -154,7 +154,7 @@ public class SignatureTests
         Assert.Single(repository.Find(static _ => true));
         Assert.Equal(1, repository.Count());
         mock.Verify(c => c.Add(action), Times.Once);
-        mock.Verify(c => c.Get(It.IsAny<int>()), Times.Once);
+        mock.Verify(c => c.Get(Any<int>()), Times.Once);
     }
 
     [Fact]
@@ -169,6 +169,6 @@ public class SignatureTests
         Assert.True(((IHandler<string>)handlers).Handle("a"));
         Assert.False(((IHandler<int>)handlers).Handle(2));
         mock.Verify(c => c.Handle(1), Times.Once);
-        mock.Verify(c => c.Handle(It.IsAny<string>()), Times.Once);
+        mock.Verify(c => c.Handle(Any<string>()), Times.Once);
     }
 }

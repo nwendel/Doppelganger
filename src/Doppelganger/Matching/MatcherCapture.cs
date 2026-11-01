@@ -4,7 +4,7 @@ using System.Runtime.CompilerServices;
 namespace Doppelganger.Matching;
 
 /// <summary>
-/// The matchers <see cref="It"/> has made on this thread since the last setup member call took them. A matcher returns
+/// The matchers <see cref="Arguments"/> has made on this thread since the last setup member call took them. A matcher returns
 /// a placeholder value, so the setup member pairs the matchers with its arguments by position and type.
 /// </summary>
 internal static class MatcherCapture
@@ -22,7 +22,7 @@ internal static class MatcherCapture
         => (_matchers ??= []).Add(new CapturedMatcher(matcher, type, outBox));
 
     /// <summary>
-    /// Takes the matcher <see cref="It.Out{T}(T)"/> made for the variable <paramref name="value"/> refers to, if any.
+    /// Takes the matcher <see cref="Arguments.Out{T}(T)"/> made for the variable <paramref name="value"/> refers to, if any.
     /// </summary>
     public static IArgumentMatcher? TakeOut<T>(ref T value)
     {

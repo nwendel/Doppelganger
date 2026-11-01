@@ -24,7 +24,7 @@ public class VerifyTests
 
         await http.Instance.PostAsJsonAsync(new Uri("users", UriKind.Relative), new CreateUser("Bob"));
 
-        http.Verify(r => r.Post("users", It.Is<CreateUser>(u => u.Name == "Bob")), Times.Once);
+        http.Verify(r => r.Post("users", Any<CreateUser>(u => u.Name == "Bob")), Times.Once);
         http.Verify(r => r.Post("users", new CreateUser("Bob")), Times.Once);
     }
 
@@ -34,9 +34,9 @@ public class VerifyTests
         var http = new HttpClientMock();
         await http.Instance.PostAsJsonAsync(new Uri("users", UriKind.Relative), new CreateUser("Eve"));
 
-        var exception = Assert.Throws<MockException>(() => http.Verify(r => r.Post("users", It.Is<CreateUser>(u => u.Name == "Bob")), Times.Once));
+        var exception = Assert.Throws<MockException>(() => http.Verify(r => r.Post("users", Any<CreateUser>(u => u.Name == "Bob")), Times.Once));
 
-        Assert.Contains("Expected POST users It.Is<CreateUser>(u => u.Name == \"Bob\") to be sent exactly once, but it was sent 0 times.", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Expected POST users Any<CreateUser>(u => u.Name == \"Bob\") to be sent exactly once, but it was sent 0 times.", exception.Message, StringComparison.Ordinal);
         Assert.Contains("POST http://localhost/users {\"name\":\"Eve\"}", exception.Message, StringComparison.Ordinal);
     }
 
@@ -51,7 +51,7 @@ public class VerifyTests
         var exception = Assert.Throws<MockException>(http.VerifyNoOtherCalls);
 
         Assert.Contains("DELETE http://localhost/users/1", exception.Message, StringComparison.Ordinal);
-        http.Verify(r => r.Delete(It.IsAny<string>()), Times.Once);
+        http.Verify(r => r.Delete(Any<string>()), Times.Once);
         http.VerifyNoOtherCalls();
     }
 }

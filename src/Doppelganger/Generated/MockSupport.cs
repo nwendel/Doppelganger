@@ -10,7 +10,7 @@ namespace Doppelganger.Generated;
 /// </summary>
 /// <remarks>
 /// Each method takes a lambda that makes the call on the mock with placeholder arguments, which is recorded to find
-/// the member, and the member's arguments, which are paired with the matchers <see cref="It"/> made for them.
+/// the member, and the member's arguments, which are paired with the matchers <see cref="Arguments"/> made for them.
 /// </remarks>
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static class MockSupport

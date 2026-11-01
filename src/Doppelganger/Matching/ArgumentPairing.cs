@@ -136,7 +136,7 @@ internal static class ArgumentPairing
         var assigned = new IArgumentMatcher?[positions.Count];
         if (captured.Count != known.Count)
         {
-            throw new MockException($"The call to {member} made {captured.Count} matchers, but {known.Count} of its arguments are written as matchers. Write It.IsAny, It.Is and It.Out directly as the arguments of the call, not in a local, a helper method or another expression.");
+            throw new MockException($"The call to {member} made {captured.Count} matchers, but {known.Count} of its arguments are written as matchers. Write Any, Is, Not and Out directly as the arguments of the call, not in a local, a helper method or another expression.");
         }
 
         for (var i = 0; i < known.Count; i++)
@@ -144,7 +144,7 @@ internal static class ArgumentPairing
             var index = positions.FindIndex(p => p.Slot == known[i].Slot && p.Element == known[i].Element);
             if (index < 0)
             {
-                throw new MockException($"The matchers passed to {member} do not line up with its arguments. Write It.IsAny and It.Is directly as the arguments of the call.");
+                throw new MockException($"The matchers passed to {member} do not line up with its arguments. Write Any, Is and Not directly as the arguments of the call.");
             }
 
             CheckType(member, captured[i], positions[index].Type);
@@ -158,12 +158,12 @@ internal static class ArgumentPairing
     {
         if (!Fits(matcher.Type, type))
         {
-            throw new MockException($"A matcher for {Formatting.TypeName(matcher.Type)} was passed as an argument of type {Formatting.TypeName(type)} to {member}. Use It.Is and It.IsAny only as arguments of the mock's members, with the parameter's type or a type derived from it.");
+            throw new MockException($"A matcher for {Formatting.TypeName(matcher.Type)} was passed as an argument of type {Formatting.TypeName(type)} to {member}. Use Any, Is and Not only as arguments of the mock's members, with the parameter's type or a type derived from it.");
         }
     }
 
     private static MockException Ambiguous(string member)
-        => new($"The matchers passed to {member} cannot be paired with its arguments, because a plain argument equal to its type's default can't be told from a matcher's placeholder. Use It matchers for all of its arguments, such as It.Is(0) instead of 0, or plain values for all of them.");
+        => new($"The matchers passed to {member} cannot be paired with its arguments, because a plain argument equal to its type's default can't be told from a matcher's placeholder. Use matchers for all of its arguments, such as Is(0) instead of 0, or plain values for all of them.");
 
     private static bool IsDefault(object? value, Type type)
         => value is null || (type.IsValueType && Nullable.GetUnderlyingType(type) is null && value.Equals(RuntimeHelpers.GetUninitializedObject(type)));

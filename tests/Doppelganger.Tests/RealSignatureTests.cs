@@ -38,8 +38,8 @@ public class RealSignatureTests
     {
         var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
-        mock.Setup(b => b.Save(It.IsAny<StaffUser>()).Returns("staff"));
-        mock.Setup(b => b.Save(It.IsAny<User>()).Returns("user"));
+        mock.Setup(b => b.Save(Any<StaffUser>()).Returns("staff"));
+        mock.Setup(b => b.Save(Any<User>()).Returns("user"));
 
         Assert.Equal("staff", world.Save(new StaffUser("a")));
         Assert.Equal("user", world.Save(new User("b")));
@@ -52,12 +52,12 @@ public class RealSignatureTests
         var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
         var staff = new StaffUser("staff");
-        mock.Setup(b => b.Assign(It.Is<Journal>(j => j.Title == "daily"), staff).Returns(true));
+        mock.Setup(b => b.Assign(Any<Journal>(j => j.Title == "daily"), staff).Returns(true));
 
         Assert.True(world.Assign(new Journal("daily"), staff));
         Assert.False(world.Assign(new Document("daily"), staff));
         Assert.False(world.Assign(new Journal("daily"), new StaffUser("other")));
-        mock.Verify(c => c.Assign(It.IsAny<Journal>(), staff), Times.Once);
+        mock.Verify(c => c.Assign(Any<Journal>(), staff), Times.Once);
     }
 
     [Fact]
@@ -66,8 +66,8 @@ public class RealSignatureTests
         var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
         mock.Setup(b => b.Read("key").Returns("one"));
-        mock.Setup(b => b.Read("key", It.Is<int>(v => v > 1)).Returns("many"));
-        mock.Setup(b => b.Read(It.IsAny<CacheKey>(), 9).Returns("nine"));
+        mock.Setup(b => b.Read("key", Any<int>(v => v > 1)).Returns("many"));
+        mock.Setup(b => b.Read(Any<CacheKey>(), 9).Returns("nine"));
 
         Assert.Equal("one", world.Read("key"));
         Assert.Equal("many", world.Read("key", 2));
@@ -111,7 +111,7 @@ public class RealSignatureTests
     {
         var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
-        mock.Setup(b => b.TryGet("fixed", out It.Out<string?>("value")).Returns(true));
+        mock.Setup(b => b.TryGet("fixed", out Out<string?>("value")).Returns(true));
         mock.Setup(b => b.TryGet("discard", out _).Returns(true));
         mock.Setup(b => b.TryGet("computed", out var unused).ReturnsUsing((string key, out string? value) =>
         {
@@ -125,7 +125,7 @@ public class RealSignatureTests
         Assert.Null(discarded);
         Assert.True(world.TryGet("computed", out var computed));
         Assert.Equal("COMPUTED", computed);
-        mock.Verify(c => c.TryGet(It.IsAny<string>(), out _), Times.Exactly(3));
+        mock.Verify(c => c.TryGet(Any<string>(), out _), Times.Exactly(3));
     }
 
     [Fact]
@@ -136,8 +136,8 @@ public class RealSignatureTests
         var calls = new List<string>();
         var five = 5;
         mock.Setup(b => b.Update(ref five, 1).Callback((ref int counter, in int step) => calls.Add("local")));
-        mock.Setup(b => b.Update(ref It.Ref(6), It.Is<int>(s => s > 1)).Callback((ref int counter, in int step) => calls.Add("helper")));
-        mock.Setup(b => b.Update(ref It.Ref(It.IsAny<int>()), 9).Callback((ref int counter, in int step) => counter = -1));
+        mock.Setup(b => b.Update(ref Ref(6), Any<int>(s => s > 1)).Callback((ref int counter, in int step) => calls.Add("helper")));
+        mock.Setup(b => b.Update(ref Ref(Any<int>()), 9).Callback((ref int counter, in int step) => counter = -1));
 
         var counter = 5;
         world.Update(ref counter, 1);
@@ -148,7 +148,7 @@ public class RealSignatureTests
 
         Assert.Equal(["local", "helper"], calls);
         Assert.Equal(-1, counter);
-        mock.Verify(c => c.Update(ref It.Ref(It.IsAny<int>()), It.IsAny<int>()), Times.Exactly(3));
+        mock.Verify(c => c.Update(ref Ref(Any<int>()), Any<int>()), Times.Exactly(3));
     }
 
     [Fact]
@@ -171,7 +171,7 @@ public class RealSignatureTests
         var mock = new Mock<ICalculator>();
 
 #pragma warning disable DOPPEL002 // The misuse the analyzer reports is what the test checks at runtime
-        var exception = Assert.Throws<MockException>(() => mock.Setup(b => b.Add(1, 2).Returns(It.IsAny<int>())));
+        var exception = Assert.Throws<MockException>(() => mock.Setup(b => b.Add(1, 2).Returns(Any<int>())));
 #pragma warning restore DOPPEL002
         Assert.Contains("outside the arguments", exception.Message, StringComparison.Ordinal);
     }

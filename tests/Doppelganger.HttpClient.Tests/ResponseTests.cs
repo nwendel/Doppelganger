@@ -44,7 +44,7 @@ public class ResponseTests
     public async Task ReturnsUsing_gets_the_url()
     {
         var http = new HttpClientMock();
-        http.Setup(r => r.Get(It.IsAny<string>()).ReturnsUsing(url => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(url) }));
+        http.Setup(r => r.Get(Any<string>()).ReturnsUsing(url => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(url) }));
 
         var text = await http.Instance.GetStringAsync(new Uri("report", UriKind.Relative));
 
@@ -55,7 +55,7 @@ public class ResponseTests
     public async Task ReturnsUsing_gets_the_url_and_the_body()
     {
         var http = new HttpClientMock();
-        http.Setup(r => r.Post("users", It.IsAny<CreateUser>())
+        http.Setup(r => r.Post("users", Any<CreateUser>())
             .ReturnsUsing((url, body) => new HttpResponseMessage(HttpStatusCode.Created) { Content = JsonContent.Create(new User(7, body.Name)) }));
 
         var response = await http.Instance.PostAsJsonAsync(new Uri("users", UriKind.Relative), new CreateUser("Bob"));
@@ -67,7 +67,7 @@ public class ResponseTests
     public async Task Send_ReturnsUsing_gets_the_request_with_readable_content()
     {
         var http = new HttpClientMock();
-        http.Setup(r => r.Send(It.Is<HttpRequestMessage>(m => m.Method == HttpMethod.Post))
+        http.Setup(r => r.Send(Any<HttpRequestMessage>(m => m.Method == HttpMethod.Post))
             .ReturnsUsing(request => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(request.Content!.ReadAsStringAsync().Result) }));
 
         using var content = new StringContent("hello");
@@ -92,7 +92,7 @@ public class ResponseTests
     {
         var http = new HttpClientMock();
         string? contentType = null;
-        http.Setup(r => r.Post("users", It.IsAny<CreateUser>())
+        http.Setup(r => r.Post("users", Any<CreateUser>())
             .Callback(request => contentType = request.Content!.Headers.ContentType!.MediaType)
             .ReturnsUsing(request => new HttpResponseMessage(HttpStatusCode.Created) { Content = new StringContent(request.Content!.ReadAsStringAsync().Result) }));
 
@@ -106,7 +106,7 @@ public class ResponseTests
     public async Task ThrowsUsing_with_a_typed_parameter_gets_the_request()
     {
         var http = new HttpClientMock();
-        http.Setup(r => r.Delete(It.IsAny<string>()).ThrowsUsing((HttpRequestMessage request) => new HttpRequestException(request.Method.Method)));
+        http.Setup(r => r.Delete(Any<string>()).ThrowsUsing((HttpRequestMessage request) => new HttpRequestException(request.Method.Method)));
 
         var exception = await Assert.ThrowsAsync<HttpRequestException>(() => http.Instance.DeleteAsync(new Uri("x", UriKind.Relative)));
 
@@ -118,7 +118,7 @@ public class ResponseTests
     {
         var http = new HttpClientMock();
         CreateUser? saved = null;
-        http.Setup(r => r.Post("users", It.IsAny<CreateUser>()).Callback((_, body) => saved = body).Returns(HttpStatusCode.Created));
+        http.Setup(r => r.Post("users", Any<CreateUser>()).Callback((_, body) => saved = body).Returns(HttpStatusCode.Created));
 
         await http.Instance.PostAsJsonAsync(new Uri("users", UriKind.Relative), new CreateUser("Bob"));
 
@@ -150,7 +150,7 @@ public class ResponseTests
     public async Task ThrowsUsing_gets_the_url()
     {
         var http = new HttpClientMock();
-        http.Setup(r => r.Get(It.IsAny<string>()).ThrowsUsing(url => new HttpRequestException(url)));
+        http.Setup(r => r.Get(Any<string>()).ThrowsUsing(url => new HttpRequestException(url)));
 
         var exception = await Assert.ThrowsAsync<HttpRequestException>(() => http.Instance.GetAsync(new Uri("x", UriKind.Relative)));
 

@@ -11,12 +11,12 @@ public class DelegateTests
         var mock = new Mock<ArtifactGeneratorResolver>();
         var resolve = mock.Instance;
         mock.Setup(x => x.Invoke(ArtifactType.Pdf).Returns(pdf));
-        mock.Setup(x => x.Invoke(It.Is<ArtifactType>(t => t != ArtifactType.Pdf)).Throws<NotSupportedException>());
+        mock.Setup(x => x.Invoke(Any<ArtifactType>(t => t != ArtifactType.Pdf)).Throws<NotSupportedException>());
 
         Assert.Same(pdf, resolve(ArtifactType.Pdf));
         Assert.Throws<NotSupportedException>(() => resolve(ArtifactType.Word));
         mock.Verify(x => x.Invoke(ArtifactType.Pdf), Times.Once);
-        mock.Verify(x => x.Invoke(It.IsAny<ArtifactType>()), Times.Exactly(2));
+        mock.Verify(x => x.Invoke(Any<ArtifactType>()), Times.Exactly(2));
     }
 
     [Fact]
@@ -27,7 +27,7 @@ public class DelegateTests
 
         Assert.Null(resolve(ArtifactType.Pdf));
         Assert.Null(resolve.Invoke(ArtifactType.Word));
-        mock.Verify(x => x.Invoke(It.IsAny<ArtifactType>()), Times.Exactly(2));
+        mock.Verify(x => x.Invoke(Any<ArtifactType>()), Times.Exactly(2));
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public class DelegateTests
     public void Generic_delegates()
     {
         var func = new Mock<Func<int, string>>();
-        func.Setup(x => x.Invoke(It.Is<int>(i => i > 0)).ReturnsUsing(i => $"#{i}"));
+        func.Setup(x => x.Invoke(Any<int>(i => i > 0)).ReturnsUsing(i => $"#{i}"));
         var factory = new Mock<Factory<List<int>>>();
         factory.Setup(x => x.Invoke("a").Callback(name => { }).Returns([1]));
 
@@ -60,7 +60,7 @@ public class DelegateTests
         var mock = new Mock<TryResolve>();
         var resolve = mock.Instance;
         var attempts = 0;
-        mock.Setup(x => x.Invoke("a", out It.Out(1), ref It.Ref(It.IsAny<int>())).Callback((string key, out int value, ref int count) =>
+        mock.Setup(x => x.Invoke("a", out Out(1), ref Ref(Any<int>())).Callback((string key, out int value, ref int count) =>
         {
             value = 1;
             count++;

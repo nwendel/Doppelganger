@@ -3,7 +3,7 @@ using Doppelganger.Matching;
 namespace Doppelganger.Http;
 
 /// <summary>
-/// The requests a <c>Setup</c> or <c>Verify</c> lambda can make. Each one pairs the matchers <see cref="It"/> made with
+/// The requests a <c>Setup</c> or <c>Verify</c> lambda can make. Each one pairs the matchers <see cref="Arguments"/> made with
 /// its arguments, in order: the URL is a matcher when it is null, and the body when a matcher is left.
 /// </summary>
 internal sealed class HttpRequests : IHttpRequests
@@ -32,7 +32,7 @@ internal sealed class HttpRequests : IHttpRequests
         var matchers = MatcherCapture.Take();
         if (request is not null || matchers.Count != 1)
         {
-            throw new MockException("Send takes a matcher for the request, such as It.Is<HttpRequestMessage>(m => m.Headers.Authorization == null) or It.IsAny<HttpRequestMessage>().");
+            throw new MockException("Send takes a matcher for the request, such as Any<HttpRequestMessage>(m => m.Headers.Authorization == null) or Any<HttpRequestMessage>().");
         }
 
         return Make<Func<HttpRequestMessage, HttpResponseMessage>, Action<HttpRequestMessage>, Func<HttpRequestMessage, Exception>>(
@@ -83,7 +83,7 @@ internal sealed class HttpRequests : IHttpRequests
 
         if (matchers.Count == 0 || matchers[0].Type != typeof(string))
         {
-            throw new MockException("The URL of a request can't be null. Use It.IsAny<string>() for any URL.");
+            throw new MockException("The URL of a request can't be null. Use Any<string>() for any URL.");
         }
 
         return new UrlMatcher(matchers[index++].Matcher);

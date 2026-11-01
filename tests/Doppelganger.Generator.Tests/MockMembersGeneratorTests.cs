@@ -167,6 +167,7 @@ public class MockMembersGeneratorTests
         => Verify(GeneratorRunner.Run("""
             using System.Collections.Generic;
             using Doppelganger;
+            using static Doppelganger.Arguments;
 
             namespace Tests;
 
@@ -184,15 +185,15 @@ public class MockMembersGeneratorTests
                 public static void Create()
                 {
                     var mock = new Mock<IService>();
-                    mock.Setup(b => b.Authenticate(It.IsAny<string[]>()).Returns(true));
+                    mock.Setup(b => b.Authenticate(Any<string[]>()).Returns(true));
                     mock.Setup(b => b.Authenticate(new[] { "a", "b" }).Returns(true));
                     mock.Setup(b => b.Log("x"));
-                    mock.Verify(c => c.Sum(It.IsAny<IEnumerable<int>>()), Times.Never);
+                    mock.Verify(c => c.Sum(Any<IEnumerable<int>>()), Times.Never);
                     mock.Setup(b => b.Authenticate().Returns(true));
                     mock.Setup(b => b.Authenticate(null!).Returns(true));
                     mock.Setup(b => b.Authenticate("a").Returns(true));
-                    mock.Setup(b => b.Authenticate("a", It.IsAny<string>()).Returns(true));
-                    mock.Setup(b => b.Log("x", 1, null, It.IsAny<object?>()));
+                    mock.Setup(b => b.Authenticate("a", Any<string>()).Returns(true));
+                    mock.Setup(b => b.Log("x", 1, null, Any<object?>()));
                     mock.Setup(b => b.Log("x", new object?[] { 1 }));
                     mock.Verify(c => c.Sum(1, 2), Times.Never);
                     mock.Setup(b => b.Delete("form"));
@@ -306,6 +307,7 @@ public class MockMembersGeneratorTests
         => Verify(GeneratorRunner.Run("""
             using System.Collections.Generic;
             using Doppelganger;
+            using static Doppelganger.Arguments;
 
             namespace Tests;
 
@@ -346,8 +348,8 @@ public class MockMembersGeneratorTests
                 {
                     var mock = new Mock<IScheduledActionRepository>();
                     mock.Setup(b => b.Get(1).Returns(new ScheduledAction()));
-                    mock.Setup(b => b.Add(It.IsAny<ScheduledAction>()));
-                    mock.Verify(c => c.Find(It.IsAny<System.Func<ScheduledAction, bool>>()), Times.Never);
+                    mock.Setup(b => b.Add(Any<ScheduledAction>()));
+                    mock.Verify(c => c.Find(Any<System.Func<ScheduledAction, bool>>()), Times.Never);
 
                     var customers = new Mock<ICustomerRepository>();
                     customers.Setup(b => b.Get("a").Returns(new Customer()));
@@ -372,6 +374,7 @@ public class MockMembersGeneratorTests
     public Task Matchers_of_derived_types()
         => Verify(GeneratorRunner.Run("""
             using Doppelganger;
+            using static Doppelganger.Arguments;
 
             namespace Tests;
 
@@ -397,18 +400,18 @@ public class MockMembersGeneratorTests
                 {
                     var mock = new Mock<IBus>();
                     var command = new Command();
-                    mock.Setup(b => b.Execute(It.Is<SaveCommand>(c => c.Name == "a")));
+                    mock.Setup(b => b.Execute(Any<SaveCommand>(c => c.Name == "a")));
                     mock.Setup(b => b.Execute(command));
                     mock.Setup(b => b.Execute(null!));
-                    mock.Setup(b => b.Execute(It.IsAny<Command>()));
+                    mock.Setup(b => b.Execute(Any<Command>()));
                     mock.Setup(b => b.Send(command, "x").Returns(true));
-                    mock.Setup(b => b.Send(It.IsAny<SaveCommand>(), "x").Returns(true));
-                    mock.Setup(b => b.Send(It.IsAny<SaveCommand>(), "x", 1, It.IsAny<SaveCommand>()).Returns(true));
-                    mock.Setup(b => b.Query(It.IsAny<CountQuery>()).Returns(1));
-                    mock.Setup(b => b.Query<int>(It.IsAny<CountQuery>()).Returns(1));
-                    mock.Setup(b => b.Store(It.Is<SaveCommand>(c => c.Name == "a"), "key"));
-                    mock.Setup(b => b.Echo(It.IsAny<SaveCommand>()).Returns(new SaveCommand()));
-                    mock.Setup(b => b.TryRun(It.IsAny<SaveCommand>(), out It.Out(1)).Returns(true));
+                    mock.Setup(b => b.Send(Any<SaveCommand>(), "x").Returns(true));
+                    mock.Setup(b => b.Send(Any<SaveCommand>(), "x", 1, Any<SaveCommand>()).Returns(true));
+                    mock.Setup(b => b.Query(Any<CountQuery>()).Returns(1));
+                    mock.Setup(b => b.Query<int>(Any<CountQuery>()).Returns(1));
+                    mock.Setup(b => b.Store(Any<SaveCommand>(c => c.Name == "a"), "key"));
+                    mock.Setup(b => b.Echo(Any<SaveCommand>()).Returns(new SaveCommand()));
+                    mock.Setup(b => b.TryRun(Any<SaveCommand>(), out Out(1)).Returns(true));
                 }
             }
             """));
@@ -418,6 +421,7 @@ public class MockMembersGeneratorTests
         => Verify(GeneratorRunner.Run("""
             using System.Collections.Generic;
             using Doppelganger;
+            using static Doppelganger.Arguments;
 
             namespace Tests;
 
@@ -450,17 +454,17 @@ public class MockMembersGeneratorTests
                 public static void Create()
                 {
                     var mock = new Mock<IService>();
-                    mock.Setup(b => b.Describe(It.IsAny<string>()).Returns("string"));
-                    mock.Setup(b => b.Describe(It.IsAny<object?>()).Returns("object"));
-                    mock.Setup(b => b.Describe(It.IsAny<int?>()).Returns("int?"));
+                    mock.Setup(b => b.Describe(Any<string>()).Returns("string"));
+                    mock.Setup(b => b.Describe(Any<object?>()).Returns("object"));
+                    mock.Setup(b => b.Describe(Any<int?>()).Returns("int?"));
                     mock.Setup(b => b.Describe<long>(1).Returns("generic"));
-                    mock.Setup(b => b.TryRead(It.Is<string?>("a")).Returns(true));
-                    mock.Setup(b => b.TryRead(out It.Out<string?>("a")).Returns(true));
+                    mock.Setup(b => b.TryRead(Is<string?>("a")).Returns(true));
+                    mock.Setup(b => b.TryRead(out Out<string?>("a")).Returns(true));
                     mock.Setup(b => b.Measure(1).Returns(1));
-                    mock.Setup(b => b.Measure(in It.Ref(1)).Returns(1));
+                    mock.Setup(b => b.Measure(in Ref(1)).Returns(1));
                     mock.Setup(b => b.Swap(1, 2));
-                    mock.Setup(b => b.Swap(ref It.Ref(1), 2));
-                    mock.Setup(b => b.Swap(1, in It.Ref(It.IsAny<int>())));
+                    mock.Setup(b => b.Swap(ref Ref(1), 2));
+                    mock.Setup(b => b.Swap(1, in Ref(Any<int>())));
                     mock.Setup(b => b.Indexer("a").Returns("a"));
                     mock.Setup(b => b.Add(1L));
                 }
@@ -473,6 +477,7 @@ public class MockMembersGeneratorTests
             using System;
             using System.Diagnostics.CodeAnalysis;
             using Doppelganger;
+            using static Doppelganger.Arguments;
 
             namespace Tests;
 
@@ -493,7 +498,7 @@ public class MockMembersGeneratorTests
                 public static void Create()
                 {
                     var mock = new Mock<IService>();
-                    mock.Setup(b => b.Create(It.IsAny<Preview>()).Returns(new Preview()));
+                    mock.Setup(b => b.Create(Any<Preview>()).Returns(new Preview()));
                     mock.Setup(b => b.Try(1));
                     mock.Setup(b => b.Old(1));
                 }
@@ -506,6 +511,7 @@ public class MockMembersGeneratorTests
         => Verify(GeneratorRunner.Run("""
             using System.Collections.Generic;
             using Doppelganger;
+            using static Doppelganger.Arguments;
 
             namespace Tests;
 
@@ -533,21 +539,22 @@ public class MockMembersGeneratorTests
                 public static void Create(int formId)
                 {
                     var mock = new Mock<IService>();
-                    mock.Setup(b => b.Add(formId, It.IsAny<int>()).Returns(1));
-                    mock.Setup(b => b.Add(0, It.IsAny<int>()).Returns(2));
-                    mock.Setup(b => b.Add(It.IsAny<int>(), (It.Is<int>(v => v > 1))).Returns(3));
+                    mock.Setup(b => b.Add(formId, Any<int>()).Returns(1));
+                    mock.Setup(b => b.Add(0, Any<int>()).Returns(2));
+                    mock.Setup(b => b.Add(Any<int>(), (Any<int>(v => v > 1))).Returns(3));
                     mock.Setup(b => b.Add(1, 2).Returns(4));
-                    mock.Setup(b => b.Add(b: It.IsAny<int>(), a: 0).Returns(5));
-                    mock.Setup(b => b.TryGet(It.IsAny<string>(), out It.Out(5)).Returns(true));
-                    mock.Setup(b => b.Update(ref It.Ref(It.IsAny<int>()), 0));
-                    mock.Setup(b => b.Delete("form", 0, It.IsAny<int>()));
-                    mock.Setup(b => b.Delete("form", It.IsAny<int[]>()));
-                    mock.Setup(b => b.Convert(It.IsAny<int>()).Returns(1));
-                    mock.Setup(b => b.Indexer(It.IsAny<int>()).Returns("a"));
-                    mock.Verify(c => c.Add(formId, It.IsAny<int>()), Times.Once);
+                    mock.Setup(b => b.Add(Not(0), 2).Returns(6));
+                    mock.Setup(b => b.Add(b: Any<int>(), a: 0).Returns(5));
+                    mock.Setup(b => b.TryGet(Any<string>(), out Out(5)).Returns(true));
+                    mock.Setup(b => b.Update(ref Ref(Any<int>()), 0));
+                    mock.Setup(b => b.Delete("form", 0, Any<int>()));
+                    mock.Setup(b => b.Delete("form", Any<int[]>()));
+                    mock.Setup(b => b.Convert(Arguments.Any<int>()).Returns(1));
+                    mock.Setup(b => b.Indexer(Any<int>()).Returns("a"));
+                    mock.Verify(c => c.Add(formId, Any<int>()), Times.Once);
 
                     var strings = new Mock<IStrings>();
-                    strings.Setup(b => b.Save(It.IsAny<string>(), 0));
+                    strings.Setup(b => b.Save(Any<string>(), 0));
                 }
             }
             """));
@@ -557,6 +564,7 @@ public class MockMembersGeneratorTests
         => Verify(GeneratorRunner.Run("""
             using System;
             using Doppelganger;
+            using static Doppelganger.Arguments;
 
             namespace Tests;
 
@@ -572,9 +580,9 @@ public class MockMembersGeneratorTests
                 {
                     var resolver = new Mock<Resolver>();
                     resolver.Setup(x => x.Invoke(0).Returns(null));
-                    resolver.Setup(x => x.Invoke(It.IsAny<int>()).Throws<InvalidOperationException>());
+                    resolver.Setup(x => x.Invoke(Any<int>()).Throws<InvalidOperationException>());
                     var tryResolve = new Mock<TryResolve>();
-                    tryResolve.Setup(x => x.Invoke(It.IsAny<string>(), out It.Out(1)).Returns(true));
+                    tryResolve.Setup(x => x.Invoke(Any<string>(), out Out(1)).Returns(true));
                     var func = new Mock<Func<int, string>>();
                     func.Verify(x => x.Invoke(1), Times.Never);
                 }

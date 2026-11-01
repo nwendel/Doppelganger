@@ -126,7 +126,7 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
                 {
                     ValueMatcher value => new OutputMatcher(value.Value),
                     OutputMatcher or AnyMatcher => matcher,
-                    _ => throw new MockException($"The out parameter {parameters[i].Name} of {CallMatcher.Describe(invocation)} takes a value to assign or It.IsAny, not a predicate."),
+                    _ => throw new MockException($"The out parameter {parameters[i].Name} of {CallMatcher.Describe(invocation)} takes a value to assign or Any, not a predicate."),
                 };
         }
 

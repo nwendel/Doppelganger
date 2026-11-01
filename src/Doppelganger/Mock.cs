@@ -13,7 +13,7 @@ namespace Doppelganger;
 /// </summary>
 /// <remarks>
 /// <c>Setup</c> and <c>Verify</c> lambdas receive the mock's members, generated for every mocked interface with the
-/// interface's own signatures. Arguments are plain values or matchers from <see cref="It"/>.
+/// interface's own signatures. Arguments are plain values or matchers from <see cref="Arguments"/>.
 /// </remarks>
 public sealed class Mock<T>
     where T : class
@@ -39,7 +39,7 @@ public sealed class Mock<T>
     public T Instance { get; }
 
     /// <summary>
-    /// Sets up one member of the mock, such as <c>Setup(b => b.Add(1, It.IsAny&lt;int&gt;()).Returns(3))</c>.
+    /// Sets up one member of the mock, such as <c>Setup(b => b.Add(1, Any&lt;int&gt;()).Returns(3))</c>.
     /// The lambda must return a complete setup: members that return a value need <c>Returns</c>, <c>ReturnsUsing</c> or <c>Throws</c>.
     /// The latest setup that matches a call wins.
     /// </summary>
@@ -52,7 +52,7 @@ public sealed class Mock<T>
 
     /// <summary>
     /// Verifies that a call was made the expected number of times, such as
-    /// <c>Verify(c => c.Add(1, It.IsAny&lt;int&gt;()), Times.Once)</c>. Setters are verified with
+    /// <c>Verify(c => c.Add(1, Any&lt;int&gt;()), Times.Once)</c>. Setters are verified with
     /// <c>c => c.Name.Set("a")</c>.
     /// </summary>
     public void Verify(Func<IMockedMembers<T>, ICall> call, Times times)
@@ -90,7 +90,7 @@ public sealed class Mock<T>
             var result = lambda(members);
             if (MatcherCapture.Count > 0)
             {
-                throw new MockException($"The lambda passed to {method} used It.IsAny, It.Is or It.Out outside the arguments of the call it makes, such as in Returns. Matchers only work as arguments of the mock's members.");
+                throw new MockException($"The lambda passed to {method} used Any, Is, Not or Out outside the arguments of the call it makes, such as in Returns. Matchers only work as arguments of the mock's members.");
             }
 
             return result;

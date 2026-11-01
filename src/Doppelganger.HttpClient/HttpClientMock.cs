@@ -12,7 +12,7 @@ namespace Doppelganger;
 /// <remarks>
 /// <c>Setup</c> and <c>Verify</c> lambdas receive the requests the client can send: <c>r.Get(url)</c>,
 /// <c>r.Post(url, body)</c> and the like, and <c>r.Send(request)</c> for anything else. Arguments are plain values or
-/// matchers from <see cref="It"/>.
+/// matchers from <see cref="Arguments"/>.
 /// </remarks>
 public sealed class HttpClientMock
 {
@@ -50,7 +50,7 @@ public sealed class HttpClientMock
 
     /// <summary>
     /// Verifies that a request was sent the expected number of times, such as
-    /// <c>Verify(r => r.Post("users", It.IsAny&lt;CreateUser&gt;()), Times.Once)</c>.
+    /// <c>Verify(r => r.Post("users", Any&lt;CreateUser&gt;()), Times.Once)</c>.
     /// </summary>
     public void Verify(Func<IHttpRequests, ICall> request, Times times)
     {
@@ -76,7 +76,7 @@ public sealed class HttpClientMock
             var result = lambda(requests);
             if (MatcherCapture.Count > 0)
             {
-                throw new MockException($"The lambda passed to {method} used It.IsAny or It.Is outside the arguments of the request it makes, such as in Returns. Matchers only work as arguments of the requests.");
+                throw new MockException($"The lambda passed to {method} used Any, Is or Not outside the arguments of the request it makes, such as in Returns. Matchers only work as arguments of the requests.");
             }
 
             if (requests.Made.Count != 1 || !ReferenceEquals(result, requests.Made[0]))

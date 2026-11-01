@@ -182,7 +182,7 @@ internal static class MembersEmitter
 
     /// <summary>
     /// The parameters, declared as on the interface, with how the setup member hands each argument to
-    /// <c>MockSupport</c>: an <c>out</c> argument by reference, to find the value <c>It.Out</c> gave it, and the
+    /// <c>MockSupport</c>: an <c>out</c> argument by reference, to find the value <c>Out</c> gave it, and the
     /// elements of a params argument one by one.
     /// </summary>
     private static List<ParameterModel> GetParameters(ImmutableArray<IParameterSymbol> parameters)

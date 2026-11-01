@@ -34,7 +34,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Doppelganger.Tests" />
-    <!-- Doppelganger.HttpClient reads the matchers It makes, and formats Times -->
+    <!-- Doppelganger.HttpClient reads the matchers Arguments makes, and formats Times -->
     <InternalsVisibleTo Include="Doppelganger.HttpClient" />
   </ItemGroup>
 

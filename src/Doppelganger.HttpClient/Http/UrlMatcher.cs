@@ -10,28 +10,34 @@ internal sealed class UrlMatcher
 {
     private readonly string? _url;
     private readonly IArgumentMatcher? _matcher;
+    private readonly bool _negated;
 
     public UrlMatcher(string url) => _url = url;
 
     public UrlMatcher(IArgumentMatcher matcher)
     {
-        // It.Is("users") is the same as "users", and resolves too
-        if (matcher is ValueMatcher { Value: string url })
+        // Is("users") is the same as "users", and resolves too, and Not("users") is any other URL
+        switch (matcher)
         {
-            _url = url;
-        }
-        else
-        {
-            _matcher = matcher;
+            case ValueMatcher { Value: string url }:
+                _url = url;
+                break;
+            case NotMatcher { Value: string url }:
+                _url = url;
+                _negated = true;
+                break;
+            default:
+                _matcher = matcher;
+                break;
         }
     }
 
     public bool Matches(HttpCall call)
         => _url is not null
-            ? string.Equals(Resolve(_url, call.BaseAddress), call.Url, StringComparison.Ordinal)
+            ? string.Equals(Resolve(_url, call.BaseAddress), call.Url, StringComparison.Ordinal) != _negated
             : _matcher!.Matches(call.Url);
 
-    public override string ToString() => _url ?? _matcher!.ToString()!;
+    public override string ToString() => _url is null ? _matcher!.ToString()! : _negated ? $"Not({_url})" : _url;
 
     private static string Resolve(string url, Uri? baseAddress)
     {

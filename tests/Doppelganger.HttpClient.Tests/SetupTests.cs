@@ -53,11 +53,24 @@ public class SetupTests
     public async Task Url_matcher_gets_the_absolute_url()
     {
         var http = new HttpClientMock();
-        http.Setup(r => r.Get(It.Is<string>(u => u.StartsWith("http://localhost/users/", StringComparison.Ordinal))).Returns(HttpStatusCode.OK));
+        http.Setup(r => r.Get(Any<string>(u => u.StartsWith("http://localhost/users/", StringComparison.Ordinal))).Returns(HttpStatusCode.OK));
 
         var response = await http.Instance.GetAsync(new Uri("users/42", UriKind.Relative));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Not_url_resolves_against_the_base_address()
+    {
+        var http = new HttpClientMock();
+        http.Instance.BaseAddress = new Uri("https://api.example.com/v2/");
+        http.Setup(r => r.Get(Not("health")).Returns(HttpStatusCode.OK));
+
+        Assert.Equal(HttpStatusCode.OK, (await http.Instance.GetAsync(new Uri("users", UriKind.Relative))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.Instance.GetAsync(new Uri("https://other.example.com/health"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.Instance.GetAsync(new Uri("health", UriKind.Relative))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.Instance.GetAsync(new Uri("https://api.example.com/v2/health"))).StatusCode);
     }
 
     [Fact]
@@ -99,7 +112,7 @@ public class SetupTests
     public async Task Body_predicate_gets_the_deserialized_body()
     {
         var http = new HttpClientMock();
-        http.Setup(r => r.Patch("users/1", It.Is<CreateUser>(u => u.Name.StartsWith('A'))).Returns(HttpStatusCode.OK));
+        http.Setup(r => r.Patch("users/1", Any<CreateUser>(u => u.Name.StartsWith('A'))).Returns(HttpStatusCode.OK));
 
         Assert.Equal(HttpStatusCode.OK, (await http.Instance.PatchAsJsonAsync(new Uri("users/1", UriKind.Relative), new CreateUser("Ann"))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await http.Instance.PatchAsJsonAsync(new Uri("users/1", UriKind.Relative), new CreateUser("Bob"))).StatusCode);
@@ -109,7 +122,7 @@ public class SetupTests
     public async Task Any_body_needs_a_json_body()
     {
         var http = new HttpClientMock();
-        http.Setup(r => r.Post("users", It.IsAny<CreateUser>()).Returns(HttpStatusCode.Created));
+        http.Setup(r => r.Post("users", Any<CreateUser>()).Returns(HttpStatusCode.Created));
 
         Assert.Equal(HttpStatusCode.Created, (await http.Instance.PostAsJsonAsync(new Uri("users", UriKind.Relative), new CreateUser("x"))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await http.Instance.PostAsync(new Uri("users", UriKind.Relative), null)).StatusCode);
@@ -121,7 +134,7 @@ public class SetupTests
     public async Task Url_and_body_matchers_together()
     {
         var http = new HttpClientMock();
-        http.Setup(r => r.Post(It.IsAny<string>(), It.Is<CreateUser>(u => u.Name == "Bob")).Returns(HttpStatusCode.Created));
+        http.Setup(r => r.Post(Any<string>(), Any<CreateUser>(u => u.Name == "Bob")).Returns(HttpStatusCode.Created));
 
         var response = await http.Instance.PostAsJsonAsync(new Uri("anything", UriKind.Relative), new CreateUser("Bob"));
 
@@ -133,7 +146,7 @@ public class SetupTests
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Get("users").Returns(HttpStatusCode.OK));
-        http.Setup(r => r.Send(It.Is<HttpRequestMessage>(m => m.Headers.Authorization == null)).Returns(HttpStatusCode.Unauthorized));
+        http.Setup(r => r.Send(Any<HttpRequestMessage>(m => m.Headers.Authorization == null)).Returns(HttpStatusCode.Unauthorized));
 
         var anonymous = await http.Instance.GetAsync(new Uri("users", UriKind.Relative));
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri("users", UriKind.Relative));
@@ -157,7 +170,7 @@ public class SetupTests
     public async Task Latest_matching_setup_wins()
     {
         var http = new HttpClientMock();
-        http.Setup(r => r.Get(It.IsAny<string>()).Returns(HttpStatusCode.OK));
+        http.Setup(r => r.Get(Any<string>()).Returns(HttpStatusCode.OK));
         http.Setup(r => r.Get("users/1").Returns(HttpStatusCode.Gone));
 
         Assert.Equal(HttpStatusCode.Gone, (await http.Instance.GetAsync(new Uri("users/1", UriKind.Relative))).StatusCode);

@@ -41,14 +41,49 @@ public class SetupTests
     }
 
     [Fact]
-    public void Matches_with_It()
+    public void Matches_with_matchers()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
-        mock.Setup(b => b.Add(It.IsAny<int>(), It.Is<int>(v => v > 10)).Returns(100));
+        mock.Setup(b => b.Add(Any<int>(), Any<int>(v => v > 10)).Returns(100));
 
         Assert.Equal(100, calculator.Add(5, 11));
         Assert.Equal(0, calculator.Add(5, 10));
+    }
+
+    [Fact]
+    public void Matches_with_qualified_matchers()
+    {
+        var mock = new Mock<ICalculator>();
+        var calculator = mock.Instance;
+        mock.Setup(b => b.Add(Arguments.Any<int>(), Arguments.Is(0)).Returns(7));
+
+        Assert.Equal(7, calculator.Add(5, 0));
+        Assert.Equal(0, calculator.Add(5, 1));
+    }
+
+    [Fact]
+    public void Not_matches_other_values()
+    {
+        var mock = new Mock<ICalculator>();
+        var calculator = mock.Instance;
+        mock.Setup(b => b.Add(Not(0), 1).Returns(9));
+
+        Assert.Equal(9, calculator.Add(5, 1));
+        Assert.Equal(0, calculator.Add(0, 1));
+        Assert.Equal(0, calculator.Add(5, 2));
+    }
+
+    [Fact]
+    public void Not_matches_null_when_its_value_is_not_null()
+    {
+        var mock = new Mock<IGreeter>();
+        var greeter = mock.Instance;
+        mock.Setup(b => b.Greet(Not("Bob")).Returns("Hello"));
+
+        Assert.Equal("Hello", greeter.Greet("Ada"));
+        Assert.Equal("Hello", greeter.Greet(null!));
+        Assert.NotEqual("Hello", greeter.Greet("Bob"));
     }
 
     [Fact]
@@ -56,13 +91,13 @@ public class SetupTests
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
-        mock.Setup(b => b.Add(It.IsAny<int>(), It.IsAny<int>()).Returns(1));
+        mock.Setup(b => b.Add(Any<int>(), Any<int>()).Returns(1));
         mock.Setup(b => b.Add(1, 2).Returns(2));
 
         Assert.Equal(2, calculator.Add(1, 2));
         Assert.Equal(1, calculator.Add(3, 4));
 
-        mock.Setup(b => b.Add(It.IsAny<int>(), It.IsAny<int>()).Returns(3));
+        mock.Setup(b => b.Add(Any<int>(), Any<int>()).Returns(3));
         Assert.Equal(3, calculator.Add(1, 2));
     }
 
@@ -71,7 +106,7 @@ public class SetupTests
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
-        mock.Setup(b => b.Add(It.IsAny<int>(), It.IsAny<int>()).ReturnsUsing((int first, int second) => first + second));
+        mock.Setup(b => b.Add(Any<int>(), Any<int>()).ReturnsUsing((int first, int second) => first + second));
 
         Assert.Equal(7, calculator.Add(3, 4));
     }
@@ -146,7 +181,7 @@ public class SetupTests
         string? saved = null;
         var repositoryMock = new Mock<IRepository<string>>();
         var repository = repositoryMock.Instance;
-        repositoryMock.Setup(b => b.Save(It.IsAny<string>()).Callback((string item) => saved = item));
+        repositoryMock.Setup(b => b.Save(Any<string>()).Callback((string item) => saved = item));
 
         repository.Save("a");
 
@@ -168,8 +203,8 @@ public class SetupTests
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
-        mock.Setup(b => b.Add(1, It.IsAny<int>()).Returns(5));
-        mock.Setup(b => b.Add(It.IsAny<int>(), 1).Returns(6));
+        mock.Setup(b => b.Add(1, Any<int>()).Returns(5));
+        mock.Setup(b => b.Add(Any<int>(), 1).Returns(6));
 
         Assert.Equal(5, calculator.Add(1, 9));
         Assert.Equal(6, calculator.Add(9, 1));
@@ -181,8 +216,8 @@ public class SetupTests
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
-        mock.Setup(b => b.Add(0, It.IsAny<int>()).Returns(5));
-        mock.Setup(b => b.Add(It.IsAny<int>(), 0).Returns(6));
+        mock.Setup(b => b.Add(0, Any<int>()).Returns(5));
+        mock.Setup(b => b.Add(Any<int>(), 0).Returns(6));
 
         Assert.Equal(5, calculator.Add(0, 9));
         Assert.Equal(6, calculator.Add(9, 0));
@@ -194,7 +229,7 @@ public class SetupTests
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
-        mock.Setup(b => b.TryParse("1", out It.Out(42)).Returns(true));
+        mock.Setup(b => b.TryParse("1", out Out(42)).Returns(true));
 
         Assert.True(calculator.TryParse("1", out var value));
         Assert.Equal(42, value);
@@ -207,7 +242,7 @@ public class SetupTests
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
-        mock.Setup(b => b.TryParse(It.IsAny<string>(), out _).Returns(true));
+        mock.Setup(b => b.TryParse(Any<string>(), out _).Returns(true));
 
         Assert.True(calculator.TryParse("1", out var value));
         Assert.Equal(0, value);
@@ -219,7 +254,7 @@ public class SetupTests
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
-        mock.Setup(b => b.Accumulate(ref It.Ref(5), 1).Returns(true));
+        mock.Setup(b => b.Accumulate(ref Ref(5), 1).Returns(true));
 
         var current = 5;
         Assert.True(calculator.Accumulate(ref current, 1));
@@ -233,7 +268,7 @@ public class SetupTests
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
-        mock.Setup(b => b.TryParse(It.IsAny<string>(), out _).ReturnsUsing((string text, out int value) => int.TryParse(text, out value)));
+        mock.Setup(b => b.TryParse(Any<string>(), out _).ReturnsUsing((string text, out int value) => int.TryParse(text, out value)));
 
         Assert.True(calculator.TryParse("12", out var value));
         Assert.Equal(12, value);
@@ -245,7 +280,7 @@ public class SetupTests
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
-        mock.Setup(b => b.Accumulate(ref It.Ref(It.IsAny<int>()), It.IsAny<int>()).ReturnsUsing((ref int total, int value) =>
+        mock.Setup(b => b.Accumulate(ref Ref(Any<int>()), Any<int>()).ReturnsUsing((ref int total, int value) =>
         {
             total += value;
             return true;
@@ -262,7 +297,7 @@ public class SetupTests
         var mock = new Mock<ICalculator>();
 
 #pragma warning disable DOPPEL002 // The misuse the analyzer reports is what the test checks at runtime
-        Assert.Throws<MockException>(() => mock.Setup(b => b.TryParse("1", out It.Out(It.Is<int>(v => v > 1))).Returns(true)));
+        Assert.Throws<MockException>(() => mock.Setup(b => b.TryParse("1", out Out(Any<int>(v => v > 1))).Returns(true)));
 #pragma warning restore DOPPEL002
     }
 }

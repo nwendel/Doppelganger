@@ -42,7 +42,7 @@ public readonly struct Slot
     public static Slot Value<T>(T value) => new(value, typeof(T), null, null);
 
     /// <summary>
-    /// An <c>out</c> argument: the value <see cref="It.Out{T}(T)"/> gave the variable, or anything.
+    /// An <c>out</c> argument: the value <see cref="Arguments.Out{T}(T)"/> gave the variable, or anything.
     /// </summary>
     public static Slot Out<T>(ref T value) => new(null, typeof(T), MatcherCapture.TakeOut(ref value) ?? new AnyMatcher(typeof(T)), null);
 

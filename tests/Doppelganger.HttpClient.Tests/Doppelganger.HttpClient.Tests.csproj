@@ -13,6 +13,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Using Include="Doppelganger.Arguments" Static="true" />
     <Using Include="Xunit" />
   </ItemGroup>
 

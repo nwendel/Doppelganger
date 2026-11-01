@@ -8,14 +8,14 @@ namespace Doppelganger.Analyzers;
 
 /// <summary>
 /// Reports <c>Setup</c> and <c>Verify</c> lambdas that could make more than one call on the mock's members, and matchers
-/// from <c>It</c> used outside those lambdas. Everything else about a setup is checked by its types.
+/// from <c>Arguments</c> used outside those lambdas. Everything else about a setup is checked by its types.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
 {
     private const string _mockName = "Doppelganger.Mock<T>";
     private const string _httpClientMockName = "Doppelganger.HttpClientMock";
-    private const string _itName = "Doppelganger.It";
+    private const string _argumentsName = "Doppelganger.Arguments";
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [DoppelgangerDiagnostics.LambdaNotExpression, DoppelgangerDiagnostics.MatcherOutsideLambda];
 
@@ -31,7 +31,16 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
     private static void Analyze(SyntaxNodeAnalysisContext context)
     {
         var invocation = (InvocationExpressionSyntax)context.Node;
-        if (invocation.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "IsAny" or "Is" or "Out" } or GenericNameSyntax { Identifier.ValueText: "IsAny" or "Is" } or IdentifierNameSyntax { Identifier.ValueText: "Is" or "Out" })
+
+        // Arguments.Any<int>(), or Any<int>() and Is(0) through using static
+        var name = invocation.Expression switch
+        {
+            MemberAccessExpressionSyntax access => access.Name.Identifier.ValueText,
+            SimpleNameSyntax simple => simple.Identifier.ValueText,
+            _ => null,
+        };
+
+        if (name is "Any" or "Is" or "Not" or "Out")
         {
             AnalyzeMatcher(context, invocation);
             return;
@@ -55,7 +64,7 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeMatcher(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation)
     {
         if (context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken).Symbol is not IMethodSymbol matcher
-            || matcher.ContainingType?.ToDisplayString() != _itName)
+            || matcher.ContainingType?.ToDisplayString() != _argumentsName)
         {
             return;
         }
@@ -78,7 +87,7 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    // Written directly as an argument of a mock member, or inside It.Ref for a ref argument, where the generated
+    // Written directly as an argument of a mock member, or inside Arguments.Ref for a ref argument, where the generated
     // interceptor sees it; anywhere else its placeholder can't be told from a plain value
     private static bool IsArgumentOfMember(SyntaxNodeAnalysisContext context, ExpressionSyntax expression)
     {
@@ -100,7 +109,7 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
         }
 
         return context.SemanticModel.GetSymbolInfo(call, context.CancellationToken).Symbol is IMethodSymbol { Name: "Ref" } wrapper
-            && wrapper.ContainingType?.ToDisplayString() == _itName
+            && wrapper.ContainingType?.ToDisplayString() == _argumentsName
             && IsArgumentOfMember(context, call);
     }
 

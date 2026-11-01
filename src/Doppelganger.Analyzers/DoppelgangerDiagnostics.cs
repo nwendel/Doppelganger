@@ -16,7 +16,7 @@ internal static class DoppelgangerDiagnostics
     public static readonly DiagnosticDescriptor MatcherOutsideLambda = new(
         id: "DOPPEL002",
         title: "Matcher used outside a Setup or Verify lambda",
-        messageFormat: "It.{0} only works as an argument of the mock's members in a Setup or Verify lambda; elsewhere it returns a placeholder",
+        messageFormat: "{0} only works as an argument of the mock's members in a Setup or Verify lambda; elsewhere it returns a placeholder",
         category: _category,
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,

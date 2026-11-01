@@ -9,5 +9,5 @@ internal sealed class PredicateMatcher<T>(Func<T, bool> predicate, string? sourc
         _ => false,
     };
 
-    public override string ToString() => $"It.Is<{Formatting.TypeName(typeof(T))}>({source ?? "predicate"})";
+    public override string ToString() => $"Any<{Formatting.TypeName(typeof(T))}>({source ?? "predicate"})";
 }

@@ -43,7 +43,7 @@ public class BehaviorTests
         var http = new HttpClientMock();
         http.Setup(r => r.Get("ping").Returns(HttpStatusCode.OK));
         var factory = new Mock<IApiClientFactory>();
-        factory.Setup(f => f.CreateClient(It.IsAny<string>()).Returns(http.Instance));
+        factory.Setup(f => f.CreateClient(Any<string>()).Returns(http.Instance));
 
         for (var i = 0; i < 2; i++)
         {

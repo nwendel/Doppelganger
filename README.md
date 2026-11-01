@@ -8,13 +8,15 @@ There is one way to do each thing. Where Moq has several overloads or styles, Do
 ## Usage
 
 ```csharp
+using static Doppelganger.Arguments;
+
 var calculator = new Mock<ICalculator>();
 
 calculator.Setup(b => b.Add(1, 2).Returns(3));
-calculator.Setup(b => b.Add(It.IsAny<int>(), It.Is<int>(v => v > 10)).ReturnsUsing((x, y) => x + y));
-calculator.Setup(b => b.TryParse(It.IsAny<string>(), out _)
+calculator.Setup(b => b.Add(Any<int>(), Any<int>(v => v > 10)).ReturnsUsing((x, y) => x + y));
+calculator.Setup(b => b.TryParse(Any<string>(), out _)
     .ReturnsUsing((string text, out int value) => int.TryParse(text, out value)));
-calculator.Setup(b => b.TryParse("1", out It.Out(1)).Returns(true));
+calculator.Setup(b => b.TryParse("1", out Out(1)).Returns(true));
 calculator.Setup(b => b.Clear().Throws(new InvalidOperationException()));
 calculator.Setup(b => b.AddAsync(1, 2).Returns(3));      // async setups take the result
 calculator.Setup(b => b.Name.Returns(null));
@@ -47,7 +49,7 @@ calculator.VerifyNoOtherCalls();
   that returns a `Mock<T>` also gets the setup members for the types its callers pass.
 - A mocked delegate's `Instance` is a delegate of that type, to pass wherever one is expected. It is set up and verified
   through its `Invoke` method: `resolver.Setup(x => x.Invoke(ArtifactType.Pdf).Returns(pdf))`,
-  `resolver.Verify(x => x.Invoke(It.IsAny<ArtifactType>()), Times.Once)`. `x => x(...)` does not work, because the
+  `resolver.Verify(x => x.Invoke(Any<ArtifactType>()), Times.Once)`. `x => x(...)` does not work, because the
   lambda gets the mock's members, not a delegate, and C# has no way to make those invocable.
 
 **Setting up**
@@ -55,26 +57,27 @@ calculator.VerifyNoOtherCalls();
   signatures: `b.Add(1, 2)`, `b.Name`, `b.Indexer(0)`. One setup member per interface member, so overload resolution,
   type inference, optional and `params` arguments, user-defined conversions (`"key"` for a `RedisKey`) and nullable
   annotations work as in a call on the interface.
-- An argument is a plain value, matched by `Equals` (collections by their elements), or a matcher: `It.IsAny<T>()`,
-  `It.Is<T>(predicate)` or `It.Is<T>(value)`. Anything else (ranges, regexes, sets) is an `It.Is` predicate. Values and
+- An argument is a plain value, matched by `Equals` (collections by their elements), or a matcher from
+  `Arguments`, imported with `using static Doppelganger.Arguments;`: `Any<T>()`, `Any<T>(predicate)`, `Is(value)` or
+  `Not(value)`. Anything else (ranges, regexes, sets) is an `Any` predicate. Values and
   matchers mix freely. A matcher of a derived type only matches arguments of that type:
-  `b.Execute(It.Is<SaveCommand>(c => c.Name == "a"))` for `Execute(Command command)`.
+  `b.Execute(Any<SaveCommand>(c => c.Name == "a"))` for `Execute(Command command)`.
 - A matcher returns a placeholder, `default`. The generator intercepts every setup member call in a `Setup` or `Verify`
-  lambda and tells the runtime which arguments are written as matchers, so `b.Add(0, It.IsAny<int>())` matches calls
-  with a first argument of 0, just as it reads. Write matchers directly as arguments (or inside `It.Ref` for `ref`): a
+  lambda and tells the runtime which arguments are written as matchers, so `b.Add(0, Any<int>())` matches calls
+  with a first argument of 0, just as it reads. Write matchers directly as arguments (or inside `Ref` for `ref`): a
   matcher in a local, a helper or another expression makes the setup throw, and the analyzer warns (DOPPEL002). The
   package turns on interceptors for the `Doppelganger.Interceptors` namespace (`InterceptorsNamespaces`); a project that
   references Doppelganger by project path imports `buildTransitive/Doppelganger.targets` itself. Setups of members of a
   generic base interface mocked with type parameters, in generic code, are not intercepted, and pair matchers by their
-  placeholder values instead: there a plain argument equal to `default` next to a matcher of its type needs `It.Is`.
+  placeholder values instead: there a plain argument equal to `default` next to a matcher of its type needs `Is`.
 - Optional parameters can be left out like in a call, and then match their default value.
-- A `params` parameter takes its elements like a call: `b.Authenticate("a", It.IsAny<string>())` matches calls with
-  exactly those two elements, `b.Authenticate()` an empty call, and a single array, `It.IsAny<string[]>()` or `null`
+- A `params` parameter takes its elements like a call: `b.Authenticate("a", Any<string>())` matches calls with
+  exactly those two elements, `b.Authenticate()` an empty call, and a single array, `Any<string[]>()` or `null`
   the whole collection.
 - `out` parameters are passed with `out`, as in a call: `out _` or `out var value` leave the value to the delegate, or
-  the default, and `out It.Out(42)` assigns 42. `ref` parameters are passed with `ref`: `ref local` matches the
-  local's current value, `ref It.Ref(5)` matches 5, and `ref It.Ref(It.IsAny<int>())` anything. `in` parameters take
-  plain values and matchers like any other; `in It.Ref(...)` picks an `in` overload. The delegate has the real `out`
+  the default, and `out Out(42)` assigns 42. `ref` parameters are passed with `ref`: `ref local` matches the
+  local's current value, `ref Ref(5)` matches 5, and `ref Ref(Any<int>())` anything. `in` parameters take
+  plain values and matchers like any other; `in Ref(...)` picks an `in` overload. The delegate has the real `out`
   and `ref` parameters, and whatever it leaves in them reaches the caller.
 - `Setup` takes a lambda that makes one setup and returns it, in the style of FluentRegistration. Only a complete setup
   can be returned, so a member that returns a value without `Returns`, `ReturnsUsing` or `Throws` is a compile error.
@@ -97,7 +100,7 @@ calculator.VerifyNoOtherCalls();
 - `Returns` takes a value, `null` included. `ReturnsUsing` takes a delegate with exactly the member's parameters that
   runs on every call, such as `(a, b) => a + b`. The delegate type is generated for the member, so its parameter types
   are inferred and checked. `Callback` takes a delegate with the member's parameters too, and runs before the response
-  on every matching call: `b.Save(It.IsAny<User>()).Callback(u => saved = u).Returns(true)`.
+  on every matching call: `b.Save(Any<User>()).Callback(u => saved = u).Returns(true)`.
 - Async members (`Task`, `Task<T>`, `ValueTask`, `ValueTask<T>`) are set up with the result, never a task.
   `Throws` on an async member returns a faulted task, and so does an exception thrown by a delegate.
 - Properties are set up with `b.Name.Returns(...)` and `b.Name.Set(value)`, indexers with `b.Indexer(key).Returns(...)`
@@ -107,7 +110,7 @@ calculator.VerifyNoOtherCalls();
   (arrays, collection interfaces, `List<T>` and the like, `IAsyncEnumerable<T>`), also inside tasks. Their properties
   remember the values they are set to, and a getter setup takes precedence.
 - Strict mocks throw a `MockException` for any call without a setup, including property setters. Allow those with
-  `Setup(b => b.Name.Set(It.IsAny<string>()))`.
+  `Setup(b => b.Name.Set(Any<string>()))`.
 - Event subscriptions always work, on both.
 
 **Verifying**
@@ -129,16 +132,16 @@ The `Doppelganger.HttpClient` package mocks `HttpClient` the same way.
 var http = new HttpClientMock();
 
 http.Setup(r => r.Get("users/1").Returns(HttpStatusCode.OK, new User(1, "Ada")));
-http.Setup(r => r.Post("users", It.Is<CreateUser>(u => u.Name == "Bob")).Returns(HttpStatusCode.Created));
+http.Setup(r => r.Post("users", Any<CreateUser>(u => u.Name == "Bob")).Returns(HttpStatusCode.Created));
 http.Setup(r => r.Put("users/1", new { name = "Ada L" }).Returns(HttpStatusCode.NoContent));
-http.Setup(r => r.Delete(It.IsAny<string>()).Throws<HttpRequestException>());
+http.Setup(r => r.Delete(Any<string>()).Throws<HttpRequestException>());
 http.Setup(r => r.Get("report").ReturnsUsing(url => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("a,b") }));
-http.Setup(r => r.Send(It.Is<HttpRequestMessage>(m => m.Headers.Authorization == null)).Returns(HttpStatusCode.Unauthorized));
+http.Setup(r => r.Send(Any<HttpRequestMessage>(m => m.Headers.Authorization == null)).Returns(HttpStatusCode.Unauthorized));
 
 var sut = new UserService(http.Instance);
 await sut.Rename(1, "Ada L");
 
-http.Verify(r => r.Put("users/1", It.IsAny<UpdateUser>()), Times.Once);
+http.Verify(r => r.Put("users/1", Any<UpdateUser>()), Times.Once);
 http.VerifyNoOtherCalls();
 ```
 
@@ -146,10 +149,11 @@ http.VerifyNoOtherCalls();
   and `VerifyNoOtherCalls`, loose by default. `HttpClientMock http = new();` works too. `Instance` has the base address
   `http://localhost/`, and disposing it does nothing, so a mocked factory can hand it out again.
 - Requests are `Get(url)`, `Delete(url)`, `Post(url, body)`, `Put(url, body)` and `Patch(url, body)`. A body is required:
-  `It.IsAny<T>()` matches any JSON body of that type. `Send(It.Is<HttpRequestMessage>(...))` covers everything else, such
+  `Any<T>()` matches any JSON body of that type. `Send(Any<HttpRequestMessage>(...))` covers everything else, such
   as headers, other methods and bodies that are not JSON. It takes a matcher, never a plain request.
 - A URL is absolute, or relative to `Instance.BaseAddress`, and is compared with the whole URL, query string included. A
-  URL matcher gets the absolute URL.
+  URL matcher gets the absolute URL, except `Is(url)` and `Not(url)`, which resolve like a plain URL: `Get(Not("health"))`
+  matches any URL but the base address's `health`.
 - A plain body is compared with the request's body as JSON, so records, classes and anonymous objects work. A body matcher
   gets the body deserialized to its type, and a body that can't be deserialized doesn't match. JSON uses the web defaults,
   as `ReadFromJsonAsync` does.
@@ -179,7 +183,7 @@ created with. The simulacrum's pipeline has a single behavior, `MockCore`, which
 The Doppelganger generator finds every `Mock<T>` and emits the interface's members as C# 14
 extension members on `IMockedMembers<T>`, with base interfaces getting their own. A generated member has the interface
 member's signature and returns a setup typed with the member's result and a delegate for its exact signature
-(`Func`/`Action`, or a generated delegate when there are `out` or `ref` parameters). `It` matchers push themselves onto
+(`Func`/`Action`, or a generated delegate when there are `out` or `ref` parameters). Matchers push themselves onto
 a per-thread list as the arguments are evaluated, and the member pairs them with its arguments by position, type and
 placeholder value; `out` matchers are found by the variable they hand out. The generator also emits an interceptor
 (`[InterceptsLocation]`) for each setup member call in a lambda, which tells the runtime which argument positions are
@@ -199,7 +203,7 @@ lacks, so neither package ships an extra assembly.
 | Rule | Severity | Reports |
 |---|---|---|
 | `DOPPEL001` | Error | A `Setup` or `Verify` lambda with a block body, or not written inline, which could make more than one call. |
-| `DOPPEL002` | Warning | `It.IsAny`, `It.Is` or `It.Out` used anywhere but directly as an argument of the mock's members in a `Setup` or `Verify` lambda. |
+| `DOPPEL002` | Warning | `Any`, `Is`, `Not` or `Out` used anywhere but directly as an argument of the mock's members in a `Setup` or `Verify` lambda. |
 
 ## Not supported (yet)
 

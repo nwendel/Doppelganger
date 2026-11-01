@@ -60,6 +60,7 @@ internal static class AnalyzerRunner
         var source = $$"""
             using System;
             using Doppelganger;
+            using static Doppelganger.Arguments;
             {{usings}}
 
             namespace Tests;
