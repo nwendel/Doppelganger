@@ -58,7 +58,7 @@ calculator.VerifyNoOtherCalls();
   type inference, optional and `params` arguments, user-defined conversions (`"key"` for a `RedisKey`) and nullable
   annotations work as in a call on the interface.
 - An argument is a plain value, matched by `Equals` (collections by their elements), or a matcher from
-  `Arguments`, imported with `using static Doppelganger.Arguments;`: `Any<T>()`, `Any<T>(predicate)`, `Is(value)` or
+  `Arguments`, imported with `using static Doppelganger.Arguments;`: `Any<T>()`, `Any<T>(predicate)` or
   `Not(value)`. Anything else (ranges, regexes, sets) is an `Any` predicate. Values and
   matchers mix freely. A matcher of a derived type only matches arguments of that type:
   `b.Execute(Any<SaveCommand>(c => c.Name == "a"))` for `Execute(Command command)`.
@@ -67,9 +67,9 @@ calculator.VerifyNoOtherCalls();
   with a first argument of 0, just as it reads. Write matchers directly as arguments (or inside `Ref` for `ref`): a
   matcher in a local, a helper or another expression makes the setup throw, and the analyzer warns (DOPPEL002). The
   package turns on interceptors for the `Doppelganger.Interceptors` namespace (`InterceptorsNamespaces`); a project that
-  references Doppelganger by project path imports `buildTransitive/Doppelganger.targets` itself. Setups of members of a
-  generic base interface mocked with type parameters, in generic code, are not intercepted, and pair matchers by their
-  placeholder values instead: there a plain argument equal to `default` next to a matcher of its type needs `Is`.
+  references Doppelganger by project path imports `buildTransitive/Doppelganger.targets` itself. Setups in generic
+  code, on a mock of an interface constructed with type parameters, are intercepted too. A `Setup` or `Verify` given a
+  method group instead of a lambda is not, and then takes matchers only for all of a call's arguments.
 - Optional parameters can be left out like in a call, and then match their default value.
 - A `params` parameter takes its elements like a call: `b.Authenticate("a", Any<string>())` matches calls with
   exactly those two elements, `b.Authenticate()` an empty call, and a single array, `Any<string[]>()` or `null`
@@ -152,7 +152,7 @@ http.VerifyNoOtherCalls();
   `Any<T>()` matches any JSON body of that type. `Send(Any<HttpRequestMessage>(...))` covers everything else, such
   as headers, other methods and bodies that are not JSON. It takes a matcher, never a plain request.
 - A URL is absolute, or relative to `Instance.BaseAddress`, and is compared with the whole URL, query string included. A
-  URL matcher gets the absolute URL, except `Is(url)` and `Not(url)`, which resolve like a plain URL: `Get(Not("health"))`
+  URL matcher gets the absolute URL, except `Not(url)`, which resolves like a plain URL: `Get(Not("health"))`
   matches any URL but the base address's `health`.
 - A plain body is compared with the request's body as JSON, so records, classes and anonymous objects work. A body matcher
   gets the body deserialized to its type, and a body that can't be deserialized doesn't match. JSON uses the web defaults,
@@ -203,7 +203,7 @@ lacks, so neither package ships an extra assembly.
 | Rule | Severity | Reports |
 |---|---|---|
 | `DOPPEL001` | Error | A `Setup` or `Verify` lambda with a block body, or not written inline, which could make more than one call. |
-| `DOPPEL002` | Warning | `Any`, `Is`, `Not` or `Out` used anywhere but directly as an argument of the mock's members in a `Setup` or `Verify` lambda. |
+| `DOPPEL002` | Warning | `Any`, `Not` or `Out` used anywhere but directly as an argument of the mock's members in a `Setup` or `Verify` lambda. |
 
 ## Not supported (yet)
 

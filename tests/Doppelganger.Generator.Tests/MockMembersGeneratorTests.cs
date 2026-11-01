@@ -458,7 +458,7 @@ public class MockMembersGeneratorTests
                     mock.Setup(b => b.Describe(Any<object?>()).Returns("object"));
                     mock.Setup(b => b.Describe(Any<int?>()).Returns("int?"));
                     mock.Setup(b => b.Describe<long>(1).Returns("generic"));
-                    mock.Setup(b => b.TryRead(Is<string?>("a")).Returns(true));
+                    mock.Setup(b => b.TryRead("a").Returns(true));
                     mock.Setup(b => b.TryRead(out Out<string?>("a")).Returns(true));
                     mock.Setup(b => b.Measure(1).Returns(1));
                     mock.Setup(b => b.Measure(in Ref(1)).Returns(1));
@@ -507,6 +507,39 @@ public class MockMembersGeneratorTests
             """));
 
     [Fact]
+    public Task Setup_member_calls_in_generic_code_get_generic_interceptors()
+        => Verify(GeneratorRunner.Run("""
+            using Doppelganger;
+            using static Doppelganger.Arguments;
+
+            namespace Tests;
+
+            public interface IKeyed<TKey>
+            {
+                int Add(TKey key, int a, int b);
+                TResult Pick<TResult>(TKey key, TResult first, TResult second);
+                string this[TKey key, int index] { get; }
+            }
+
+            public interface IPair<TKey, TValue> where TKey : notnull
+            {
+                void Store(TKey key, TValue value, int version);
+            }
+
+            public static class Usage
+            {
+                public static void Create<TKey>(Mock<IKeyed<TKey>> keyed, Mock<IPair<TKey, int>> pair, TKey key) where TKey : notnull
+                {
+                    keyed.Setup(b => b.Add(key, 0, Any<int>()).Returns(1));
+                    keyed.Setup(b => b.Pick(key, 0, Any<int>()).Returns(2));
+                    keyed.Setup(b => b.Indexer(key, Any<int>()).Returns("a"));
+                    keyed.Verify(c => c.Add(a: 0, b: Any<int>(), key: key), Times.Once);
+                    pair.Setup(b => b.Store(key, 0, Any<int>()));
+                }
+            }
+            """));
+
+    [Fact]
     public Task Setup_member_calls_are_intercepted_with_their_matcher_positions()
         => Verify(GeneratorRunner.Run("""
             using System.Collections.Generic;
@@ -545,6 +578,7 @@ public class MockMembersGeneratorTests
                     mock.Setup(b => b.Add(1, 2).Returns(4));
                     mock.Setup(b => b.Add(Not(0), 2).Returns(6));
                     mock.Setup(b => b.Add(b: Any<int>(), a: 0).Returns(5));
+                    mock.Setup(b => b.Add(a: 0, Any<int>()).Returns(7));
                     mock.Setup(b => b.TryGet(Any<string>(), out Out(5)).Returns(true));
                     mock.Setup(b => b.Update(ref Ref(Any<int>()), 0));
                     mock.Setup(b => b.Delete("form", 0, Any<int>()));

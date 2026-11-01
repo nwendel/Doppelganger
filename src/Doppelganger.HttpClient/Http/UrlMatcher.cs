@@ -3,8 +3,8 @@ using Doppelganger.Matching;
 namespace Doppelganger.Http;
 
 /// <summary>
-/// Matches a request's absolute URL: a plain URL, resolved against the client's base address when it is relative, or a
-/// matcher, which gets the absolute URL.
+/// Matches a request's absolute URL: a plain URL or <c>Not(url)</c>, resolved against the client's base address when it
+/// is relative, or another matcher, which gets the absolute URL.
 /// </summary>
 internal sealed class UrlMatcher
 {
@@ -16,19 +16,15 @@ internal sealed class UrlMatcher
 
     public UrlMatcher(IArgumentMatcher matcher)
     {
-        // Is("users") is the same as "users", and resolves too, and Not("users") is any other URL
-        switch (matcher)
+        // Not("health") resolves like a plain URL, and matches any other
+        if (matcher is NotMatcher { Value: string url })
         {
-            case ValueMatcher { Value: string url }:
-                _url = url;
-                break;
-            case NotMatcher { Value: string url }:
-                _url = url;
-                _negated = true;
-                break;
-            default:
-                _matcher = matcher;
-                break;
+            _url = url;
+            _negated = true;
+        }
+        else
+        {
+            _matcher = matcher;
         }
     }
 

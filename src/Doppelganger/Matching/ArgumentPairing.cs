@@ -1,11 +1,10 @@
-using System.Runtime.CompilerServices;
 using Doppelganger.Generated;
 
 namespace Doppelganger.Matching;
 
 /// <summary>
-/// Pairs the matchers made while a setup member's arguments were evaluated with those arguments. A matcher returns
-/// <c>default</c>, so each one belongs to an argument holding <c>default</c> of a type the matcher fits.
+/// Pairs the matchers made while a setup member's arguments were evaluated with those arguments, at the positions the
+/// generated interceptor reports. Without them, only matchers for every argument can be paired, in order.
 /// </summary>
 internal static class ArgumentPairing
 {
@@ -103,28 +102,9 @@ internal static class ArgumentPairing
             return assigned;
         }
 
-        // Otherwise each matcher stands in for an argument holding default of a type it fits, in order
-        var candidates = positions
-            .Select((p, i) => (Position: p, Index: i))
-            .Where(c => IsDefault(c.Position.Value, c.Position.Type) && captured.Any(m => Fits(m.Type, c.Position.Type)))
-            .ToList();
-
-        if (candidates.Count != captured.Count)
-        {
-            throw Ambiguous(member);
-        }
-
-        for (var i = 0; i < captured.Count; i++)
-        {
-            if (!Fits(captured[i].Type, candidates[i].Position.Type))
-            {
-                throw Ambiguous(member);
-            }
-
-            assigned[candidates[i].Index] = captured[i].Matcher;
-        }
-
-        return assigned;
+        // Otherwise only the generated interceptor knows which arguments are matchers, as a placeholder can't be told
+        // from a plain value
+        throw new MockException($"The matchers passed to {member} cannot be paired with its arguments, because the call was not intercepted. Write the setup as an inline lambda, such as Setup(b => b.Add(0, Any<int>())), rather than a method group, or use matchers for all of its arguments.");
     }
 
     /// <summary>
@@ -136,7 +116,7 @@ internal static class ArgumentPairing
         var assigned = new IArgumentMatcher?[positions.Count];
         if (captured.Count != known.Count)
         {
-            throw new MockException($"The call to {member} made {captured.Count} matchers, but {known.Count} of its arguments are written as matchers. Write Any, Is, Not and Out directly as the arguments of the call, not in a local, a helper method or another expression.");
+            throw new MockException($"The call to {member} made {captured.Count} matchers, but {known.Count} of its arguments are written as matchers. Write Any, Not and Out directly as the arguments of the call, not in a local, a helper method or another expression.");
         }
 
         for (var i = 0; i < known.Count; i++)
@@ -144,7 +124,7 @@ internal static class ArgumentPairing
             var index = positions.FindIndex(p => p.Slot == known[i].Slot && p.Element == known[i].Element);
             if (index < 0)
             {
-                throw new MockException($"The matchers passed to {member} do not line up with its arguments. Write Any, Is and Not directly as the arguments of the call.");
+                throw new MockException($"The matchers passed to {member} do not line up with its arguments. Write Any and Not directly as the arguments of the call.");
             }
 
             CheckType(member, captured[i], positions[index].Type);
@@ -158,15 +138,9 @@ internal static class ArgumentPairing
     {
         if (!Fits(matcher.Type, type))
         {
-            throw new MockException($"A matcher for {Formatting.TypeName(matcher.Type)} was passed as an argument of type {Formatting.TypeName(type)} to {member}. Use Any, Is and Not only as arguments of the mock's members, with the parameter's type or a type derived from it.");
+            throw new MockException($"A matcher for {Formatting.TypeName(matcher.Type)} was passed as an argument of type {Formatting.TypeName(type)} to {member}. Use Any and Not only as arguments of the mock's members, with the parameter's type or a type derived from it.");
         }
     }
-
-    private static MockException Ambiguous(string member)
-        => new($"The matchers passed to {member} cannot be paired with its arguments, because a plain argument equal to its type's default can't be told from a matcher's placeholder. Use matchers for all of its arguments, such as Is(0) instead of 0, or plain values for all of them.");
-
-    private static bool IsDefault(object? value, Type type)
-        => value is null || (type.IsValueType && Nullable.GetUnderlyingType(type) is null && value.Equals(RuntimeHelpers.GetUninitializedObject(type)));
 
     // A matcher's type fits an argument when its placeholder converts to the argument's type without changing it
     private static bool Fits(Type matcher, Type argument)

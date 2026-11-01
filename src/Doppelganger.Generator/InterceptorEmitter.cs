@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -39,37 +40,51 @@ internal static class InterceptorEmitter
         }
 
         var target = Bind(model, invocation, access, mocked);
-        if (target is null
-            || target.ContainingType is not { } declaring
-            || ContainsTypeParameter(declaring)
-            || MembersEmitter.GetSetupType(declaring, target) is not { } setupType
+        if (target is null || target.ContainingType is not { } declaring)
+        {
+            return null;
+        }
+
+        // An interface constructed with type parameters, as in generic code, gets the setup members of its definition,
+        // a generic extension block. Its interceptor is generic the same way: the interface's type parameters, then the
+        // method's, which the compiler substitutes with the intercepted call's type arguments
+        var generic = ContainsTypeParameter(declaring);
+        if (generic && declaring.ContainingType is { } containing && ContainsTypeParameter(containing))
+        {
+            return null;
+        }
+
+        var receiverInterface = generic ? declaring.OriginalDefinition : declaring;
+        var member = generic ? target.OriginalDefinition : target;
+        if (MembersEmitter.GetSetupType(receiverInterface, member) is not { } setupType
             || model.GetInterceptableLocation(invocation, cancellationToken) is not { } location)
         {
             return null;
         }
 
-        var parameters = target switch
-        {
-            IMethodSymbol targetMethod => targetMethod.ConstructedFrom.Parameters,
-            IPropertySymbol indexer => indexer.Parameters,
-            _ => [],
-        };
-
-        var positions = GetMatcherPositions(model, invocation, parameters, cancellationToken);
+        var positions = GetMatcherPositions(model, invocation, GetParameters(target), cancellationToken);
         if (positions is null)
         {
             return null;
         }
 
-        var method = target as IMethodSymbol;
+        var parameters = GetParameters(member);
+        var method = member as IMethodSymbol;
         var definition = method?.ConstructedFrom;
-        var typeParameters = definition is { TypeParameters.Length: > 0 } ? $"<{string.Join(", ", definition.TypeParameters.Select(static t => t.Name))}>" : string.Empty;
+        var methodTypeParameters = definition?.TypeParameters ?? [];
+        var allTypeParameters = (generic ? receiverInterface.TypeParameters : []).Concat(methodTypeParameters).ToList();
+        var typeParameters = allTypeParameters.Count > 0 ? $"<{string.Join(", ", allTypeParameters.Select(static t => t.Name))}>" : string.Empty;
+        var callTypeArguments = methodTypeParameters.Length > 0 ? $"<{string.Join(", ", methodTypeParameters.Select(static t => t.Name))}>" : string.Empty;
         var declarations = string.Concat(parameters.Select(static p => $", {(p.IsParams ? "params " : string.Empty)}{FormatRefKind(p.RefKind)}{p.Type.ToDisplayString(_format)} {Escape(p.Name)}"));
         var arguments = string.Join(", ", parameters.Select(static p => FormatRefKind(p.RefKind).Replace("ref readonly ", "in ") + Escape(p.Name)));
         var name = method is null ? "Indexer" : Escape(method.Name);
 
-        var signature = $"{setupType} {{0}}{typeParameters}(this global::Doppelganger.IMockedMembers<{declaring.ToDisplayString(_format)}> __members{declarations}){(definition is null ? string.Empty : MembersEmitter.FormatConstraints(definition.TypeParameters))}";
-        var call = $"__members.{name}{typeParameters}({arguments})";
+        var signature = $"{setupType} {{0}}{typeParameters}(this global::Doppelganger.IMockedMembers<{receiverInterface.ToDisplayString(_format)}> __members{declarations}){MembersEmitter.FormatConstraints(allTypeParameters)}";
+        // A generic method of a generic extension block can't be given only its own type arguments, so it is called in
+        // its static form, with the interface's type arguments first
+        var call = generic && methodTypeParameters.Length > 0
+            ? $"global::Doppelganger.{MembersEmitter.GetClassName(receiverInterface)}.{name}{typeParameters}(__members{(arguments.Length > 0 ? ", " + arguments : string.Empty)})"
+            : $"__members.{name}{callTypeArguments}({arguments})";
         return new InterceptorModel(location.GetInterceptsLocationAttributeSyntax(), signature, call, positions);
     }
 
@@ -140,11 +155,18 @@ internal static class InterceptorEmitter
     /// parameter, <c>"2.0"</c> for the first element of a params parameter, separated by <c>";"</c>. <c>out</c>
     /// arguments are left out, as the runtime finds their matchers by the variable.
     /// </summary>
+    private static ImmutableArray<IParameterSymbol> GetParameters(ISymbol member) => member switch
+    {
+        IMethodSymbol method => method.ConstructedFrom.Parameters,
+        IPropertySymbol indexer => indexer.Parameters,
+        _ => [],
+    };
+
     private static string? GetMatcherPositions(SemanticModel model, InvocationExpressionSyntax invocation, IReadOnlyList<IParameterSymbol> parameters, CancellationToken cancellationToken)
     {
         var arguments = invocation.ArgumentList.Arguments;
         var paramsIndex = parameters.Count > 0 && parameters[parameters.Count - 1].IsParams ? parameters.Count - 1 : -1;
-        var positional = arguments.TakeWhile(static a => a.NameColon is null).Count();
+
         var expanded = paramsIndex >= 0 && arguments.All(static a => a.NameColon is null) && IsExpanded(model, arguments, parameters[paramsIndex], paramsIndex, cancellationToken);
 
         var positions = new List<string>();
@@ -163,7 +185,8 @@ internal static class InterceptorEmitter
             }
             else
             {
-                parameter = i < positional ? i : -1;
+                // An unnamed argument is in its position, also after a named one, which must be in position too
+                parameter = i < parameters.Count || paramsIndex >= 0 ? Math.Min(i, parameters.Count - 1) : -1;
             }
 
             if (parameter < 0)
@@ -197,7 +220,7 @@ internal static class InterceptorEmitter
             || !model.Compilation.ClassifyConversion(type, parameter.Type).IsImplicit;
     }
 
-    // Any, Is, Not and Out from Arguments written as the argument, or inside Ref for a ref argument. They are found by
+    // Any, Not and Out from Arguments written as the argument, or inside Ref for a ref argument. They are found by
     // symbol, so a bare call through using static is recognized as well as Arguments.Any
     private static bool IsMatcher(SemanticModel model, ExpressionSyntax expression, CancellationToken cancellationToken)
     {
@@ -215,7 +238,7 @@ internal static class InterceptorEmitter
 
         return method.Name switch
         {
-            "Any" or "Is" or "Not" or "Out" => true,
+            "Any" or "Not" or "Out" => true,
             "Ref" => call.ArgumentList.Arguments.Count == 1 && IsMatcher(model, call.ArgumentList.Arguments[0].Expression, cancellationToken),
             _ => false,
         };

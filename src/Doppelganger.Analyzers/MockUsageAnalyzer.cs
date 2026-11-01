@@ -32,7 +32,7 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
     {
         var invocation = (InvocationExpressionSyntax)context.Node;
 
-        // Arguments.Any<int>(), or Any<int>() and Is(0) through using static
+        // Arguments.Any<int>(), or Any<int>() and Not(0) through using static
         var name = invocation.Expression switch
         {
             MemberAccessExpressionSyntax access => access.Name.Identifier.ValueText,
@@ -40,7 +40,7 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
             _ => null,
         };
 
-        if (name is "Any" or "Is" or "Not" or "Out")
+        if (name is "Any" or "Not" or "Out")
         {
             AnalyzeMatcher(context, invocation);
             return;

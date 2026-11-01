@@ -76,7 +76,7 @@ public sealed class HttpClientMock
             var result = lambda(requests);
             if (MatcherCapture.Count > 0)
             {
-                throw new MockException($"The lambda passed to {method} used Any, Is or Not outside the arguments of the request it makes, such as in Returns. Matchers only work as arguments of the requests.");
+                throw new MockException($"The lambda passed to {method} used Any or Not outside the arguments of the request it makes, such as in Returns. Matchers only work as arguments of the requests.");
             }
 
             if (requests.Made.Count != 1 || !ReferenceEquals(result, requests.Made[0]))

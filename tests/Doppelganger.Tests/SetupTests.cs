@@ -56,7 +56,7 @@ public class SetupTests
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
-        mock.Setup(b => b.Add(Arguments.Any<int>(), Arguments.Is(0)).Returns(7));
+        mock.Setup(b => b.Add(Arguments.Any<int>(), 0).Returns(7));
 
         Assert.Equal(7, calculator.Add(5, 0));
         Assert.Equal(0, calculator.Add(5, 1));

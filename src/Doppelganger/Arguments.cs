@@ -8,10 +8,8 @@ namespace Doppelganger;
 /// arguments are plain values, matched by equality.
 /// </summary>
 /// <remarks>
-/// A matcher returns a placeholder, <c>default</c>, and is paired with the argument it is passed as. Use matchers only
-/// as arguments in <c>Setup</c> and <c>Verify</c> lambdas. When a member has several arguments of the same type and only
-/// some are matchers, a plain argument equal to <c>default</c> cannot be told from a matcher; use matchers for all of
-/// them then.
+/// A matcher returns a placeholder, <c>default</c>. Write matchers directly as arguments of the mock's members in inline
+/// <c>Setup</c> and <c>Verify</c> lambdas, where the generated interceptor tells the runtime which arguments they are.
 /// </remarks>
 public static class Arguments
 {
@@ -32,16 +30,6 @@ public static class Arguments
     {
         ArgumentNullException.ThrowIfNull(predicate);
         MatcherCapture.Push(new PredicateMatcher<T>(predicate, predicateSource), typeof(T));
-        return default!;
-    }
-
-    /// <summary>
-    /// Matches values equal to <paramref name="value"/>. A plain value does the same, except where it would be taken for
-    /// a matcher's placeholder; see the remarks on <see cref="Arguments"/>.
-    /// </summary>
-    public static T Is<T>(T value)
-    {
-        MatcherCapture.Push(new ValueMatcher(value), typeof(T));
         return default!;
     }
 

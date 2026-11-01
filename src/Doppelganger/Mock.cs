@@ -90,7 +90,7 @@ public sealed class Mock<T>
             var result = lambda(members);
             if (MatcherCapture.Count > 0)
             {
-                throw new MockException($"The lambda passed to {method} used Any, Is, Not or Out outside the arguments of the call it makes, such as in Returns. Matchers only work as arguments of the mock's members.");
+                throw new MockException($"The lambda passed to {method} used Any, Not or Out outside the arguments of the call it makes, such as in Returns. Matchers only work as arguments of the mock's members.");
             }
 
             return result;

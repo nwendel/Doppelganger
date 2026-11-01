@@ -95,7 +95,64 @@ public class MatcherPositionTests
         Assert.Contains("directly as the arguments", exception.Message, StringComparison.Ordinal);
     }
 
-#pragma warning disable DOPPEL002 // The helper is what the test is about
+    [Fact]
+    public void Named_argument_in_position_before_a_matcher()
+    {
+        var mock = new Mock<ICalculator>();
+        var calculator = mock.Instance;
+        mock.Setup(b => b.Add(a: 0, Any<int>()).Returns(1));
+
+        Assert.Equal(1, calculator.Add(0, 7));
+        Assert.Equal(0, calculator.Add(7, 7));
+    }
+
+    [Fact]
+    public void Generic_code_with_a_plain_default_value_before_a_matcher()
+    {
+        var mock = new Mock<IKeyedCalculator<string>>();
+
+        SetupInGenericCode(mock, "key");
+
+        Assert.Equal(1, mock.Instance.Add("key", 0, 7));
+        Assert.Equal(0, mock.Instance.Add("key", 7, 7));
+        Assert.Equal(0, mock.Instance.Add("other", 0, 7));
+        mock.Verify(c => c.Add("key", 0, Any<int>()), Times.Once);
+    }
+
+    [Fact]
+    public void Generic_code_with_a_generic_method()
+    {
+        var mock = new Mock<IKeyedCalculator<int>>();
+
+        SetupPickInGenericCode(mock, 0);
+
+        Assert.Equal(2, mock.Instance.Pick(0, 0, 9));
+        Assert.Equal(0, mock.Instance.Pick(0, 1, 9));
+    }
+
+    [Fact]
+    public void Matchers_for_some_arguments_need_an_intercepted_call()
+    {
+        var mock = new Mock<ICalculator>();
+
+#pragma warning disable DOPPEL001 // The method group is what the test is about
+        var exception = Assert.Throws<MockException>(() => mock.Setup(SetupWithoutLambda));
+#pragma warning restore DOPPEL001
+        Assert.Contains("was not intercepted", exception.Message, StringComparison.Ordinal);
+    }
+
+    private static void SetupInGenericCode<TKey>(Mock<IKeyedCalculator<TKey>> mock, TKey key)
+    {
+        mock.Setup(b => b.Add(key, 0, Any<int>()).Returns(1));
+        mock.Verify(c => c.Add(key, 0, Any<int>()), Times.Never);
+    }
+
+    private static void SetupPickInGenericCode<TKey>(Mock<IKeyedCalculator<TKey>> mock, TKey key)
+        => mock.Setup(b => b.Pick(key, 0, Any<int>()).Returns(2));
+
+#pragma warning disable DOPPEL002 // The helpers are what the tests are about
     private static int AnyNumber() => Any<int>();
+
+    private static ICompletedSetup SetupWithoutLambda(IMockedMembers<ICalculator> b) => b.Add(0, Any<int>()).Returns(1);
 #pragma warning restore DOPPEL002
 }
