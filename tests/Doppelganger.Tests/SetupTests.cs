@@ -9,7 +9,7 @@ public class SetupTests
     {
         var members = typeof(Mock<ICalculator>)
             .GetMembers(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly)
-            .Where(static m => m is not System.Reflection.MethodInfo { IsSpecialName: true })
+            .Where(static m => m is not System.Reflection.MethodInfo { IsSpecialName: true } and not System.Reflection.ConstructorInfo)
             .Where(static m => m.GetCustomAttributes(typeof(System.ComponentModel.EditorBrowsableAttribute), false).Length == 0)
             .Select(static m => m.Name)
             .Distinct()
@@ -21,7 +21,7 @@ public class SetupTests
     [Fact]
     public void Returns_value_for_matching_arguments()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.Add(1, 2).Returns(3));
 
@@ -33,7 +33,7 @@ public class SetupTests
     public void Arguments_can_come_from_variables()
     {
         var (first, second) = (1, 2);
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.Add(first, second + 1).Returns(4));
 
@@ -43,7 +43,7 @@ public class SetupTests
     [Fact]
     public void Matches_with_It()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.Add(It.IsAny<int>(), It.Is<int>(v => v > 10)).Returns(100));
 
@@ -54,7 +54,7 @@ public class SetupTests
     [Fact]
     public void Latest_setup_wins()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.Add(It.IsAny<int>(), It.IsAny<int>()).Returns(1));
         mock.Setup(b => b.Add(1, 2).Returns(2));
@@ -69,7 +69,7 @@ public class SetupTests
     [Fact]
     public void Returns_from_function_of_arguments()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.Add(It.IsAny<int>(), It.IsAny<int>()).ReturnsUsing((int first, int second) => first + second));
 
@@ -80,7 +80,7 @@ public class SetupTests
     public void Returns_function_is_called_on_every_call()
     {
         var count = 0;
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.Add(1, 2).ReturnsUsing((_, _) => ++count));
 
@@ -93,7 +93,7 @@ public class SetupTests
     [Fact]
     public void A_setup_has_one_response()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
 
         Assert.Throws<MockException>(() => mock.Setup(b =>
         {
@@ -106,7 +106,7 @@ public class SetupTests
     [Fact]
     public void A_setup_lambda_makes_one_setup()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
 
         var exception = Assert.Throws<MockException>(() => mock.Setup(b =>
         {
@@ -120,8 +120,8 @@ public class SetupTests
     [Fact]
     public void A_setup_lambda_returns_its_setup()
     {
-        var mock = Mock.Of<ICalculator>();
-        var other = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
+        var other = new Mock<ICalculator>();
         ICompletedSetup? completed = null;
         other.Setup(b => completed = b.Clear());
 
@@ -132,7 +132,7 @@ public class SetupTests
     [Fact]
     public void Throws_exception()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.Clear().Throws(new InvalidOperationException("nope")));
 
@@ -144,7 +144,7 @@ public class SetupTests
     public void Callback_runs_with_arguments()
     {
         string? saved = null;
-        var repositoryMock = Mock.Of<IRepository<string>>();
+        var repositoryMock = new Mock<IRepository<string>>();
         var repository = repositoryMock.Instance;
         repositoryMock.Setup(b => b.Save(It.IsAny<string>()).Callback((string item) => saved = item));
 
@@ -156,7 +156,7 @@ public class SetupTests
     [Fact]
     public void Exceptions_from_delegates_reach_the_caller()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.Clear().Callback(() => throw new InvalidOperationException()));
 
@@ -166,7 +166,7 @@ public class SetupTests
     [Fact]
     public void Matchers_and_values_can_be_mixed()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.Add(1, It.IsAny<int>()).Returns(5));
         mock.Setup(b => b.Add(It.IsAny<int>(), 1).Returns(6));
@@ -179,7 +179,7 @@ public class SetupTests
     [Fact]
     public void A_default_value_next_to_a_matcher_of_its_type()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.Add(0, It.IsAny<int>()).Returns(5));
         mock.Setup(b => b.Add(It.IsAny<int>(), 0).Returns(6));
@@ -192,7 +192,7 @@ public class SetupTests
     [Fact]
     public void Out_arguments_get_a_plain_value()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.TryParse("1", out It.Out(42)).Returns(true));
 
@@ -205,7 +205,7 @@ public class SetupTests
     [Fact]
     public void Out_arguments_match_anything()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.TryParse(It.IsAny<string>(), out _).Returns(true));
 
@@ -217,7 +217,7 @@ public class SetupTests
     [Fact]
     public void Ref_arguments_are_matched_by_their_value()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.Accumulate(ref It.Ref(5), 1).Returns(true));
 
@@ -231,7 +231,7 @@ public class SetupTests
     [Fact]
     public void Out_arguments_can_be_computed_from_the_inputs()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.TryParse(It.IsAny<string>(), out _).ReturnsUsing((string text, out int value) => int.TryParse(text, out value)));
 
@@ -243,7 +243,7 @@ public class SetupTests
     [Fact]
     public void Ref_arguments_can_be_assigned()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.Accumulate(ref It.Ref(It.IsAny<int>()), It.IsAny<int>()).ReturnsUsing((ref int total, int value) =>
         {
@@ -259,7 +259,7 @@ public class SetupTests
     [Fact]
     public void Out_arguments_take_no_predicates()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
 
 #pragma warning disable DOPPEL002 // The misuse the analyzer reports is what the test checks at runtime
         Assert.Throws<MockException>(() => mock.Setup(b => b.TryParse("1", out It.Out(It.Is<int>(v => v > 1))).Returns(true)));

@@ -10,7 +10,7 @@ public class GenericTypeArgumentTests
     [Fact]
     public void Void_method_called_with_a_derived_type_argument()
     {
-        var mock = Mock.Of<IConsents>();
+        var mock = new Mock<IConsents>();
         var consents = mock.Instance;
         var saved = new List<string>();
         mock.Setup(b => b.Save(It.IsAny<ConsentTemplate>()).Callback(t => saved.Add(t.Name)));
@@ -24,7 +24,7 @@ public class GenericTypeArgumentTests
     [Fact]
     public void Matchers_typed_with_the_setup_type_argument_apply()
     {
-        var mock = Mock.Of<IConsents>();
+        var mock = new Mock<IConsents>();
         var consents = mock.Instance;
         mock.Setup(b => b.Accepts(It.Is<ConsentTemplate>(t => t.Name == "a")).Returns(true));
 
@@ -35,7 +35,7 @@ public class GenericTypeArgumentTests
     [Fact]
     public void Latest_matching_setup_wins_between_exact_and_derived_type_arguments()
     {
-        var mock = Mock.Of<IConsents>();
+        var mock = new Mock<IConsents>();
         var consents = mock.Instance;
         mock.Setup(b => b.Count<ConsentTemplate>().Returns(1));
         mock.Setup(b => b.Count<CustomConsentTemplate>().Returns(2));
@@ -50,7 +50,7 @@ public class GenericTypeArgumentTests
     [Fact]
     public void Value_type_arguments_match_exactly()
     {
-        var mock = Mock.Of<IConsents>();
+        var mock = new Mock<IConsents>();
         var consents = mock.Instance;
         mock.Setup(b => b.Count<long>().Returns(1));
         mock.Setup(b => b.Count<object>().Returns(2));
@@ -63,7 +63,7 @@ public class GenericTypeArgumentTests
     [Fact]
     public async Task Returned_value_must_fit_the_call_type_argument()
     {
-        var mock = Mock.Of<IConsents>();
+        var mock = new Mock<IConsents>();
         var consents = mock.Instance;
         var plain = new ConsentTemplate("plain");
         mock.Setup(b => b.Get<ConsentTemplate>().Returns(plain));
@@ -80,7 +80,7 @@ public class GenericTypeArgumentTests
     [Fact]
     public void Function_returning_the_type_argument_applies_to_exact_calls_only()
     {
-        var mock = Mock.Of<IConsents>();
+        var mock = new Mock<IConsents>();
         var consents = mock.Instance;
         mock.Setup(b => b.Get<ConsentTemplate>().ReturnsUsing(() => new CustomConsentTemplate("custom")));
 
@@ -91,7 +91,7 @@ public class GenericTypeArgumentTests
     [Fact]
     public void Verify_counts_calls_with_derived_type_arguments()
     {
-        var mock = Mock.Of<IConsents>();
+        var mock = new Mock<IConsents>();
         var consents = mock.Instance;
 
         consents.Save(new CustomConsentTemplate("a"));
@@ -104,7 +104,7 @@ public class GenericTypeArgumentTests
     [Fact]
     public void Strict_mock_uses_derived_type_argument_matches()
     {
-        var mock = Mock.Of<IConsents>(MockBehavior.Strict);
+        var mock = new Mock<IConsents>(MockBehavior.Strict);
         var consents = mock.Instance;
         mock.Setup(b => b.Save(It.IsAny<ConsentTemplate>()));
         mock.Setup(b => b.Get<ConsentTemplate>().Returns(new ConsentTemplate("plain")));

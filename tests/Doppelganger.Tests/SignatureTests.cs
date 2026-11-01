@@ -9,7 +9,7 @@ public class SignatureTests
     [Fact]
     public void Params_member_can_be_set_up_with_any()
     {
-        var mock = Mock.Of<IAccountService>();
+        var mock = new Mock<IAccountService>();
         var service = mock.Instance;
         mock.Setup(b => b.Authenticate(It.IsAny<string[]>()).Returns(true));
 
@@ -20,7 +20,7 @@ public class SignatureTests
     [Fact]
     public void Params_member_matches_array_contents()
     {
-        var mock = Mock.Of<IAccountService>();
+        var mock = new Mock<IAccountService>();
         var service = mock.Instance;
         mock.Setup(b => b.Authenticate(_names).Returns(true));
 
@@ -33,7 +33,7 @@ public class SignatureTests
     [Fact]
     public void Params_member_with_leading_parameters()
     {
-        var mock = Mock.Of<IAccountService>();
+        var mock = new Mock<IAccountService>();
         var service = mock.Instance;
         mock.Setup(b => b.Format("{0}", It.IsAny<object?[]>()).ReturnsUsing((string template, object?[] values) => string.Format(System.Globalization.CultureInfo.InvariantCulture, template, values)));
 
@@ -43,7 +43,7 @@ public class SignatureTests
     [Fact]
     public void Params_member_takes_separate_values_and_matchers()
     {
-        var mock = Mock.Of<IAccountService>();
+        var mock = new Mock<IAccountService>();
         var service = mock.Instance;
         mock.Setup(b => b.Authenticate("a", "b").Returns(true));
         mock.Setup(b => b.Authenticate(It.IsAny<string>(), "c").Returns(true));
@@ -61,7 +61,7 @@ public class SignatureTests
     [Fact]
     public void Params_member_with_no_arguments_matches_an_empty_call()
     {
-        var mock = Mock.Of<IAccountService>();
+        var mock = new Mock<IAccountService>();
         var service = mock.Instance;
         mock.Setup(b => b.Authenticate().Returns(true));
 
@@ -73,7 +73,7 @@ public class SignatureTests
     [Fact]
     public void Params_member_with_null_matches_a_null_array()
     {
-        var mock = Mock.Of<IAccountService>();
+        var mock = new Mock<IAccountService>();
         var service = mock.Instance;
         mock.Setup(b => b.Authenticate(null!).Returns(true));
 
@@ -84,7 +84,7 @@ public class SignatureTests
     [Fact]
     public void Params_member_after_optional_parameters()
     {
-        var mock = Mock.Of<IAccountService>();
+        var mock = new Mock<IAccountService>();
         var service = mock.Instance;
         mock.Setup(b => b.DeleteByForm("form", 1, 10, 11, It.Is<int>(i => i > 100)).Returns(3));
         mock.Setup(b => b.DeleteByForm("empty").Returns(-1));
@@ -98,7 +98,7 @@ public class SignatureTests
     [Fact]
     public void Params_collection_takes_separate_values()
     {
-        var mock = Mock.Of<IAccountService>();
+        var mock = new Mock<IAccountService>();
         var service = mock.Instance;
         mock.Setup(b => b.Count("a", "b").Returns(2));
         mock.Setup(b => b.Format("{0} {1}", It.IsAny<object?>(), 2).Returns("two"));
@@ -112,7 +112,7 @@ public class SignatureTests
     [Fact]
     public async Task Optional_parameters_can_be_omitted_in_setups()
     {
-        var mock = Mock.Of<IAccountService>();
+        var mock = new Mock<IAccountService>();
         var service = mock.Instance;
         mock.Setup(b => b.FindAsync("a").Returns("found"));
         mock.Setup(b => b.Page("q").Returns(1));
@@ -131,7 +131,7 @@ public class SignatureTests
     [Fact]
     public async Task Nullable_parameters_and_results_take_null()
     {
-        var mock = Mock.Of<IAccountService>();
+        var mock = new Mock<IAccountService>();
         var service = mock.Instance;
         mock.Setup(b => b.FindAsync(null, It.IsAny<CancellationToken>()).ReturnsUsing((string? name, CancellationToken _) => name ?? "none"));
 
@@ -141,7 +141,7 @@ public class SignatureTests
     [Fact]
     public void Members_of_generic_base_interfaces()
     {
-        var mock = Mock.Of<IScheduledActionRepository>();
+        var mock = new Mock<IScheduledActionRepository>();
         var repository = mock.Instance;
         var action = new ScheduledAction(1);
         mock.Setup(b => b.Get(1).Returns(action));
@@ -160,7 +160,7 @@ public class SignatureTests
     [Fact]
     public void Members_of_several_constructions_of_a_generic_base_interface()
     {
-        var mock = Mock.Of<IHandlers>();
+        var mock = new Mock<IHandlers>();
         var handlers = mock.Instance;
         mock.Setup(b => b.Handle(1).Returns(true));
         mock.Setup(b => b.Handle("a").Returns(true));

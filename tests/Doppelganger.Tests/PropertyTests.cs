@@ -7,7 +7,7 @@ public class PropertyTests
     [Fact]
     public void Loose_properties_remember_values()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
 
         calculator.Name = "calc";
@@ -18,7 +18,7 @@ public class PropertyTests
     [Fact]
     public void Getter_setup_wins_over_remembered_value()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.Name.Returns("setup"));
 
@@ -30,7 +30,7 @@ public class PropertyTests
     [Fact]
     public void Indexer_setup()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.Indexer(1).Returns(10));
 
@@ -41,7 +41,7 @@ public class PropertyTests
     [Fact]
     public void Verify_setter_checks_assigned_value()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
 
         calculator.Name = "a";
@@ -54,7 +54,7 @@ public class PropertyTests
     [Fact]
     public void Verify_indexer_setter()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
 
         calculator[1] = 5;

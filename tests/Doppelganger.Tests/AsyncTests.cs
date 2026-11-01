@@ -7,7 +7,7 @@ public class AsyncTests
     [Fact]
     public async Task Async_setup_takes_the_result()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.AddAsync(1, 2).Returns(3));
 
@@ -17,7 +17,7 @@ public class AsyncTests
     [Fact]
     public async Task Async_throws_returns_a_faulted_task()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.AddAsync(1, 2).Throws(new InvalidOperationException()));
 
@@ -31,7 +31,7 @@ public class AsyncTests
     public async Task Async_without_result()
     {
         var called = false;
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.SaveAsync().Callback(() => called = true));
 
@@ -43,7 +43,7 @@ public class AsyncTests
     [Fact]
     public async Task ValueTask_setup_takes_the_result()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.GetNameAsync().Returns("calc"));
 
@@ -53,7 +53,7 @@ public class AsyncTests
     [Fact]
     public async Task Loose_async_members_return_completed_tasks()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
 
         await calculator.SaveAsync();

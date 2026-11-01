@@ -16,91 +16,91 @@ namespace Doppelganger.Interceptors
     /// <summary>Tells the runtime which arguments of setup member calls are matchers.</summary>
     file static class MatcherPositionInterceptors
     {
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "sIur2iNSywyxS8eM4S61KLoGAAA=")]
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "QuYkkd65zJgMQCvZxt4PDbsGAAA=")]
         public static global::Doppelganger.IIndexerSetup<string, global::System.Func<string, string>, global::System.Action<string>, global::System.Func<string, global::System.Exception>, global::System.Action<string, string>, global::System.Func<string, string, global::System.Exception>> Intercept0(this global::Doppelganger.IMockedMembers<global::Tests.IService> __members, string key)
         {
             global::Doppelganger.Generated.MockSupport.MatcherPositions("");
             return __members.Indexer(key);
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "sIur2iNSywyxS8eM4S61KGUFAAA=")]
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "QuYkkd65zJgMQCvZxt4PDWYFAAA=")]
         public static global::Doppelganger.ISetup<bool, Tests_IServiceMockMembers.TryRead9Callback, Tests_IServiceMockMembers.TryRead9Action, Tests_IServiceMockMembers.TryRead9Exception> Intercept1(this global::Doppelganger.IMockedMembers<global::Tests.IService> __members, out string? value)
         {
             global::Doppelganger.Generated.MockSupport.MatcherPositions("");
             return __members.TryRead(out value);
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "sIur2iNSywyxS8eM4S61KB4FAAA=")]
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "QuYkkd65zJgMQCvZxt4PDR8FAAA=")]
         public static global::Doppelganger.ISetup<bool, global::System.Func<string?, bool>, global::System.Action<string?>, global::System.Func<string?, global::System.Exception>> Intercept2(this global::Doppelganger.IMockedMembers<global::Tests.IService> __members, string? value)
         {
             global::Doppelganger.Generated.MockSupport.MatcherPositions("0");
             return __members.TryRead(value);
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "sIur2iNSywyxS8eM4S61KOMFAAA=")]
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "QuYkkd65zJgMQCvZxt4PDeQFAAA=")]
         public static global::Doppelganger.ISetup<int, Tests_IServiceMockMembers.Measure12Callback, Tests_IServiceMockMembers.Measure12Action, Tests_IServiceMockMembers.Measure12Exception> Intercept3(this global::Doppelganger.IMockedMembers<global::Tests.IService> __members, in int value)
         {
             global::Doppelganger.Generated.MockSupport.MatcherPositions("");
             return __members.Measure(in value);
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "sIur2iNSywyxS8eM4S61KLEFAAA=")]
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "QuYkkd65zJgMQCvZxt4PDbIFAAA=")]
         public static global::Doppelganger.ISetup<int, global::System.Func<int, int>, global::System.Action<int>, global::System.Func<int, global::System.Exception>> Intercept4(this global::Doppelganger.IMockedMembers<global::Tests.IService> __members, int value)
         {
             global::Doppelganger.Generated.MockSupport.MatcherPositions("");
             return __members.Measure(value);
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "sIur2iNSywyxS8eM4S61KN0EAAA=")]
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "QuYkkd65zJgMQCvZxt4PDd4EAAA=")]
         public static global::Doppelganger.ISetup<string, global::System.Func<T, string>, global::System.Action<T>, global::System.Func<T, global::System.Exception>> Intercept5<T>(this global::Doppelganger.IMockedMembers<global::Tests.IService> __members, T value)
         {
             global::Doppelganger.Generated.MockSupport.MatcherPositions("");
             return __members.Describe<T>(value);
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "sIur2iNSywyxS8eM4S61KJYEAAA=")]
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "QuYkkd65zJgMQCvZxt4PDZcEAAA=")]
         public static global::Doppelganger.ISetup<string, global::System.Func<int?, string>, global::System.Action<int?>, global::System.Func<int?, global::System.Exception>> Intercept6(this global::Doppelganger.IMockedMembers<global::Tests.IService> __members, int? value)
         {
             global::Doppelganger.Generated.MockSupport.MatcherPositions("0");
             return __members.Describe(value);
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "sIur2iNSywyxS8eM4S61KEoEAAA=")]
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "QuYkkd65zJgMQCvZxt4PDUsEAAA=")]
         public static global::Doppelganger.ISetup<string, global::System.Func<object?, string>, global::System.Action<object?>, global::System.Func<object?, global::System.Exception>> Intercept7(this global::Doppelganger.IMockedMembers<global::Tests.IService> __members, object? value)
         {
             global::Doppelganger.Generated.MockSupport.MatcherPositions("0");
             return __members.Describe(value);
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "sIur2iNSywyxS8eM4S61KP8DAAA=")]
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "QuYkkd65zJgMQCvZxt4PDQAEAAA=")]
         public static global::Doppelganger.ISetup<string, global::System.Func<string, string>, global::System.Action<string>, global::System.Func<string, global::System.Exception>> Intercept8(this global::Doppelganger.IMockedMembers<global::Tests.IService> __members, string value)
         {
             global::Doppelganger.Generated.MockSupport.MatcherPositions("0");
             return __members.Describe(value);
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "sIur2iNSywyxS8eM4S61KEcGAAA=")]
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "QuYkkd65zJgMQCvZxt4PDUgGAAA=")]
         public static global::Doppelganger.IVoidSetup<Tests_IServiceMockMembers.Swap14Callback, Tests_IServiceMockMembers.Swap14Exception> Intercept9(this global::Doppelganger.IMockedMembers<global::Tests.IService> __members, ref int first, int second)
         {
             global::Doppelganger.Generated.MockSupport.MatcherPositions("");
             return __members.Swap(ref first, second);
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "sIur2iNSywyxS8eM4S61KHoGAAA=")]
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "QuYkkd65zJgMQCvZxt4PDXsGAAA=")]
         public static global::Doppelganger.IVoidSetup<Tests_IServiceMockMembers.Swap15Callback, Tests_IServiceMockMembers.Swap15Exception> Intercept10(this global::Doppelganger.IMockedMembers<global::Tests.IService> __members, int first, ref readonly int second)
         {
             global::Doppelganger.Generated.MockSupport.MatcherPositions("1");
             return __members.Swap(first, in second);
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "sIur2iNSywyxS8eM4S61KCAGAAA=")]
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "QuYkkd65zJgMQCvZxt4PDSEGAAA=")]
         public static global::Doppelganger.IVoidSetup<global::System.Action<int, int>, global::System.Func<int, int, global::System.Exception>> Intercept11(this global::Doppelganger.IMockedMembers<global::Tests.IService> __members, int first, int second)
         {
             global::Doppelganger.Generated.MockSupport.MatcherPositions("");
             return __members.Swap(first, second);
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "sIur2iNSywyxS8eM4S61KPAGAAA=")]
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "QuYkkd65zJgMQCvZxt4PDfEGAAA=")]
         public static global::Doppelganger.IVoidSetup<global::System.Action<long, int>, global::System.Func<long, int, global::System.Exception>> Intercept12(this global::Doppelganger.IMockedMembers<global::Tests.IService> __members, long value, int other)
         {
             global::Doppelganger.Generated.MockSupport.MatcherPositions("");

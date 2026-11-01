@@ -5,14 +5,14 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Doppelganger.Generator;
 
 /// <summary>
-/// Finds every interface used as <c>Mock&lt;T&gt;</c> or <c>Mock.Of&lt;T&gt;()</c>, and generates its members on
+/// Finds every interface or delegate type used as <c>Mock&lt;T&gt;</c>, as in <c>new Mock&lt;T&gt;()</c> or a declaration
+/// such as <c>Mock&lt;T&gt; mock = new()</c>, or returned as one by a marked helper, and generates its members on
 /// <c>IMockedMembers&lt;T&gt;</c> for the lambdas passed to <c>Setup</c> and <c>Verify</c>.
 /// </summary>
 [Generator]
 public sealed class MockMembersGenerator : IIncrementalGenerator
 {
     private const string _mockName = "Doppelganger.Mock<T>";
-    private const string _factoryName = "Doppelganger.Mock";
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -53,7 +53,6 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
         var mocked = context.SemanticModel.GetSymbolInfo(context.Node, cancellationToken).Symbol switch
         {
             INamedTypeSymbol type when type.OriginalDefinition.ToDisplayString() == _mockName => type.TypeArguments[0],
-            IMethodSymbol { Name: "Of" } method when method.ContainingType.ToDisplayString() == _factoryName => method.TypeArguments[0],
 
             // A helper marked [SimulacrumGenerator] that returns a mock, such as Mock<T> MockOf<T>(), passes its type along
             IMethodSymbol { ReturnType: INamedTypeSymbol { TypeArguments: [var returned] } returnType } method

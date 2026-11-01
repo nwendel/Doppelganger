@@ -8,7 +8,7 @@ There is one way to do each thing. Where Moq has several overloads or styles, Do
 ## Usage
 
 ```csharp
-var calculator = Mock.Of<ICalculator>();
+var calculator = new Mock<ICalculator>();
 
 calculator.Setup(b => b.Add(1, 2).Returns(3));
 calculator.Setup(b => b.Add(It.IsAny<int>(), It.Is<int>(v => v > 10)).ReturnsUsing((x, y) => x + y));
@@ -31,18 +31,19 @@ calculator.VerifyNoOtherCalls();
 ## The rules
 
 **Creating**
-- `Mock.Of<T>()` creates a loose mock, `Mock.Of<T>(MockBehavior.Strict)` a strict one. It returns a `Mock<T>`, and
-  the code under test gets `mock.Instance`. There is no implicit conversion, because C# doesn't allow one to an interface.
+- `new Mock<T>()` creates a loose mock, `new Mock<T>(MockBehavior.Strict)` a strict one; target-typed `new()` works too,
+  as in `private readonly Mock<IService> _service = new();`. The code under test gets `mock.Instance`. There is no implicit conversion, because C# doesn't allow one to an interface.
 - `Mock<T>` only shows mock members: `Setup`, `Verify`, `VerifyNoOtherCalls`, `Raise` and `Instance`. It can't be
-  constructed or derived from directly.
+  derived from.
 - Interfaces and delegate types can be mocked, and only directly: there are no recursive mocks. Every mock needs a type
   known at compile time, so create the inner mock and set it up as a return value.
-- Anything else, such as `Mock.Of<SomeClass>()`, is a compile error at the call: `SIMULACRA003` from the Simulacra
-  generator, which sees `Mock.Of` because it is a `[SimulacrumGenerator]` method. Structs, enums and static classes
-  don't compile already, because `Mock.Of<T>` requires a class type.
-- A generic helper that calls `Mock.Of<T>()` with its own type parameter must be marked `[SimulacrumGenerator]` (from
-  Simulacra), so the mocks of its callers are generated and checked: `[SimulacrumGenerator] static Mock<T> MockOf<T>()
-  where T : class => Mock.Of<T>();`. Otherwise `SIMULACRA004` is reported at the `Mock.Of<T>()` call. A marked helper
+- Anything else, such as `new Mock<SomeClass>()`, is a compile error at the creation: `SIMULACRA003` from the
+  Simulacra generator, which sees every `new Mock<T>()` because the constructor is marked `[SimulacrumGenerator]`.
+  Structs, enums and static classes don't compile already, because `Mock<T>` requires a class type.
+- A generic helper that creates a `new Mock<T>()` with its own type parameter must be marked `[SimulacrumGenerator]`
+  (from Simulacra), so the mocks of its callers are generated and checked: `[SimulacrumGenerator] static Mock<T>
+  MockOf<T>() where T : class => new();`. A generic type that does so must have all its constructors marked. Otherwise
+  `SIMULACRA004` is reported at the creation. A marked helper
   that returns a `Mock<T>` also gets the setup members for the types its callers pass.
 - A mocked delegate's `Instance` is a delegate of that type, to pass wherever one is expected. It is set up and verified
   through its `Invoke` method: `resolver.Setup(x => x.Invoke(ArtifactType.Pdf).Returns(pdf))`,
@@ -125,7 +126,7 @@ calculator.VerifyNoOtherCalls();
 The `Doppelganger.HttpClient` package mocks `HttpClient` the same way.
 
 ```csharp
-var http = Mock.OfHttpClient();
+var http = new HttpClientMock();
 
 http.Setup(r => r.Get("users/1").Returns(HttpStatusCode.OK, new User(1, "Ada")));
 http.Setup(r => r.Post("users", It.Is<CreateUser>(u => u.Name == "Bob")).Returns(HttpStatusCode.Created));
@@ -141,9 +142,9 @@ http.Verify(r => r.Put("users/1", It.IsAny<UpdateUser>()), Times.Once);
 http.VerifyNoOtherCalls();
 ```
 
-- `Mock.OfHttpClient()` returns an `HttpClientMock` with `Instance`, `Setup`, `Verify` and `VerifyNoOtherCalls`, loose by
-  default. `Instance` has the base address `http://localhost/`, and disposing it does nothing, so a mocked factory can hand
-  it out again.
+- `new HttpClientMock()`, or `new HttpClientMock(MockBehavior.Strict)`, creates a mock with `Instance`, `Setup`, `Verify`
+  and `VerifyNoOtherCalls`, loose by default. `HttpClientMock http = new();` works too. `Instance` has the base address
+  `http://localhost/`, and disposing it does nothing, so a mocked factory can hand it out again.
 - Requests are `Get(url)`, `Delete(url)`, `Post(url, body)`, `Put(url, body)` and `Patch(url, body)`. A body is required:
   `It.IsAny<T>()` matches any JSON body of that type. `Send(It.Is<HttpRequestMessage>(...))` covers everything else, such
   as headers, other methods and bodies that are not JSON. It takes a matcher, never a plain request.
@@ -165,8 +166,8 @@ http.VerifyNoOtherCalls();
 
 ## How it works
 
-`Mock.Of<T>()` is a `[SimulacrumGenerator]` method, so the Simulacra generator emits a simulacrum for every interface it is
-called with. The simulacrum's pipeline has a single behavior, `MockCore`, which `Mock<T>` creates and keeps next to the
+`Mock<T>`'s constructor is marked `[SimulacrumGenerator]`, so the Simulacra generator emits a simulacrum for every type it is
+created with. The simulacrum's pipeline has a single behavior, `MockCore`, which `Mock<T>` creates and keeps next to the
 `Instance`. It handles each call in this order:
 
 1. While a setup or verification is recorded, the call is captured and returns a default value.
@@ -175,7 +176,7 @@ called with. The simulacrum's pipeline has a single behavior, `MockCore`, which 
 4. Event subscriptions are stored, for `Raise`.
 5. Strict mocks throw. Loose mocks remember property values, or return defaults.
 
-The Doppelganger generator finds every `Mock<T>` and `Mock.Of<T>()` and emits the interface's members as C# 14
+The Doppelganger generator finds every `Mock<T>` and emits the interface's members as C# 14
 extension members on `IMockedMembers<T>`, with base interfaces getting their own. A generated member has the interface
 member's signature and returns a setup typed with the member's result and a delegate for its exact signature
 (`Func`/`Action`, or a generated delegate when there are `out` or `ref` parameters). `It` matchers push themselves onto
@@ -214,7 +215,7 @@ is reported by its generator, and gets no generated member.
 | `src/Doppelganger.Generator` | Generates the members of each mocked interface for `Setup` and `Verify` (netstandard2.0). |
 | `src/Simulacra`, `src/Simulacra.Generator` | The proxy runtime and its generator. See [its README](src/Simulacra/README.md). |
 | `src/Doppelganger.Analyzers` | The Roslyn analyzer for `Setup` and `Verify` lambdas (netstandard2.0). |
-| `src/Doppelganger.HttpClient` | `Mock.OfHttpClient()`, packed as `Doppelganger.HttpClient`, which depends on `Doppelganger`. Nothing is generated. |
+| `src/Doppelganger.HttpClient` | `HttpClientMock`, packed as `Doppelganger.HttpClient`, which depends on `Doppelganger`. Nothing is generated. |
 | `tests/Doppelganger.HttpClient.Tests` | Tests of the HttpClient mock. |
 | `tests/Doppelganger.Tests` | Tests, with both generators and the analyzer referenced as analyzers. |
 | `tests/Doppelganger.Generator.Tests` | Snapshot tests of the generated code, using Verify. Snapshots are in `Snapshots/`. |

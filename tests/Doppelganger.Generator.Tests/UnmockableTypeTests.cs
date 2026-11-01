@@ -5,15 +5,15 @@ using Simulacra.Generator;
 namespace Doppelganger.Generator.Tests;
 
 /// <summary>
-/// A type that can't be mocked is reported once, by the Simulacra generator, at the <c>Mock.Of</c> call: it is a
-/// <c>[SimulacrumGenerator]</c> method, so Simulacra sees the call, and Doppelganger adds no diagnostic of its own.
+/// A type that can't be mocked is reported once, by the Simulacra generator, at the <c>new Mock&lt;T&gt;()</c> creation:
+/// the constructor is marked <c>[SimulacrumGenerator]</c>, so Simulacra sees it, and Doppelganger adds no diagnostic of its own.
 /// </summary>
 public class UnmockableTypeTests
 {
     [Theory]
-    [InlineData("Mock.Of<Service>()", "it is a class")]
-    [InlineData("Mock.Of<SealedService>(MockBehavior.Strict)", "it is a sealed class")]
-    [InlineData("Mock.Of<Person>()", "it is a record")]
+    [InlineData("new Mock<Service>()", "it is a class")]
+    [InlineData("new Mock<SealedService>(MockBehavior.Strict)", "it is a sealed class")]
+    [InlineData("new Mock<Person>()", "it is a record")]
     public void Unmockable_type_is_reported_once_at_the_call(string call, string reason)
     {
         var (diagnostics, generated) = Run($$"""
@@ -27,7 +27,7 @@ public class UnmockableTypeTests
 
             public static class Usage
             {
-                public static void Create() => {{call}};
+                public static void Create() => _ = {{call}};
             }
             """);
 
@@ -53,12 +53,12 @@ public class UnmockableTypeTests
             {
                 public static void Create()
                 {
-                    Mock.Of<IService>();
-                    Mock.Of<Func<int, string>>();
+                    _ = new Mock<IService>();
+                    Mock<Func<int, string>> func = new();
                 }
 
                 [Simulacra.SimulacrumGenerator]
-                public static Mock<T> Generic<T>() where T : class => Mock.Of<T>();
+                public static Mock<T> Generic<T>() where T : class => new();
             }
             """);
 
@@ -67,7 +67,7 @@ public class UnmockableTypeTests
     }
 
     [Fact]
-    public void Unmarked_generic_helper_is_reported_at_its_Mock_Of_call()
+    public void Unmarked_generic_helper_is_reported_at_its_creation()
     {
         var (diagnostics, _) = Run("""
             using Doppelganger;
@@ -78,7 +78,7 @@ public class UnmockableTypeTests
 
             public static class Helpers
             {
-                public static Mock<T> MockOf<T>() where T : class => Mock.Of<T>();
+                public static Mock<T> MockOf<T>() where T : class => new Mock<T>();
             }
 
             public static class Usage
@@ -90,7 +90,7 @@ public class UnmockableTypeTests
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("SIMULACRA004", diagnostic.Id);
         Assert.Contains("mark 'Helpers.MockOf<T>()' with [SimulacrumGenerator]", diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
-        Assert.Equal("Mock.Of<T>()", diagnostic.Location.SourceTree!.ToString().Substring(diagnostic.Location.SourceSpan.Start, diagnostic.Location.SourceSpan.Length));
+        Assert.Equal("new Mock<T>()", diagnostic.Location.SourceTree!.ToString().Substring(diagnostic.Location.SourceSpan.Start, diagnostic.Location.SourceSpan.Length));
     }
 
     [Fact]
@@ -108,7 +108,7 @@ public class UnmockableTypeTests
             public static class Helpers
             {
                 [SimulacrumGenerator]
-                public static Mock<T> MockOf<T>() where T : class => Mock.Of<T>();
+                public static Mock<T> MockOf<T>() where T : class => new Mock<T>();
             }
 
             public static class Usage
@@ -135,7 +135,7 @@ public class UnmockableTypeTests
             [CSharpSyntaxTree.ParseText(source, parseOptions)],
             [
                 .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(static path => MetadataReference.CreateFromFile(path)),
-                MetadataReference.CreateFromFile(typeof(Mock).Assembly.Location),
+                MetadataReference.CreateFromFile(typeof(Mock<>).Assembly.Location),
                 MetadataReference.CreateFromFile(typeof(Simulacra.Simulacrum).Assembly.Location),
             ],
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));

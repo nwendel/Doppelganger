@@ -13,7 +13,7 @@ internal static class AnalyzerRunner
         .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
             .Split(Path.PathSeparator)
             .Select(static path => MetadataReference.CreateFromFile(path)),
-        MetadataReference.CreateFromFile(typeof(Mock).Assembly.Location),
+        MetadataReference.CreateFromFile(typeof(Mock<>).Assembly.Location),
         MetadataReference.CreateFromFile(typeof(HttpClientMock).Assembly.Location),
         MetadataReference.CreateFromFile(typeof(Simulacra.Simulacrum).Assembly.Location),
     ];

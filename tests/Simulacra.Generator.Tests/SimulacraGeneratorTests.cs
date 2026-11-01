@@ -572,6 +572,100 @@ public class SimulacraGeneratorTests
     }
 
     [Fact]
+    public void Generate_MarkedConstructor_GeneratesForItsCreations()
+    {
+        var result = GeneratorRunner.Run("""
+            using Simulacra;
+
+            namespace Tests;
+
+            public interface IFirst { int Value(); }
+            public interface ISecond { int Value(); }
+            public class Service { }
+
+            public sealed class Fake<T> where T : class
+            {
+                [SimulacrumGenerator]
+                public Fake() => Instance = Simulacrum.Create<T>();
+
+                public T Instance { get; }
+            }
+
+            public static class Usage
+            {
+                public static void Create()
+                {
+                    _ = new Fake<IFirst>();
+                    Fake<ISecond> second = new();
+                    _ = new Fake<Service>();
+                }
+            }
+            """);
+
+        var diagnostic = Assert.Single(result.GeneratorDiagnostics);
+        Assert.Equal("SIMULACRA003", diagnostic.Id);
+        Assert.Equal("new Fake<Service>()", diagnostic.Location.SourceTree!.ToString().Substring(diagnostic.Location.SourceSpan.Start, diagnostic.Location.SourceSpan.Length));
+        Assert.Equal(["IFirstSimulacrum.g.cs", "ISecondSimulacrum.g.cs", "SimulacraRegistration.g.cs"], result.Sources.Keys.Order());
+    }
+
+    [Theory]
+    [InlineData(
+        "public sealed class Fake<T> where T : class { [SimulacrumGenerator] public Fake() { } } public static class Helper { public static object Make<T>() where T : class => new Fake<T>(); }",
+        "'new Fake<T>()' is called with type parameter 'T' of 'Helper.Make<T>()'")]
+    [InlineData(
+        "public sealed class Fake<T> where T : class { [SimulacrumGenerator] public Fake() { } } public class Fixture<T> where T : class { public object Create() => new Fake<T>(); }",
+        "type parameter 'T' of the generic type 'Fixture<T>'")]
+    public void Generate_CreationWithAnUnmarkedTypeParameter_ReportsIt(string code, string message)
+    {
+        var result = GeneratorRunner.Run($$"""
+            using Simulacra;
+
+            namespace Tests;
+
+            {{code}}
+            """);
+
+        var diagnostic = Assert.Single(result.GeneratorDiagnostics);
+        Assert.Equal("SIMULACRA004", diagnostic.Id);
+        Assert.Contains(message, diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        Assert.StartsWith("new Fake<T>()", diagnostic.Location.SourceTree!.ToString().Substring(diagnostic.Location.SourceSpan.Start), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Generate_TypeParameterOfATypeWhoseConstructorsAreMarked_ReportsNothingThere()
+    {
+        var result = GeneratorRunner.Run("""
+            using Simulacra;
+
+            namespace Tests;
+
+            public interface IService { }
+
+            public sealed class Fake<T> where T : class
+            {
+                [SimulacrumGenerator]
+                public Fake() { }
+            }
+
+            public sealed class Fixture<T> where T : class
+            {
+                [SimulacrumGenerator]
+                public Fixture() => Fake = new Fake<T>();
+
+                public Fake<T> Fake { get; }
+            }
+
+            public static class Usage
+            {
+                public static void Create() => _ = new Fixture<IService>();
+            }
+            """);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Contains("IServiceSimulacrum.g.cs", result.Sources.Keys);
+    }
+
+    [Fact]
     public void Generate_InternalInterface_Compiles()
     {
         var result = GeneratorRunner.Run("""

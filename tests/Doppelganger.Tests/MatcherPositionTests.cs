@@ -14,7 +14,7 @@ public class MatcherPositionTests
     public void Plain_default_value_before_a_matcher()
     {
         var formId = 0;
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.Add(formId, It.IsAny<int>()).Returns(1));
 
@@ -27,7 +27,7 @@ public class MatcherPositionTests
     [Fact]
     public void Plain_default_values_only()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.Add(0, 0).Returns(1));
 
@@ -38,7 +38,7 @@ public class MatcherPositionTests
     [Fact]
     public void Params_elements_mixed_with_default_values()
     {
-        var mock = Mock.Of<IAccountService>();
+        var mock = new Mock<IAccountService>();
         var service = mock.Instance;
         mock.Setup(b => b.DeleteByForm("form", 0, 0, It.Is<int>(i => i > 0)).Returns(1));
 
@@ -50,7 +50,7 @@ public class MatcherPositionTests
     [Fact]
     public void Out_and_ref_arguments_mixed_with_default_values()
     {
-        var mock = Mock.Of<IRealWorld>();
+        var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
         var calls = 0;
         mock.Setup(b => b.Update(ref It.Ref(0), It.IsAny<int>()).Callback((ref int counter, in int step) => calls++));
@@ -68,7 +68,7 @@ public class MatcherPositionTests
     [Fact]
     public void Generic_method_with_a_matcher()
     {
-        var mock = Mock.Of<IRealWorld>();
+        var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
         mock.Setup(b => b.GetValue(It.IsAny<SettingDefinition<int>>()).Returns(3));
 
@@ -78,7 +78,7 @@ public class MatcherPositionTests
     [Fact]
     public void Indexer_with_a_matcher()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.Indexer(It.Is<int>(i => i > 0)).Returns(1));
 
@@ -89,7 +89,7 @@ public class MatcherPositionTests
     [Fact]
     public void Matcher_in_a_helper_is_reported()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
 
         var exception = Assert.Throws<MockException>(() => mock.Setup(b => b.Add(AnyNumber(), 1).Returns(1)));
         Assert.Contains("directly as the arguments", exception.Message, StringComparison.Ordinal);

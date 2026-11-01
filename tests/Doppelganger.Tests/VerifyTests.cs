@@ -7,7 +7,7 @@ public class VerifyTests
     [Fact]
     public void Verify_counts_matching_calls()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
 
         calculator.Add(1, 2);
@@ -22,7 +22,7 @@ public class VerifyTests
     [Fact]
     public void Verify_failure_lists_the_calls()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
 
         calculator.Add(1, 3);
@@ -38,7 +38,7 @@ public class VerifyTests
     [Fact]
     public void Verify_property_getter()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
 
         _ = calculator.Name;
@@ -49,7 +49,7 @@ public class VerifyTests
     [Fact]
     public void Verify_async_method()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
 
         _ = calculator.AddAsync(1, 2);
@@ -60,7 +60,7 @@ public class VerifyTests
     [Fact]
     public void VerifyNoOtherCalls_passes_when_everything_was_verified()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         calculator.Calculated += (_, _) => { };
 
@@ -75,7 +75,7 @@ public class VerifyTests
     [Fact]
     public void VerifyNoOtherCalls_lists_unverified_calls()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
 
         calculator.Add(1, 2);
@@ -90,7 +90,7 @@ public class VerifyTests
     [Fact]
     public void Setup_and_verify_lambdas_are_not_recorded_as_calls()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         mock.Setup(b => b.Add(1, 2).Returns(3));
         mock.Verify(c => c.Name.Set("a"), Times.Never);
 

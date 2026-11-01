@@ -7,8 +7,8 @@ public class DelegateTests
     [Fact]
     public void Delegate_returns_per_argument()
     {
-        var pdf = Mock.Of<IArtifactGenerator>().Instance;
-        var mock = Mock.Of<ArtifactGeneratorResolver>();
+        var pdf = new Mock<IArtifactGenerator>().Instance;
+        var mock = new Mock<ArtifactGeneratorResolver>();
         var resolve = mock.Instance;
         mock.Setup(x => x.Invoke(ArtifactType.Pdf).Returns(pdf));
         mock.Setup(x => x.Invoke(It.Is<ArtifactType>(t => t != ArtifactType.Pdf)).Throws<NotSupportedException>());
@@ -22,7 +22,7 @@ public class DelegateTests
     [Fact]
     public void Delegate_instance_can_be_passed_on()
     {
-        var mock = Mock.Of<ArtifactGeneratorResolver>();
+        var mock = new Mock<ArtifactGeneratorResolver>();
         ArtifactGeneratorResolver resolve = mock.Instance;
 
         Assert.Null(resolve(ArtifactType.Pdf));
@@ -33,7 +33,7 @@ public class DelegateTests
     [Fact]
     public void Strict_delegate_throws_without_a_setup()
     {
-        var mock = Mock.Of<ArtifactGeneratorResolver>(MockBehavior.Strict);
+        var mock = new Mock<ArtifactGeneratorResolver>(MockBehavior.Strict);
         mock.Setup(x => x.Invoke(ArtifactType.Pdf).Returns(null));
 
         Assert.Null(mock.Instance(ArtifactType.Pdf));
@@ -43,9 +43,9 @@ public class DelegateTests
     [Fact]
     public void Generic_delegates()
     {
-        var func = Mock.Of<Func<int, string>>();
+        var func = new Mock<Func<int, string>>();
         func.Setup(x => x.Invoke(It.Is<int>(i => i > 0)).ReturnsUsing(i => $"#{i}"));
-        var factory = Mock.Of<Factory<List<int>>>();
+        var factory = new Mock<Factory<List<int>>>();
         factory.Setup(x => x.Invoke("a").Callback(name => { }).Returns([1]));
 
         Assert.Equal("#3", func.Instance(3));
@@ -57,7 +57,7 @@ public class DelegateTests
     [Fact]
     public void Delegate_with_out_and_ref_parameters()
     {
-        var mock = Mock.Of<TryResolve>();
+        var mock = new Mock<TryResolve>();
         var resolve = mock.Instance;
         var attempts = 0;
         mock.Setup(x => x.Invoke("a", out It.Out(1), ref It.Ref(It.IsAny<int>())).Callback((string key, out int value, ref int count) =>

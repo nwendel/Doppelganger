@@ -8,7 +8,7 @@ public class SetupTests
     [Fact]
     public async Task Get_returns_json()
     {
-        var http = Mock.OfHttpClient();
+        var http = new HttpClientMock();
         http.Setup(r => r.Get("https://api.example.com/users/1").Returns(HttpStatusCode.OK, new User(1, "Ada")));
 
         var user = await http.Instance.GetFromJsonAsync<User>(new Uri("https://api.example.com/users/1"));
@@ -19,7 +19,7 @@ public class SetupTests
     [Fact]
     public async Task Relative_url_resolves_against_the_base_address()
     {
-        var http = Mock.OfHttpClient();
+        var http = new HttpClientMock();
         http.Setup(r => r.Get("users/1").Returns(HttpStatusCode.NoContent));
 
         var response = await http.Instance.GetAsync(new Uri("users/1", UriKind.Relative));
@@ -30,7 +30,7 @@ public class SetupTests
     [Fact]
     public async Task Relative_url_follows_a_changed_base_address()
     {
-        var http = Mock.OfHttpClient();
+        var http = new HttpClientMock();
         http.Instance.BaseAddress = new Uri("https://api.example.com/v2/");
         http.Setup(r => r.Get("users").Returns(HttpStatusCode.Accepted));
 
@@ -42,7 +42,7 @@ public class SetupTests
     [Fact]
     public async Task Query_string_is_part_of_the_url()
     {
-        var http = Mock.OfHttpClient();
+        var http = new HttpClientMock();
         http.Setup(r => r.Get("users?page=2").Returns(HttpStatusCode.OK));
 
         Assert.Equal(HttpStatusCode.OK, (await http.Instance.GetAsync(new Uri("users?page=2", UriKind.Relative))).StatusCode);
@@ -52,7 +52,7 @@ public class SetupTests
     [Fact]
     public async Task Url_matcher_gets_the_absolute_url()
     {
-        var http = Mock.OfHttpClient();
+        var http = new HttpClientMock();
         http.Setup(r => r.Get(It.Is<string>(u => u.StartsWith("http://localhost/users/", StringComparison.Ordinal))).Returns(HttpStatusCode.OK));
 
         var response = await http.Instance.GetAsync(new Uri("users/42", UriKind.Relative));
@@ -63,7 +63,7 @@ public class SetupTests
     [Fact]
     public async Task Method_must_match()
     {
-        var http = Mock.OfHttpClient();
+        var http = new HttpClientMock();
         http.Setup(r => r.Delete("users/1").Returns(HttpStatusCode.NoContent));
 
         Assert.Equal(HttpStatusCode.NotFound, (await http.Instance.GetAsync(new Uri("users/1", UriKind.Relative))).StatusCode);
@@ -73,7 +73,7 @@ public class SetupTests
     [Fact]
     public async Task Post_body_matches_as_json()
     {
-        var http = Mock.OfHttpClient();
+        var http = new HttpClientMock();
         http.Setup(r => r.Post("users", new CreateUser("Bob")).Returns(HttpStatusCode.Created, new User(2, "Bob")));
 
         var created = await http.Instance.PostAsJsonAsync(new Uri("users", UriKind.Relative), new CreateUser("Bob"));
@@ -87,7 +87,7 @@ public class SetupTests
     [Fact]
     public async Task Anonymous_body_matches_as_json()
     {
-        var http = Mock.OfHttpClient();
+        var http = new HttpClientMock();
         http.Setup(r => r.Put("users/1", new { name = "Ada L" }).Returns(HttpStatusCode.NoContent));
 
         var response = await http.Instance.PutAsJsonAsync(new Uri("users/1", UriKind.Relative), new CreateUser("Ada L"));
@@ -98,7 +98,7 @@ public class SetupTests
     [Fact]
     public async Task Body_predicate_gets_the_deserialized_body()
     {
-        var http = Mock.OfHttpClient();
+        var http = new HttpClientMock();
         http.Setup(r => r.Patch("users/1", It.Is<CreateUser>(u => u.Name.StartsWith('A'))).Returns(HttpStatusCode.OK));
 
         Assert.Equal(HttpStatusCode.OK, (await http.Instance.PatchAsJsonAsync(new Uri("users/1", UriKind.Relative), new CreateUser("Ann"))).StatusCode);
@@ -108,7 +108,7 @@ public class SetupTests
     [Fact]
     public async Task Any_body_needs_a_json_body()
     {
-        var http = Mock.OfHttpClient();
+        var http = new HttpClientMock();
         http.Setup(r => r.Post("users", It.IsAny<CreateUser>()).Returns(HttpStatusCode.Created));
 
         Assert.Equal(HttpStatusCode.Created, (await http.Instance.PostAsJsonAsync(new Uri("users", UriKind.Relative), new CreateUser("x"))).StatusCode);
@@ -120,7 +120,7 @@ public class SetupTests
     [Fact]
     public async Task Url_and_body_matchers_together()
     {
-        var http = Mock.OfHttpClient();
+        var http = new HttpClientMock();
         http.Setup(r => r.Post(It.IsAny<string>(), It.Is<CreateUser>(u => u.Name == "Bob")).Returns(HttpStatusCode.Created));
 
         var response = await http.Instance.PostAsJsonAsync(new Uri("anything", UriKind.Relative), new CreateUser("Bob"));
@@ -131,7 +131,7 @@ public class SetupTests
     [Fact]
     public async Task Send_matches_the_request_message()
     {
-        var http = Mock.OfHttpClient();
+        var http = new HttpClientMock();
         http.Setup(r => r.Get("users").Returns(HttpStatusCode.OK));
         http.Setup(r => r.Send(It.Is<HttpRequestMessage>(m => m.Headers.Authorization == null)).Returns(HttpStatusCode.Unauthorized));
 
@@ -147,7 +147,7 @@ public class SetupTests
     [Fact]
     public void Send_requires_a_matcher()
     {
-        var http = Mock.OfHttpClient();
+        var http = new HttpClientMock();
         using var request = new HttpRequestMessage();
 
         Assert.Throws<MockException>(() => http.Setup(r => r.Send(request).Returns(HttpStatusCode.OK)));
@@ -156,7 +156,7 @@ public class SetupTests
     [Fact]
     public async Task Latest_matching_setup_wins()
     {
-        var http = Mock.OfHttpClient();
+        var http = new HttpClientMock();
         http.Setup(r => r.Get(It.IsAny<string>()).Returns(HttpStatusCode.OK));
         http.Setup(r => r.Get("users/1").Returns(HttpStatusCode.Gone));
 
@@ -167,7 +167,7 @@ public class SetupTests
     [Fact]
     public async Task Setups_are_not_used_up()
     {
-        var http = Mock.OfHttpClient();
+        var http = new HttpClientMock();
         http.Setup(r => r.Get("users").Returns(HttpStatusCode.OK, new[] { new User(1, "Ada") }));
 
         var first = await http.Instance.GetFromJsonAsync<User[]>(new Uri("users", UriKind.Relative));
@@ -179,7 +179,7 @@ public class SetupTests
     [Fact]
     public async Task Disposing_the_client_does_nothing()
     {
-        var http = Mock.OfHttpClient();
+        var http = new HttpClientMock();
         http.Setup(r => r.Get("users").Returns(HttpStatusCode.OK));
 
         http.Instance.Dispose();
@@ -190,7 +190,7 @@ public class SetupTests
     [Fact]
     public void Lambda_must_make_one_request()
     {
-        var http = Mock.OfHttpClient();
+        var http = new HttpClientMock();
         ICompletedSetup? made = null;
         http.Setup(r => made = r.Get("a").Returns(HttpStatusCode.OK));
 

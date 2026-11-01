@@ -7,7 +7,7 @@ public class OverloadTests
     [Fact]
     public void Overloads_with_the_same_arity_are_set_up_separately()
     {
-        var mock = Mock.Of<IOverloads>();
+        var mock = new Mock<IOverloads>();
         var overloads = mock.Instance;
         mock.Setup(b => b.Describe(It.IsAny<string>()).Returns("string"));
         mock.Setup(b => b.Describe(It.IsAny<object>()).Returns("object"));
@@ -28,7 +28,7 @@ public class OverloadTests
     [Fact]
     public void Overloads_that_differ_in_out_parameter_types()
     {
-        var mock = Mock.Of<IOverloads>();
+        var mock = new Mock<IOverloads>();
         var overloads = mock.Instance;
         mock.Setup(b => b.TryRead(out It.Out(5)).Returns(true));
         mock.Setup(b => b.TryRead(out It.Out("five")).Returns(true));
@@ -44,7 +44,7 @@ public class OverloadTests
     [Fact]
     public void Overloads_that_differ_only_in_out_are_set_up_separately()
     {
-        var mock = Mock.Of<IOverloads>();
+        var mock = new Mock<IOverloads>();
         var overloads = mock.Instance;
         mock.Setup(b => b.TryRead("a").Returns(true));
         mock.Setup(b => b.TryRead(out It.Out("out")).Returns(true));
@@ -60,7 +60,7 @@ public class OverloadTests
     [Fact]
     public void Overloads_that_differ_only_in_in_or_ref_are_set_up_separately()
     {
-        var mock = Mock.Of<IOverloads>();
+        var mock = new Mock<IOverloads>();
         var overloads = mock.Instance;
         var value = 2;
         mock.Setup(b => b.Measure(2).Returns(20));
@@ -82,7 +82,7 @@ public class OverloadTests
     [Fact]
     public void Overloaded_indexers_are_set_up_separately()
     {
-        var mock = Mock.Of<IOverloads>();
+        var mock = new Mock<IOverloads>();
         var overloads = mock.Instance;
         mock.Setup(b => b.Indexer(1).Returns("by index"));
         mock.Setup(b => b.Indexer("a").Returns("by key"));

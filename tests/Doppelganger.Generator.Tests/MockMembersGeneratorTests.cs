@@ -37,7 +37,7 @@ public class MockMembersGeneratorTests
 
             public static class Usage
             {
-                public static void Create() => Mock.Of<IService>();
+                public static void Create() => new Mock<IService>();
             }
             """));
 
@@ -59,7 +59,7 @@ public class MockMembersGeneratorTests
 
             public static class Usage
             {
-                public static void Create() => Mock.Of<IService>();
+                public static void Create() => new Mock<IService>();
             }
             """));
 
@@ -82,7 +82,7 @@ public class MockMembersGeneratorTests
 
             public static class Usage
             {
-                public static void Create() => Mock.Of<IService>();
+                public static void Create() => new Mock<IService>();
             }
             """));
 
@@ -106,7 +106,7 @@ public class MockMembersGeneratorTests
 
             public static class Usage
             {
-                public static void Create() => Mock.Of<ICustomerRepository>();
+                public static void Create() => new Mock<ICustomerRepository>();
             }
             """));
 
@@ -130,7 +130,7 @@ public class MockMembersGeneratorTests
 
             public static class Usage
             {
-                public static void Create() => Mock.Of<IService>();
+                public static void Create() => new Mock<IService>();
             }
             """));
 
@@ -150,7 +150,7 @@ public class MockMembersGeneratorTests
 
             public static class Usage
             {
-                public static void Create() => Mock.Of<IHuge>();
+                public static void Create() => new Mock<IHuge>();
             }
             """);
 
@@ -183,7 +183,7 @@ public class MockMembersGeneratorTests
             {
                 public static void Create()
                 {
-                    var mock = Mock.Of<IService>();
+                    var mock = new Mock<IService>();
                     mock.Setup(b => b.Authenticate(It.IsAny<string[]>()).Returns(true));
                     mock.Setup(b => b.Authenticate(new[] { "a", "b" }).Returns(true));
                     mock.Setup(b => b.Log("x"));
@@ -226,7 +226,7 @@ public class MockMembersGeneratorTests
             {
                 public static void Create()
                 {
-                    var mock = Mock.Of<IService>();
+                    var mock = new Mock<IService>();
                     mock.Setup(b => b.SaveAsync("x"));
                     mock.Setup(b => b.Log("x"));
                     mock.Setup(b => b.Log("x", level: 4, enabled: false));
@@ -280,7 +280,7 @@ public class MockMembersGeneratorTests
             {
                 public static void Create()
                 {
-                    var mock = Mock.Of<IService>();
+                    var mock = new Mock<IService>();
                     mock.Setup(b => b.Find(null, "x").Returns((string?)null));
                     mock.Setup(b => b.Find(null, "x").ReturnsUsing((string? key, string required) => key));
                     mock.Setup(b => b.FindAsync(null).Returns((string?)null));
@@ -289,10 +289,10 @@ public class MockMembersGeneratorTests
                     mock.Setup(b => b.Values(null).Returns(new List<string?> { null }));
                     mock.Setup(b => b.Default<string>(null).Returns((string?)null));
 
-                    var names = Mock.Of<INames>();
+                    var names = new Mock<INames>();
                     names.Setup(b => b.Get(null).Returns((string?)null));
 
-                    var legacy = Mock.Of<ILegacy>();
+                    var legacy = new Mock<ILegacy>();
                     string? none = null;
                     legacy.Setup(b => b.Name.Returns(none));
                     legacy.Setup(b => b.Find(none, out _).Returns(none));
@@ -344,25 +344,25 @@ public class MockMembersGeneratorTests
             {
                 public static void Create()
                 {
-                    var mock = Mock.Of<IScheduledActionRepository>();
+                    var mock = new Mock<IScheduledActionRepository>();
                     mock.Setup(b => b.Get(1).Returns(new ScheduledAction()));
                     mock.Setup(b => b.Add(It.IsAny<ScheduledAction>()));
                     mock.Verify(c => c.Find(It.IsAny<System.Func<ScheduledAction, bool>>()), Times.Never);
 
-                    var customers = Mock.Of<ICustomerRepository>();
+                    var customers = new Mock<ICustomerRepository>();
                     customers.Setup(b => b.Get("a").Returns(new Customer()));
 
-                    var open = Mock.Of<IRepository<ScheduledAction, int>>();
+                    var open = new Mock<IRepository<ScheduledAction, int>>();
                     open.Setup(b => b.Get(1).Returns(new ScheduledAction()));
 
-                    var handlers = Mock.Of<IHandlers>();
+                    var handlers = new Mock<IHandlers>();
                     handlers.Setup(b => b.Handle(1));
                     handlers.Verify(c => c.Handle("a"), Times.Never);
                 }
 
                 public static void Open<T, TKey>() where T : class, IEntity<TKey> where TKey : notnull
                 {
-                    var mock = Mock.Of<IRepository<T, TKey>>();
+                    var mock = new Mock<IRepository<T, TKey>>();
                     mock.Setup(b => b.Get(default!).Returns((T?)null));
                 }
             }
@@ -395,7 +395,7 @@ public class MockMembersGeneratorTests
             {
                 public static void Create()
                 {
-                    var mock = Mock.Of<IBus>();
+                    var mock = new Mock<IBus>();
                     var command = new Command();
                     mock.Setup(b => b.Execute(It.Is<SaveCommand>(c => c.Name == "a")));
                     mock.Setup(b => b.Execute(command));
@@ -449,7 +449,7 @@ public class MockMembersGeneratorTests
             {
                 public static void Create()
                 {
-                    var mock = Mock.Of<IService>();
+                    var mock = new Mock<IService>();
                     mock.Setup(b => b.Describe(It.IsAny<string>()).Returns("string"));
                     mock.Setup(b => b.Describe(It.IsAny<object?>()).Returns("object"));
                     mock.Setup(b => b.Describe(It.IsAny<int?>()).Returns("int?"));
@@ -492,7 +492,7 @@ public class MockMembersGeneratorTests
             {
                 public static void Create()
                 {
-                    var mock = Mock.Of<IService>();
+                    var mock = new Mock<IService>();
                     mock.Setup(b => b.Create(It.IsAny<Preview>()).Returns(new Preview()));
                     mock.Setup(b => b.Try(1));
                     mock.Setup(b => b.Old(1));
@@ -532,7 +532,7 @@ public class MockMembersGeneratorTests
             {
                 public static void Create(int formId)
                 {
-                    var mock = Mock.Of<IService>();
+                    var mock = new Mock<IService>();
                     mock.Setup(b => b.Add(formId, It.IsAny<int>()).Returns(1));
                     mock.Setup(b => b.Add(0, It.IsAny<int>()).Returns(2));
                     mock.Setup(b => b.Add(It.IsAny<int>(), (It.Is<int>(v => v > 1))).Returns(3));
@@ -546,7 +546,7 @@ public class MockMembersGeneratorTests
                     mock.Setup(b => b.Indexer(It.IsAny<int>()).Returns("a"));
                     mock.Verify(c => c.Add(formId, It.IsAny<int>()), Times.Once);
 
-                    var strings = Mock.Of<IStrings>();
+                    var strings = new Mock<IStrings>();
                     strings.Setup(b => b.Save(It.IsAny<string>(), 0));
                 }
             }
@@ -570,12 +570,12 @@ public class MockMembersGeneratorTests
             {
                 public static void Create()
                 {
-                    var resolver = Mock.Of<Resolver>();
+                    var resolver = new Mock<Resolver>();
                     resolver.Setup(x => x.Invoke(0).Returns(null));
                     resolver.Setup(x => x.Invoke(It.IsAny<int>()).Throws<InvalidOperationException>());
-                    var tryResolve = Mock.Of<TryResolve>();
+                    var tryResolve = new Mock<TryResolve>();
                     tryResolve.Setup(x => x.Invoke(It.IsAny<string>(), out It.Out(1)).Returns(true));
-                    var func = Mock.Of<Func<int, string>>();
+                    var func = new Mock<Func<int, string>>();
                     func.Verify(x => x.Invoke(1), Times.Never);
                 }
             }
@@ -597,8 +597,8 @@ public class MockMembersGeneratorTests
             {
                 public static void Create()
                 {
-                    Mock.Of<IService>();
-                    Mock.Of<IService>(MockBehavior.Strict);
+                    new Mock<IService>();
+                    new Mock<IService>(MockBehavior.Strict);
                 }
 
                 public static void Use(Mock<IService> mock) { }

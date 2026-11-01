@@ -7,7 +7,7 @@ public class StrictTests
     [Fact]
     public void Call_without_setup_throws()
     {
-        var mock = Mock.Of<ICalculator>(MockBehavior.Strict);
+        var mock = new Mock<ICalculator>(MockBehavior.Strict);
         var calculator = mock.Instance;
 
         var exception = Assert.Throws<MockException>(() => calculator.Add(1, 2));
@@ -17,7 +17,7 @@ public class StrictTests
     [Fact]
     public void Void_setup_without_response_allows_the_call()
     {
-        var mock = Mock.Of<ICalculator>(MockBehavior.Strict);
+        var mock = new Mock<ICalculator>(MockBehavior.Strict);
         var calculator = mock.Instance;
         mock.Setup(b => b.Clear());
 
@@ -27,7 +27,7 @@ public class StrictTests
     [Fact]
     public void Setters_need_a_setup()
     {
-        var mock = Mock.Of<ICalculator>(MockBehavior.Strict);
+        var mock = new Mock<ICalculator>(MockBehavior.Strict);
         var calculator = mock.Instance;
 
         Assert.Throws<MockException>(() => calculator.Name = "a");
@@ -39,7 +39,7 @@ public class StrictTests
     [Fact]
     public void Events_work_without_setup()
     {
-        var mock = Mock.Of<ICalculator>(MockBehavior.Strict);
+        var mock = new Mock<ICalculator>(MockBehavior.Strict);
         var calculator = mock.Instance;
         var raised = 0;
 

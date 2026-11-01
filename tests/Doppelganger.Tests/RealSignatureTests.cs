@@ -9,7 +9,7 @@ public class RealSignatureTests
     [Fact]
     public void Generic_method_infers_its_type_argument_from_a_plain_value()
     {
-        var mock = Mock.Of<IRealWorld>();
+        var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
         mock.Setup(b => b.GetValue(_validMinutes).Returns(5));
 
@@ -20,7 +20,7 @@ public class RealSignatureTests
     [Fact]
     public void Plain_values_pick_the_overload_a_call_would()
     {
-        var mock = Mock.Of<IRealWorld>();
+        var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
         var staff = new StaffUser("staff");
         var user = new User("user");
@@ -36,7 +36,7 @@ public class RealSignatureTests
     [Fact]
     public void Matchers_pick_the_overload_a_call_would()
     {
-        var mock = Mock.Of<IRealWorld>();
+        var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
         mock.Setup(b => b.Save(It.IsAny<StaffUser>()).Returns("staff"));
         mock.Setup(b => b.Save(It.IsAny<User>()).Returns("user"));
@@ -49,7 +49,7 @@ public class RealSignatureTests
     [Fact]
     public void Matcher_of_a_derived_type_mixes_with_a_plain_value()
     {
-        var mock = Mock.Of<IRealWorld>();
+        var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
         var staff = new StaffUser("staff");
         mock.Setup(b => b.Assign(It.Is<Journal>(j => j.Title == "daily"), staff).Returns(true));
@@ -63,7 +63,7 @@ public class RealSignatureTests
     [Fact]
     public void User_defined_conversions_apply_to_plain_values()
     {
-        var mock = Mock.Of<IRealWorld>();
+        var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
         mock.Setup(b => b.Read("key").Returns("one"));
         mock.Setup(b => b.Read("key", It.Is<int>(v => v > 1)).Returns("many"));
@@ -78,7 +78,7 @@ public class RealSignatureTests
     [Fact]
     public void Interface_parameter_takes_a_plain_value()
     {
-        var mock = Mock.Of<IRealWorld>();
+        var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
         using var resource = new MemoryStream();
         mock.Setup(b => b.Accept(resource).Returns(true));
@@ -91,7 +91,7 @@ public class RealSignatureTests
     [Fact]
     public async Task Returns_takes_null()
     {
-        var mock = Mock.Of<IRealWorld>();
+        var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
         mock.Setup(b => b.FindName(1).Returns(null));
         mock.Setup(b => b.FindAge(1).Returns(null));
@@ -109,7 +109,7 @@ public class RealSignatureTests
     [Fact]
     public void Out_forms()
     {
-        var mock = Mock.Of<IRealWorld>();
+        var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
         mock.Setup(b => b.TryGet("fixed", out It.Out<string?>("value")).Returns(true));
         mock.Setup(b => b.TryGet("discard", out _).Returns(true));
@@ -131,7 +131,7 @@ public class RealSignatureTests
     [Fact]
     public void Ref_and_in_forms()
     {
-        var mock = Mock.Of<IRealWorld>();
+        var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
         var calls = new List<string>();
         var five = 5;
@@ -154,7 +154,7 @@ public class RealSignatureTests
     [Fact]
     public async Task Loose_mock_returns_empty_collections()
     {
-        var world = Mock.Of<IRealWorld>().Instance;
+        var world = new Mock<IRealWorld>().Instance;
 
         foreach (var user in world.Users())
         {
@@ -168,7 +168,7 @@ public class RealSignatureTests
     [Fact]
     public void Matcher_outside_the_call_is_reported()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
 
 #pragma warning disable DOPPEL002 // The misuse the analyzer reports is what the test checks at runtime
         var exception = Assert.Throws<MockException>(() => mock.Setup(b => b.Add(1, 2).Returns(It.IsAny<int>())));

@@ -18,5 +18,5 @@ public class GenericHelperTests
     [SimulacrumGenerator]
     private static Mock<T> MockOf<T>()
         where T : class
-        => Mock.Of<T>(MockBehavior.Strict);
+        => new Mock<T>(MockBehavior.Strict);
 }

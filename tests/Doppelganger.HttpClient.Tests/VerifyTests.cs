@@ -8,7 +8,7 @@ public class VerifyTests
     [Fact]
     public async Task Verify_counts_matching_requests()
     {
-        var http = Mock.OfHttpClient();
+        var http = new HttpClientMock();
 
         await http.Instance.GetAsync(new Uri("users", UriKind.Relative));
         await http.Instance.GetAsync(new Uri("users", UriKind.Relative));
@@ -20,7 +20,7 @@ public class VerifyTests
     [Fact]
     public async Task Verify_with_a_body_matcher()
     {
-        var http = Mock.OfHttpClient();
+        var http = new HttpClientMock();
 
         await http.Instance.PostAsJsonAsync(new Uri("users", UriKind.Relative), new CreateUser("Bob"));
 
@@ -31,7 +31,7 @@ public class VerifyTests
     [Fact]
     public async Task Verify_failure_lists_the_requests_sent()
     {
-        var http = Mock.OfHttpClient();
+        var http = new HttpClientMock();
         await http.Instance.PostAsJsonAsync(new Uri("users", UriKind.Relative), new CreateUser("Eve"));
 
         var exception = Assert.Throws<MockException>(() => http.Verify(r => r.Post("users", It.Is<CreateUser>(u => u.Name == "Bob")), Times.Once));
@@ -43,7 +43,7 @@ public class VerifyTests
     [Fact]
     public async Task VerifyNoOtherCalls_fails_for_unverified_requests()
     {
-        var http = Mock.OfHttpClient();
+        var http = new HttpClientMock();
         await http.Instance.GetAsync(new Uri("users", UriKind.Relative));
         await http.Instance.DeleteAsync(new Uri("users/1", UriKind.Relative));
         http.Verify(r => r.Get("users"), Times.Once);

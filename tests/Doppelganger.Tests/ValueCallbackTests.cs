@@ -7,8 +7,8 @@ public class ValueCallbackTests
     [Fact]
     public async Task Callback_without_a_response_returns_the_default()
     {
-        var mock = Mock.Of<IAccountService>();
-        var world = Mock.Of<IRealWorld>();
+        var mock = new Mock<IAccountService>();
+        var world = new Mock<IRealWorld>();
         var names = new List<string?>();
         mock.Setup(b => b.Authenticate(It.IsAny<string[]>()).Callback(n => names.AddRange(n)));
         world.Setup(b => b.Users().Callback(() => names.Add("users")));
@@ -23,7 +23,7 @@ public class ValueCallbackTests
     [Fact]
     public void Callback_then_Returns()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         var seen = new List<int>();
         mock.Setup(b => b.Add(It.IsAny<int>(), It.IsAny<int>()).Callback((a, b) => seen.Add(a + b)).Returns(10));
@@ -36,7 +36,7 @@ public class ValueCallbackTests
     [Fact]
     public void Callback_then_ReturnsUsing()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         var order = new List<string>();
         mock.Setup(b => b.Add(It.IsAny<int>(), It.IsAny<int>())
@@ -54,7 +54,7 @@ public class ValueCallbackTests
     [Fact]
     public async Task Callback_then_Throws_still_runs_the_callback()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         var calls = 0;
         mock.Setup(b => b.Add(1, 2).Callback((a, b) => calls++).Throws<InvalidOperationException>());
@@ -70,7 +70,7 @@ public class ValueCallbackTests
     [Fact]
     public async Task Callback_on_an_async_member_then_Returns()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         var seen = 0;
         mock.Setup(b => b.AddAsync(It.IsAny<int>(), It.IsAny<int>()).Callback((a, b) => seen = a).Returns(5));
@@ -82,7 +82,7 @@ public class ValueCallbackTests
     [Fact]
     public void Callback_with_out_and_ref_parameters()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.TryParse(It.IsAny<string>(), out _).Callback((string text, out int value) => value = text.Length));
         mock.Setup(b => b.Accumulate(ref It.Ref(It.IsAny<int>()), It.IsAny<int>()).Callback((ref int total, int value) => total += value).Returns(true));
@@ -97,7 +97,7 @@ public class ValueCallbackTests
     [Fact]
     public void Calls_with_a_callback_are_still_verified()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.Add(It.IsAny<int>(), It.IsAny<int>()).Callback((a, b) => { }));
 
@@ -109,7 +109,7 @@ public class ValueCallbackTests
     [Fact]
     public void ThrowsUsing_without_parameters_works_for_members_with_parameters()
     {
-        var mock = Mock.Of<ICalculator>();
+        var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
         mock.Setup(b => b.Add(It.IsAny<int>(), It.IsAny<int>()).ThrowsUsing(() => new InvalidOperationException("any")));
         mock.Setup(b => b.Indexer(It.IsAny<int>()).ThrowsUsing(() => new InvalidOperationException("indexer")));

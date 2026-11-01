@@ -7,7 +7,7 @@ public class DerivedMatcherTests
     [Fact]
     public void Matcher_of_a_derived_type_matches_only_that_type()
     {
-        var mock = Mock.Of<ICommandBus>();
+        var mock = new Mock<ICommandBus>();
         var bus = mock.Instance;
         var executed = new List<string>();
         mock.Setup(b => b.Execute(It.Is<LogBusinessEventCommand>(c => c.EventName == "saved")).Callback((BusinessCommand? c) => executed.Add(((LogBusinessEventCommand)c!).EventName)));
@@ -27,7 +27,7 @@ public class DerivedMatcherTests
     [Fact]
     public void Plain_values_and_matchers_of_the_parameter_type_still_work()
     {
-        var mock = Mock.Of<ICommandBus>();
+        var mock = new Mock<ICommandBus>();
         var bus = mock.Instance;
         var command = new OtherCommand();
         mock.Setup(b => b.Send(command).Returns(true));
@@ -44,7 +44,7 @@ public class DerivedMatcherTests
     [Fact]
     public void Matcher_of_a_derived_type_mixes_with_plain_values_of_sealed_types()
     {
-        var mock = Mock.Of<ICommandBus>();
+        var mock = new Mock<ICommandBus>();
         var bus = mock.Instance;
         mock.Setup(b => b.Send(It.IsAny<LogBusinessEventCommand>(), "audit").Returns(true));
 
@@ -56,7 +56,7 @@ public class DerivedMatcherTests
     [Fact]
     public void Generic_method_infers_its_type_argument_from_a_matcher_of_a_derived_type()
     {
-        var mock = Mock.Of<ICommandBus>();
+        var mock = new Mock<ICommandBus>();
         var bus = mock.Instance;
         mock.Setup(b => b.Query(It.Is<CountQuery>(q => q.Name == "orders")).Returns(5));
         mock.Setup(b => b.Query(It.IsAny<NameQuery>()).ReturnsUsing((IQuery<string> query) => $"name {((NameQuery)query).Id}"));

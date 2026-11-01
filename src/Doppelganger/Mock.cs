@@ -8,36 +8,26 @@ using static Doppelganger.MockCore;
 namespace Doppelganger;
 
 /// <summary>
-/// Creates mocks.
-/// </summary>
-public static class Mock
-{
-    /// <summary>
-    /// Creates a mock of the interface <typeparamref name="T"/>. Configure and check it through the returned
-    /// <see cref="Mock{T}"/>, and pass <see cref="Mock{T}.Instance"/> to the code under test.
-    /// The class behind it is generated at compile time for every interface this method is called with.
-    /// </summary>
-    [SimulacrumGenerator]
-    public static Mock<T> Of<T>(MockBehavior behavior = MockBehavior.Loose)
-        where T : class
-        => new(behavior);
-}
-
-/// <summary>
-/// A mock of the interface <typeparamref name="T"/>, created by <see cref="Mock.Of{T}(MockBehavior)"/>.
+/// A mock of the interface or delegate type <typeparamref name="T"/>, created with <c>new Mock&lt;T&gt;()</c>.
 /// It only has the members that configure and check the mock; the mocked instance is <see cref="Instance"/>.
 /// </summary>
 /// <remarks>
 /// <c>Setup</c> and <c>Verify</c> lambdas receive the mock's members, generated for every mocked interface with the
 /// interface's own signatures. Arguments are plain values or matchers from <see cref="It"/>.
 /// </remarks>
-[SuppressMessage("StyleCop.CSharp.MaintainabilityRules", "SA1402:FileMayOnlyContainASingleType", Justification = "Generic and non-generic types with the same name share a file")]
 public sealed class Mock<T>
     where T : class
 {
     private readonly MockCore _core;
 
-    internal Mock(MockBehavior behavior)
+    /// <summary>
+    /// Initializes a new instance of the <see cref="Mock{T}"/> class: a mock of <typeparamref name="T"/>. Configure and
+    /// check it through this <see cref="Mock{T}"/>, and pass
+    /// <see cref="Instance"/> to the code under test. The class behind it is generated at compile time for every type
+    /// this constructor is called with.
+    /// </summary>
+    [SimulacrumGenerator]
+    public Mock(MockBehavior behavior = MockBehavior.Loose)
     {
         _core = new MockCore(behavior);
         Instance = Simulacrum.Create<T>([_core]);

@@ -6,7 +6,7 @@ using Doppelganger.Matching;
 namespace Doppelganger;
 
 /// <summary>
-/// A mock of <see cref="HttpClient"/>, created by <c>Mock.OfHttpClient()</c>. It only has the members that configure
+/// A mock of <see cref="HttpClient"/>, created with <c>new HttpClientMock()</c>. It only has the members that configure
 /// and check the mock; the client to pass to the code under test is <see cref="Instance"/>.
 /// </summary>
 /// <remarks>
@@ -18,8 +18,13 @@ public sealed class HttpClientMock
 {
     private readonly HttpMockCore _core;
 
+    /// <summary>
+    /// Initializes a new instance of the <see cref="HttpClientMock"/> class: a mock of <see cref="HttpClient"/>. Configure
+    /// and check it through this <see cref="HttpClientMock"/>, and pass <see cref="Instance"/> to the code under test.
+    /// </summary>
+    /// <param name="behavior">Whether requests without a setup fail (strict) or get an empty 404 Not Found (loose).</param>
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The handler lives as long as the mock, and holds nothing to dispose")]
-    internal HttpClientMock(MockBehavior behavior)
+    public HttpClientMock(MockBehavior behavior = MockBehavior.Loose)
     {
         _core = new HttpMockCore(behavior);
         Instance = new MockHttpClient(new MockHttpMessageHandler(_core, () => Instance!.BaseAddress));

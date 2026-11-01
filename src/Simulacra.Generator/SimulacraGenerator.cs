@@ -26,10 +26,10 @@ public sealed class SimulacraGenerator : IIncrementalGenerator
         context.RegisterSourceOutput(models, static (context, models) => Generate(context, models));
     }
 
-    private static bool IsCandidate(SyntaxNode node) => node is InvocationExpressionSyntax
-    {
-        Expression: GenericNameSyntax or MemberAccessExpressionSyntax { Name: GenericNameSyntax }
-    };
+    // Calls of generic methods, and creations, explicit or target-typed, whose constructor may be marked
+    private static bool IsCandidate(SyntaxNode node)
+        => node is ObjectCreationExpressionSyntax or ImplicitObjectCreationExpressionSyntax
+            or InvocationExpressionSyntax { Expression: GenericNameSyntax or MemberAccessExpressionSyntax { Name: GenericNameSyntax } };
 
     private static SimulacrumModel? GetModel(GeneratorSyntaxContext context, CancellationToken cancellationToken)
     {
@@ -42,10 +42,12 @@ public sealed class SimulacraGenerator : IIncrementalGenerator
         // Calls inside other generic factories pass type parameters along, and their own callers are checked instead.
         // Only concrete interfaces, or a single concrete delegate type, get a simulacrum; anything else is reported here,
         // where it is passed, rather than failing when the simulacrum is created
-        switch (SourceGeneration.Proxyability.Check(method.TypeArguments, out var reason))
+        // A marked constructor takes the type arguments of the type it creates
+        var typeArguments = method.MethodKind == MethodKind.Constructor ? method.ContainingType.TypeArguments : method.TypeArguments;
+        switch (SourceGeneration.Proxyability.Check(typeArguments, out var reason))
         {
             case SourceGeneration.ProxyCheck.Deferred:
-                if (GetUnmarkedTypeParameter(method) is not { } unmarked)
+                if (GetUnmarkedTypeParameter(method, typeArguments) is not { } unmarked)
                 {
                     return null;
                 }
@@ -57,7 +59,7 @@ public sealed class SimulacraGenerator : IIncrementalGenerator
                 return new SimulacrumModel($"unsupported:{reason}", Array.Empty<string>().ToEquatableArray(), Array.Empty<string>().ToEquatableArray(), null, new[] { unsupportedDiagnostic }.ToEquatableArray());
         }
 
-        var interfaces = method.TypeArguments.OfType<INamedTypeSymbol>().ToImmutableArray();
+        var interfaces = typeArguments.OfType<INamedTypeSymbol>().ToImmutableArray();
         if (interfaces.Length == 0)
         {
             return null;
@@ -129,25 +131,30 @@ public sealed class SimulacraGenerator : IIncrementalGenerator
 
     /// <summary>
     /// Why a call with a type parameter gets no simulacrum anywhere, or null when it does: the type parameter must belong
-    /// to a method that is itself a [SimulacrumGenerator] method, so the generator sees the concrete types at its calls.
+    /// to a method that is itself a [SimulacrumGenerator] method, or to a type whose constructors all are, so the generator
+    /// sees the concrete types at its calls or creations.
     /// </summary>
-    private static string? GetUnmarkedTypeParameter(IMethodSymbol method)
+    private static string? GetUnmarkedTypeParameter(IMethodSymbol method, ImmutableArray<ITypeSymbol> typeArguments)
     {
-        var call = $"{method.ContainingType.Name}.{method.Name}<{string.Join(", ", method.TypeArguments.Select(static t => t.ToDisplayString()))}>";
-        foreach (var parameter in method.TypeArguments.SelectMany(GetTypeParameters).Distinct<ITypeParameterSymbol>(SymbolEqualityComparer.Default))
+        var arguments = string.Join(", ", typeArguments.Select(static t => t.ToDisplayString()));
+        var call = method.MethodKind == MethodKind.Constructor ? $"new {method.ContainingType.Name}<{arguments}>()" : $"{method.ContainingType.Name}.{method.Name}<{arguments}>";
+        foreach (var parameter in typeArguments.SelectMany(GetTypeParameters).Distinct<ITypeParameterSymbol>(SymbolEqualityComparer.Default))
         {
             switch (parameter)
             {
-                case { DeclaringMethod: { } declaring } when !declaring.OriginalDefinition.GetAttributes().Any(static a => a.AttributeClass?.ToDisplayString() == _generatorAttributeName):
+                case { DeclaringMethod: { } declaring } when !IsMarked(declaring):
                     var name = declaring.OriginalDefinition.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat);
                     return $"'{call}' is called with type parameter '{parameter.Name}' of '{name}', so no simulacrum is generated for its callers; mark '{name}' with [SimulacrumGenerator] so they get one and are checked";
-                case { DeclaringType: { } type }:
-                    return $"'{call}' is called with type parameter '{parameter.Name}' of the generic type '{type.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat)}', so no simulacrum can be generated for it; take the type as a type parameter of a method marked [SimulacrumGenerator] instead";
+                case { DeclaringType: { } type } when !type.InstanceConstructors.All(IsMarked):
+                    return $"'{call}' is called with type parameter '{parameter.Name}' of the generic type '{type.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat)}', so no simulacrum can be generated for it; mark all of '{type.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat)}'s constructors with [SimulacrumGenerator], or take the type as a type parameter of a marked method";
             }
         }
 
         return null;
     }
+
+    private static bool IsMarked(IMethodSymbol method)
+        => !method.IsImplicitlyDeclared && method.OriginalDefinition.GetAttributes().Any(static a => a.AttributeClass?.ToDisplayString() == _generatorAttributeName);
 
     private static IEnumerable<ITypeParameterSymbol> GetTypeParameters(ITypeSymbol type) => type switch
     {

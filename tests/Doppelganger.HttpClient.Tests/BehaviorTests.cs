@@ -7,7 +7,7 @@ public class BehaviorTests
     [Fact]
     public async Task Loose_answers_requests_without_a_setup_with_not_found()
     {
-        var http = Mock.OfHttpClient();
+        var http = new HttpClientMock();
 
         var response = await http.Instance.GetAsync(new Uri("users", UriKind.Relative));
 
@@ -15,9 +15,20 @@ public class BehaviorTests
     }
 
     [Fact]
+    public async Task Can_be_created_with_a_target_typed_new()
+    {
+        HttpClientMock http = new();
+        http.Setup(r => r.Get("users").Returns(HttpStatusCode.OK));
+
+        var response = await http.Instance.GetAsync(new Uri("users", UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Strict_throws_for_requests_without_a_setup()
     {
-        var http = Mock.OfHttpClient(MockBehavior.Strict);
+        var http = new HttpClientMock(MockBehavior.Strict);
         http.Setup(r => r.Get("users/1").Returns(HttpStatusCode.OK));
 
         var exception = await Assert.ThrowsAsync<MockException>(() => http.Instance.GetAsync(new Uri("users/2", UriKind.Relative)));
@@ -29,9 +40,9 @@ public class BehaviorTests
     [Fact]
     public async Task Can_be_handed_out_by_a_mocked_factory()
     {
-        var http = Mock.OfHttpClient();
+        var http = new HttpClientMock();
         http.Setup(r => r.Get("ping").Returns(HttpStatusCode.OK));
-        var factory = Mock.Of<IApiClientFactory>();
+        var factory = new Mock<IApiClientFactory>();
         factory.Setup(f => f.CreateClient(It.IsAny<string>()).Returns(http.Instance));
 
         for (var i = 0; i < 2; i++)
