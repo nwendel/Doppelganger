@@ -111,9 +111,15 @@ internal sealed class SimulacrumEmitter
                 continue;
             }
 
+            // The compiler already rejects such an interface as a type argument (CS8920), so this only names the
+            // members; a property or event is reported once, not again for each of its accessors
             if (member.IsStatic)
             {
-                Unsupported(member, "static abstract members are not supported");
+                if (member is not IMethodSymbol { AssociatedSymbol: not null })
+                {
+                    Unsupported(member, "static abstract members are not supported");
+                }
+
                 continue;
             }
 

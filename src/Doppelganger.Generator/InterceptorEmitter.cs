@@ -80,6 +80,7 @@ internal static class InterceptorEmitter
         var name = method is null ? "Indexer" : Escape(method.Name);
 
         var signature = $"{setupType} {{0}}{typeParameters}(this global::Doppelganger.IMockedMembers<{receiverInterface.ToDisplayString(_format)}> __members{declarations}){MembersEmitter.FormatConstraints(allTypeParameters)}";
+
         // A generic method of a generic extension block can't be given only its own type arguments, so it is called in
         // its static form, with the interface's type arguments first
         var call = generic && methodTypeParameters.Length > 0

@@ -177,6 +177,68 @@ public class SimulacraGeneratorTests
     }
 
     [Fact]
+    public void Generate_StaticAbstractMembers_ReportsEachMemberOnce()
+    {
+        var result = GeneratorRunner.Run("""
+            using Simulacra;
+
+            namespace Tests;
+
+            public interface IService
+            {
+                static abstract IService Create();
+                static abstract int Count { get; set; }
+                static abstract IService operator +(IService left, IService right);
+                string Name();
+            }
+
+            public sealed class Stub<T>
+                where T : class
+            {
+                [SimulacrumGenerator]
+                public Stub() => Instance = Simulacrum.Create<T>();
+
+                public T Instance { get; }
+            }
+
+            public static class Usage
+            {
+                public static IService Create() => new Stub<IService>().Instance;
+            }
+            """);
+
+        Assert.Equal(3, result.GeneratorDiagnostics.Length);
+        Assert.All(result.GeneratorDiagnostics, static d => Assert.Equal("SIMULACRA001", d.Id));
+        Assert.Contains(result.CompilationDiagnostics, static d => d.Id == "CS8920");
+        Assert.Empty(result.Sources);
+    }
+
+    [Fact]
+    public void Generate_StaticVirtualMembers_KeepTheirDefault()
+    {
+        var result = GeneratorRunner.Run("""
+            using Simulacra;
+
+            namespace Tests;
+
+            public interface IService
+            {
+                static virtual string Create() => "default";
+                string Name();
+            }
+
+            public static class Usage
+            {
+                public static IService Create() => Simulacrum.Create<IService>();
+            }
+            """);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilationDiagnostics);
+        Assert.Contains("IServiceSimulacrum.g.cs", result.Sources.Keys);
+    }
+
+    [Fact]
     public void Generate_RefReturn_ReportsUnsupportedMember()
     {
         var result = GeneratorRunner.Run("""
