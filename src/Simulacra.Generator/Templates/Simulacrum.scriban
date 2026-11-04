@@ -32,28 +32,65 @@ namespace Simulacra.Generated
     internal sealed class {{ class_name }} : {{ if bases != "" }}{{ bases }}, {{ end }}global::Simulacra.ISimulacrum
     {
 {{~ for field in fields ~}}
-        private static readonly global::System.Reflection.MethodInfo {{ field.name }} = global::Simulacra.SimulacrumReflection.GetMethod({{ field.interface }}, "{{ field.metadata_name }}", {{ field.arity }}, [{{ field.parameter_types }}]);
+        private static readonly global::System.Reflection.MethodInfo {{ field.name }} = global::Simulacra.SimulacrumReflection.{{ field.lookup }}({{ field.interface }}, "{{ field.metadata_name }}", {{ field.arity }}, [{{ field.parameter_types }}]);
 {{~ end ~}}
 
+{{~ if is_class ~}}
+        // The factory hands the pipeline over before the base constructor runs, so the virtual calls it makes go through it
+        [global::System.ThreadStatic]
+        private static global::Simulacra.BehaviorPipeline? __pipeline;
+
+        private readonly global::Simulacra.BehaviorPipeline _pipeline = __pipeline ?? throw new global::Simulacra.SimulacrumException("A simulacrum is created by Simulacrum.Create.");
+{{~ for constructor in constructors ~}}
+
+        private {{ class_name }}({{ constructor.parameters }})
+            : base({{ constructor.arguments }})
+        {
+        }
+{{~ end ~}}
+
+        internal static global::Simulacra.ISimulacrum Create(global::Simulacra.SimulacrumConstructor constructor, global::System.Collections.Generic.IEnumerable<global::Simulacra.ISimulacrumBehavior> behaviors)
+        {
+            var previous = __pipeline;
+            __pipeline = new global::Simulacra.BehaviorPipeline(behaviors);
+            try
+            {
+                switch (constructor.Id)
+                {
+{{~ for constructor in constructors ~}}
+                    case {{ constructor.id }}:
+                        return new {{ class_name }}({{ constructor.casts }});
+{{~ end ~}}
+                    default:
+                        throw new global::Simulacra.SimulacrumException($"{constructor.Id} is not a constructor of {{ bases }} that the simulacrum can call. The generated simulacrum is out of sync with the class.");
+                }
+            }
+            finally
+            {
+                __pipeline = previous;
+            }
+        }
+{{~ else ~}}
         private readonly global::Simulacra.BehaviorPipeline _pipeline;
 
         public {{ class_name }}(global::System.Collections.Generic.IEnumerable<global::Simulacra.ISimulacrumBehavior> behaviors)
         {
             _pipeline = new global::Simulacra.BehaviorPipeline(behaviors);
         }
+{{~ end ~}}
 
         global::System.Collections.Generic.IList<global::Simulacra.ISimulacrumBehavior> global::Simulacra.ISimulacrum.Behaviors => _pipeline.Behaviors;
 {{~ for member in members ~}}
 
 {{~ if member.kind == "method" ~}}
-        {{ member.return_attributes }}{{ if member.interface == "" }}public {{ end }}{{ member.return_type }} {{ member.interface }}{{ if member.interface != "" }}.{{ end }}{{ member.name }}{{ member.type_parameters }}({{ member.parameters }}){{ member.constraints }}
+        {{ member.return_attributes }}{{ member.modifiers }}{{ member.return_type }} {{ member.interface }}{{ if member.interface != "" }}.{{ end }}{{ member.name }}{{ member.type_parameters }}({{ member.parameters }}){{ member.constraints }}
         {
 {{ invoke member.invocation "            " }}        }
 {{~ else ~}}
-        {{ member.attributes }}{{ member.kind == "event" ? "event " : "" }}{{ member.type }} {{ member.interface }}.{{ member.name }}
+        {{ member.attributes }}{{ member.modifiers }}{{ member.kind == "event" ? "event " : "" }}{{ member.type }} {{ member.interface }}{{ if member.interface != "" }}.{{ end }}{{ member.name }}
         {
 {{~ for accessor in member.accessors ~}}
-            {{ accessor.keyword }}
+            {{ accessor.modifiers }}{{ accessor.keyword }}
             {
 {{ invoke accessor.invocation "                " }}            }
 {{~ end ~}}

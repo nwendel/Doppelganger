@@ -42,6 +42,68 @@ public class MockMembersGeneratorTests
             """));
 
     [Fact]
+    public Task Classes_get_setup_members_for_overridable_members_and_New_members_for_constructors()
+        => Verify(GeneratorRunner.Run("""
+            using System;
+            using Doppelganger;
+
+            namespace Tests;
+
+            public abstract class RepositoryBase
+            {
+                public virtual int Count() => 0;
+                public virtual string Name() => "base";
+                public virtual void Hidden() { }
+                public virtual void Sealed() { }
+            }
+
+            public abstract class Repository : RepositoryBase
+            {
+                private Repository() { }
+                protected Repository(string connection, int retries = 3, params string[] tags) { }
+                public Repository(Uri address) { }
+                protected internal Repository(int timeout) { }
+                public Repository(ref int counter) { }
+
+                public abstract int Load(int id);
+                public virtual int Load(string key) => 0;
+                public override int Count() => 1;
+                public new void Hidden() { }
+                public sealed override void Sealed() { }
+                public int NonVirtual() => 0;
+                public static int Static() => 0;
+                protected virtual int ProtectedVirtual() => 0;
+                protected abstract int ProtectedAbstract();
+                internal virtual int InternalVirtual() => 0;
+                public override string ToString() => "repository";
+
+                public virtual string? Title { get; set; }
+                public virtual string Code { get; protected set; } = "";
+                public virtual int this[int index] { get => 0; set { } }
+                public virtual event EventHandler? Changed { add { } remove { } }
+            }
+
+            public static class Usage
+            {
+                private static readonly Mock<Repository> _field = new(x => x.New("db", tags: ["a"]));
+
+                public static void Create()
+                {
+                    var mock = new Mock<Repository>(x => x.New(new Uri("http://localhost")), MockBehavior.Strict);
+                    mock.Setup(b => b.Load(1).Returns(2));
+                    mock.Setup(b => b.Load("a").Returns(3));
+                    mock.Setup(b => b.Count().Returns(4));
+                    mock.Setup(b => b.Name().Returns("n"));
+                    mock.Setup(b => b.Title.Returns("t"));
+                    mock.Setup(b => b.Code.Returns("c"));
+                    mock.Setup(b => b.Indexer(0).Returns(1));
+                    mock.Verify(c => c.Load(Arguments.Any<int>()), Times.Once);
+                    _ = new Mock<Repository>(x => x.New(5));
+                }
+            }
+            """));
+
+    [Fact]
     public Task Out_and_ref_parameters_get_their_own_delegates()
         => Verify(GeneratorRunner.Run("""
             using Doppelganger;

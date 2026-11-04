@@ -56,6 +56,14 @@ internal sealed class SimulacrumEmitter
             return emitter._unsupported.Count > 0 ? null : emitter.Build([]);
         }
 
+        if (interfaces is [{ TypeKind: TypeKind.Class } @class])
+        {
+            // A class is simulated by deriving from it: its overridable members go through the pipeline
+            emitter.AddClass(@class);
+            unsupported = emitter._unsupported;
+            return emitter._unsupported.Count > 0 ? null : emitter.BuildClass(@class);
+        }
+
         foreach (var @interface in GetAllInterfaces(interfaces))
         {
             emitter.AddInterface(@interface);
@@ -76,10 +84,157 @@ internal sealed class SimulacrumEmitter
             ClassNamePlaceholder,
             string.Join(", ", interfaces.Select(static i => i.ToDisplayString(_signatureFormat))),
             _fields,
-            _members);
+            _members,
+            false,
+            []);
 
         return Templates.Templates.Render("Simulacrum", model);
     }
+
+    private string BuildClass(INamedTypeSymbol @class)
+    {
+        var constructors = SourceGeneration.Constructors.GetCallable(@class, _compilation.Assembly)
+            .Select(static c => new ConstructorModel(
+                SymbolDisplay.FormatLiteral(SourceGeneration.Constructors.GetId(c), quote: true),
+                string.Join(", ", c.Parameters.Select(static p => $"{GetConstructorParameterType(p.Type)} {Escape(p.Name)}")),
+                string.Join(", ", c.Parameters.Select(static p => (p.RefKind == RefKind.None ? string.Empty : "in ") + Escape(p.Name))),
+                string.Join(", ", c.Parameters.Select(static p => $"({GetConstructorParameterType(p.Type)})constructor.Arguments[{p.Ordinal}]!"))))
+            .ToList();
+
+        var model = new SimulacrumClassModel(
+            typeof(SimulacrumEmitter).Assembly.GetName().Version?.ToString() ?? string.Empty,
+            ClassNamePlaceholder,
+            @class.ToDisplayString(_signatureFormat),
+            _fields,
+            _members,
+            true,
+            constructors);
+
+        return Templates.Templates.Render("Simulacrum", model);
+    }
+
+    // A dynamic argument would make the base constructor call dynamically bound, which a constructor initializer can't be
+    private static string GetConstructorParameterType(ITypeSymbol type)
+        => type is IDynamicTypeSymbol ? "object" : type.ToDisplayString(_signatureFormat);
+
+    /// <summary>
+    /// Adds an override for every member of the class and its base classes that <c>ClassMembers</c> says a proxy handles.
+    /// </summary>
+    private void AddClass(INamedTypeSymbol @class)
+    {
+        foreach (var (member, kind) in SourceGeneration.ClassMembers.Get(@class, _compilation.Assembly))
+        {
+            if (kind == SourceGeneration.ClassMemberKind.Inaccessible)
+            {
+                Unsupported(member, "it is abstract and not accessible from this assembly, so no class here can derive from its class");
+                continue;
+            }
+
+            // An abstract member with a signature the pipeline can't handle is reported by CheckSignature
+            switch (member)
+            {
+                case IMethodSymbol method:
+                    AddOverride(method);
+                    break;
+                case IPropertySymbol property:
+                    AddOverride(property);
+                    break;
+                case IEventSymbol @event:
+                    AddOverride(@event);
+                    break;
+            }
+        }
+    }
+
+    private void AddOverride(IMethodSymbol method)
+    {
+        if (!CheckSignature(method, method.ReturnType, method.ReturnsByRef || method.ReturnsByRefReadonly, method.Parameters))
+        {
+            return;
+        }
+
+        var field = AddClassMethodField(method);
+        var methodInfo = method.TypeParameters.Length == 0
+            ? field
+            : $"{field}.MakeGenericMethod({string.Join(", ", method.TypeParameters.Select(static t => $"typeof({t.Name})"))})";
+
+        var typeParameters = method.TypeParameters.Length == 0
+            ? string.Empty
+            : $"<{string.Join(", ", method.TypeParameters.Select(static t => t.Name))}>";
+
+        _members.Add(new MethodMemberModel(
+            FormatAttributes(method.GetReturnTypeAttributes(), "return: "),
+            method.ReturnType.ToDisplayString(_signatureFormat),
+            string.Empty,
+            Escape(method.Name),
+            typeParameters,
+            FormatParameters(method.Parameters),
+            FormatConstraints(method),
+            GetInvocation(methodInfo, method.Parameters, method.ReturnsVoid ? null : method.ReturnType))
+        {
+            Modifiers = GetOverrideModifiers(method),
+        });
+    }
+
+    private void AddOverride(IPropertySymbol property)
+    {
+        if (!CheckSignature(property, property.Type, property.ReturnsByRef || property.ReturnsByRefReadonly, property.Parameters))
+        {
+            return;
+        }
+
+        var accessors = new List<AccessorModel>();
+        if (SourceGeneration.ClassMembers.GetAccessor(property, getter: true, _compilation.Assembly) is { } getter)
+        {
+            accessors.Add(new AccessorModel("get", GetInvocation(AddClassMethodField(getter), getter.Parameters, property.Type)) { Modifiers = GetAccessorModifiers(property, getter) });
+        }
+
+        if (SourceGeneration.ClassMembers.GetAccessor(property, getter: false, _compilation.Assembly) is { } setter)
+        {
+            accessors.Add(new AccessorModel(setter.IsInitOnly ? "init" : "set", GetInvocation(AddClassMethodField(setter), setter.Parameters, null)) { Modifiers = GetAccessorModifiers(property, setter) });
+        }
+
+        if (accessors.Count == 0)
+        {
+            return;
+        }
+
+        var name = property.IsIndexer
+            ? $"this[{FormatParameters(property.Parameters)}]"
+            : Escape(property.Name);
+
+        _members.Add(new AccessorMemberModel("property", FormatAttributes(property.GetAttributes(), string.Empty), property.Type.ToDisplayString(_signatureFormat), string.Empty, name, accessors) { Modifiers = GetOverrideModifiers(property) });
+    }
+
+    private void AddOverride(IEventSymbol @event)
+    {
+        var accessors = new List<AccessorModel>();
+        foreach (var (keyword, accessor) in new[] { ("add", @event.AddMethod), ("remove", @event.RemoveMethod) })
+        {
+            if (accessor is not null)
+            {
+                accessors.Add(new AccessorModel(keyword, GetInvocation(AddClassMethodField(accessor), accessor.Parameters, null)));
+            }
+        }
+
+        _members.Add(new AccessorMemberModel("event", string.Empty, @event.Type.ToDisplayString(_signatureFormat), string.Empty, Escape(@event.Name), accessors) { Modifiers = GetOverrideModifiers(@event) });
+    }
+
+    private string GetOverrideModifiers(ISymbol member) => $"{FormatAccessibility(member)} override ";
+
+    // An accessor with an accessibility of its own repeats it
+    private string GetAccessorModifiers(IPropertySymbol property, IMethodSymbol accessor)
+        => accessor.DeclaredAccessibility == property.DeclaredAccessibility ? string.Empty : FormatAccessibility(accessor) + " ";
+
+    // Overriding a protected internal member of another assembly makes it protected
+    private string FormatAccessibility(ISymbol member) => member.DeclaredAccessibility switch
+    {
+        Accessibility.Public => "public",
+        Accessibility.Protected => "protected",
+        Accessibility.ProtectedOrInternal => SymbolEqualityComparer.Default.Equals(member.ContainingAssembly, _compilation.Assembly) ? "protected internal" : "protected",
+        Accessibility.ProtectedAndInternal => "private protected",
+        _ => "internal",
+    };
 
     private static IEnumerable<INamedTypeSymbol> GetAllInterfaces(ImmutableArray<INamedTypeSymbol> interfaces)
     {
@@ -162,7 +317,10 @@ internal sealed class SimulacrumEmitter
             typeParameters,
             FormatParameters(method.Parameters),
             FormatConstraints(method),
-            GetInvocation(methodInfo, method.Parameters, method.ReturnsVoid ? null : method.ReturnType)));
+            GetInvocation(methodInfo, method.Parameters, method.ReturnsVoid ? null : method.ReturnType))
+        {
+            Modifiers = isPublic ? "public " : string.Empty,
+        });
     }
 
     private void AddProperty(INamedTypeSymbol @interface, IPropertySymbol property)
@@ -220,6 +378,16 @@ internal sealed class SimulacrumEmitter
         var name = $"__method{_methodCount++}";
         var parameterTypes = string.Join(", ", method.Parameters.Select(p => GetRuntimeType(p.Type) + (p.RefKind == RefKind.None ? string.Empty : ".MakeByRefType()")));
         _fields.Add(new FieldModel(name, GetTypeOf(@interface), method.MetadataName, method.TypeParameters.Length, parameterTypes));
+        return name;
+    }
+
+    /// <summary>
+    /// Adds a static field holding the reflected class method, looked up on the class that declares it.
+    /// </summary>
+    private string AddClassMethodField(IMethodSymbol method)
+    {
+        var name = AddMethodField(method.ContainingType, method);
+        _fields[_fields.Count - 1] = _fields[_fields.Count - 1] with { Lookup = "GetDeclaredMethod" };
         return name;
     }
 

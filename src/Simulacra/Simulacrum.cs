@@ -7,20 +7,34 @@ namespace Simulacra;
 /// </summary>
 public static class Simulacrum
 {
-    private static readonly ConcurrentDictionary<TypeSetKey, Func<IEnumerable<ISimulacrumBehavior>, ISimulacrum>> _factories = new();
+    private static readonly ConcurrentDictionary<TypeSetKey, Func<SimulacrumConstructor?, IEnumerable<ISimulacrumBehavior>, ISimulacrum>> _factories = new();
 
     /// <summary>
     /// Creates a simulacrum of the interface <typeparamref name="T"/>, or of the delegate type <typeparamref name="T"/>:
-    /// a delegate whose calls go through the pipeline as calls of its <c>Invoke</c> method.
+    /// a delegate whose calls go through the pipeline as calls of its <c>Invoke</c> method. A class is created with
+    /// <see cref="Create{T}(SimulacrumConstructor, IEnumerable{ISimulacrumBehavior})"/>, which names its constructor.
     /// </summary>
     [SimulacrumGenerator]
     public static T Create<T>(params IEnumerable<ISimulacrumBehavior> behaviors)
         where T : class
-        => Create([typeof(T)], behaviors) switch
+        => Create([typeof(T)], null, behaviors) switch
         {
             T simulacrum => simulacrum,
             var simulacrum => (T)(object)Delegate.CreateDelegate(typeof(T), simulacrum, "Invoke"),
         };
+
+    /// <summary>
+    /// Creates a simulacrum of the class <typeparamref name="T"/>: a class derived from it, whose overridable members go
+    /// through the pipeline, created with the base constructor and arguments <paramref name="constructor"/> names. The
+    /// pipeline is in place before the base constructor runs, so the virtual calls it makes go through it too.
+    /// </summary>
+    [SimulacrumGenerator(ConstructorArguments = true)]
+    public static T Create<T>(SimulacrumConstructor constructor, params IEnumerable<ISimulacrumBehavior> behaviors)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(constructor);
+        return (T)Create([typeof(T)], constructor, behaviors);
+    }
 
     [SimulacrumGenerator]
     public static T Create<T, T2>(params IEnumerable<ISimulacrumBehavior> behaviors)
@@ -41,21 +55,10 @@ public static class Simulacrum
     /// type, the simulacrum has a public <c>Invoke</c> method with the delegate's signature.
     /// </summary>
     public static ISimulacrum Create(IEnumerable<Type> interfaces, IEnumerable<ISimulacrumBehavior> behaviors)
-    {
-        ArgumentNullException.ThrowIfNull(interfaces);
-        ArgumentNullException.ThrowIfNull(behaviors);
-
-        var key = TypeSetKey.Create(interfaces);
-        if (_factories.TryGetValue(key, out var factory))
-        {
-            return factory(behaviors);
-        }
-
-        throw new SimulacrumException($"No simulacrum was generated for {key}. Simulacra are only generated for interface sets and delegate types passed as type arguments to a [SimulacrumGenerator] method.");
-    }
+        => Create(interfaces, null, behaviors);
 
     /// <summary>
-    /// Called by generated code to register the factory for a simulacrum.
+    /// Called by generated code to register the factory for a simulacrum of interfaces or of a delegate type.
     /// </summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public static void Register(Type[] interfaces, Func<IEnumerable<ISimulacrumBehavior>, ISimulacrum> factory)
@@ -63,7 +66,37 @@ public static class Simulacrum
         ArgumentNullException.ThrowIfNull(interfaces);
         ArgumentNullException.ThrowIfNull(factory);
 
-        _factories.TryAdd(TypeSetKey.Create(interfaces), factory);
+        _factories.TryAdd(TypeSetKey.Create(interfaces), (constructor, behaviors) => constructor is null
+            ? factory(behaviors)
+            : throw new SimulacrumException($"{TypeSetKey.Create(interfaces)} has no constructors, so it is simulated without constructor arguments."));
+    }
+
+    /// <summary>
+    /// Called by generated code to register the factory for a simulacrum of a class, which takes the constructor to run.
+    /// </summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public static void Register(Type[] types, Func<SimulacrumConstructor, IEnumerable<ISimulacrumBehavior>, ISimulacrum> factory)
+    {
+        ArgumentNullException.ThrowIfNull(types);
+        ArgumentNullException.ThrowIfNull(factory);
+
+        _factories.TryAdd(TypeSetKey.Create(types), (constructor, behaviors) => constructor is not null
+            ? factory(constructor, behaviors)
+            : throw new SimulacrumException($"{TypeSetKey.Create(types)} is a class, so it is created with one of its constructors, its parameterless one included: call Create<T>(SimulacrumConstructor, behaviors)."));
+    }
+
+    private static ISimulacrum Create(IEnumerable<Type> types, SimulacrumConstructor? constructor, IEnumerable<ISimulacrumBehavior> behaviors)
+    {
+        ArgumentNullException.ThrowIfNull(types);
+        ArgumentNullException.ThrowIfNull(behaviors);
+
+        var key = TypeSetKey.Create(types);
+        if (_factories.TryGetValue(key, out var factory))
+        {
+            return factory(constructor, behaviors);
+        }
+
+        throw new SimulacrumException($"No simulacrum was generated for {key}. Simulacra are only generated for interface sets, delegate types and classes passed as type arguments to a [SimulacrumGenerator] method.");
     }
 
     private sealed class TypeSetKey : IEquatable<TypeSetKey>
@@ -80,10 +113,10 @@ public static class Simulacrum
                 throw new ArgumentException("At least one interface type must be provided", nameof(types));
             }
 
-            // A delegate type is simulated on its own; anything else must be a set of interfaces
-            if (!(set is [{ } single] && typeof(Delegate).IsAssignableFrom(single)) && set.FirstOrDefault(static t => !t.IsInterface) is { } notInterface)
+            // A delegate type or a class is simulated on its own; anything else must be a set of interfaces
+            if (!(set is [{ IsClass: true } single] && (typeof(Delegate).IsAssignableFrom(single) || !single.IsSealed)) && set.FirstOrDefault(static t => !t.IsInterface) is { } notInterface)
             {
-                throw new ArgumentException($"{notInterface.FullName} is not an interface or a delegate type", nameof(types));
+                throw new ArgumentException($"{notInterface.FullName} is not an interface, a delegate type or a class that can be derived from on its own", nameof(types));
             }
 
             Array.Sort(set, static (x, y) => string.CompareOrdinal(x.AssemblyQualifiedName, y.AssemblyQualifiedName));

@@ -10,6 +10,10 @@ Today only interfaces and delegates can be mocked; `new Mock<SomeClass>()` is SI
 
 ## 1. Plain class mocking (virtual members, by subclassing)
 
+**Built (2026-11-04)** as described below, with loose defaults and no `CallBase`, `New` as the name, and the pipeline
+handed over through a thread-static so base-constructor virtual calls go through the mock. See the README's
+"Creating" rules.
+
 The simulacrum derives from the class and overrides what it can.
 
 - Setup members on `IMockedMembers<T>` are generated **only for overridable members** (virtual, abstract, non-sealed

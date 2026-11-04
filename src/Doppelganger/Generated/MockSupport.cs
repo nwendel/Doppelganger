@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Doppelganger.Matching;
 using Doppelganger.Setups;
+using Simulacra;
 using static Doppelganger.MockCore;
 
 namespace Doppelganger.Generated;
@@ -100,6 +101,17 @@ public static class MockSupport
         ArgumentNullException.ThrowIfNull(keys);
         var matchers = ArgumentPairing.Pair(member, keys);
         return state.Add(new IndexerSetter<TValue, TSetAction, TSetThrowFunction>(member, value => state.Core.Record(() => set(instance), CallKind.Setter, [.. matchers, value])));
+    }
+
+    /// <summary>
+    /// Called by a generated <c>New</c> member of a mocked class, with the documentation comment ID of the constructor it
+    /// stands for and the arguments, one per parameter.
+    /// </summary>
+    public static IConstructorCall<TMock> Constructor<TMock>(IMockConstructors<TMock> constructors, string id, object?[] arguments)
+        where TMock : class
+    {
+        ArgumentNullException.ThrowIfNull(constructors);
+        return new ConstructorCall<TMock>(new SimulacrumConstructor(id, arguments));
     }
 
     /// <summary>

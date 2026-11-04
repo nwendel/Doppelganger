@@ -11,7 +11,7 @@ namespace Doppelganger.Generator.Tests;
 public class UnmockableTypeTests
 {
     [Theory]
-    [InlineData("new Mock<Service>()", "it is a class")]
+    [InlineData("new Mock<SealedService>()", "it is a sealed class")]
     [InlineData("new Mock<SealedService>(MockBehavior.Strict)", "it is a sealed class")]
     [InlineData("new Mock<Person>()", "it is a record")]
     public void Unmockable_type_is_reported_once_at_the_call(string call, string reason)
@@ -103,7 +103,7 @@ public class UnmockableTypeTests
             namespace Tests;
 
             public interface IService { int Count(); }
-            public class Service { }
+            public sealed class Service { }
 
             public static class Helpers
             {
