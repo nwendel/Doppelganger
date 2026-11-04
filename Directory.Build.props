@@ -21,7 +21,7 @@
   <PropertyGroup>
     <Authors>Niklas Wendel</Authors>
     <Description>Doppelganger - an opinionated, source-generated mocking library for .NET, built on Simulacra</Description>
-    <VersionPrefix>0.1.0</VersionPrefix>
+    <VersionPrefix>0.12.0</VersionPrefix>
   </PropertyGroup>
 
 </Project>
