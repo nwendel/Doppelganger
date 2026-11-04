@@ -1,0 +1,10 @@
+<Project>
+
+  <!-- Runs Doppelganger.Isolation's startup hook before the test framework starts, so the profiler attaches before any
+       code under test is compiled. Written to runtimeconfig.json, which both VSTest's testhost and
+       Microsoft.Testing.Platform run with, so no environment variables are needed -->
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="STARTUP_HOOKS" Value="Doppelganger.Isolation" />
+  </ItemGroup>
+
+</Project>

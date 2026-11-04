@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Doppelganger.Isolation\Doppelganger.Isolation.csproj" />
+    <ProjectReference Include="..\Doppelganger.Isolation.Target\Doppelganger.Isolation.Target.csproj" />
+  </ItemGroup>
+
+  <!-- What the Doppelganger.Isolation package brings to a consumer, as the project reference does not. This is the
+       only setup: no runsettings, no environment variables -->
+  <Import Project="..\..\src\Doppelganger.Isolation\buildTransitive\Doppelganger.Isolation.targets" />
+
+</Project>

@@ -17,6 +17,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageVersion Include="Microsoft.Diagnostics.NETCore.Client" Version="0.2.750501" />
+    <PackageVersion Include="Silhouette" Version="4.2.0" />
+    <PackageVersion Include="Silhouette.IL" Version="0.6.1" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageVersion Include="coverlet.collector" Version="6.0.4" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageVersion Include="Verify.SourceGenerators" Version="2.5.0" />

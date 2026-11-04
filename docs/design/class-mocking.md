@@ -438,6 +438,30 @@ non-virtual instance method and one static method in a user assembly, dispatch t
 under `dotnet test`, with one parallel and one async test. Activate it by self-attach from a startup hook set
 through runtimeconfig.json; fall back to runsettings env vars only if attach fails. The question it answers: how much native-ish code it took, and how painful crashes were to debug.
 
+### Spike results (2026-11-04, Windows x64, branch `profiler-based-mocking`)
+
+**Works:** a non-virtual instance method on a plain class, called from another (production) assembly, is replaced per
+instance under `dotnet test` (VSTest, xUnit v2), with no setup beyond referencing the package. Tested: a method already
+JIT-compiled before the replacement (ReJIT), one not compiled yet, `void`, arguments, and across `await` / `Task.Run`.
+
+- **Activation:** `<RuntimeHostConfigurationOption Include="STARTUP_HOOKS" Value="Doppelganger.Isolation" />` in the
+  package's targets puts the startup hook in runtimeconfig.json. The hook self-attaches the profiler with
+  `DiagnosticsClient.AttachProfiler` on its own PID. No env vars, no runsettings. Verified with VSTest only so far.
+- **Rewrite:** `COR_PRF_ENABLE_REJIT` is allowed after attach. `RequestReJIT` + `GetReJITParameters` prepend
+  `if (ShouldIntercept(id, this)) return (T)Intercept(id, this, new object[] { args });`.
+- **Metadata tokens avoided:** both hooks are managed static methods called with `calli` through function pointers the
+  managed side hands to the profiler (`ldc.i8 <ptr>; conv.i; calli`). The target module needs no AssemblyRef / TypeRef
+  to Doppelganger; only CorLib TypeRefs for `box` / `newarr` / `unbox.any` (Silhouette.IL resolves CorLib types the
+  module doesn't reference to a token-less placeholder, so the profiler adds the TypeRef itself).
+- **Managed ↔ profiler:** after attach the managed side `NativeLibrary.Load`s the same profiler file (same instance)
+  and calls `[UnmanagedCallersOnly]` exports. Methods are found by module path + metadata token.
+- **Size:** profiler ~200 lines of C# (Silhouette + Silhouette.IL did the IL / header / EH work); managed side ~200.
+- **Build:** NativeAOT on Windows needs the "Desktop development with C++" workload. VS 2026's vcvarsall.bat calls
+  `vswhere.exe` from PATH, so the build adds the VS Installer folder to PATH for the publish.
+- **Not covered yet:** Linux, Microsoft.Testing.Platform, `ref` / `out`, generics, value types, statics, constructors,
+  calls from optimized callers that already inlined the target (the Release test run passed, probably only because
+  callers were still tier-0), coverage profilers in the same process.
+
 ---
 
 ## Next steps when picking this up

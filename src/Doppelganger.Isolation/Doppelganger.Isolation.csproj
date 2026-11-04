@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Spike: intercepts non-virtual methods through a profiler that attaches itself at startup. Referencing the package
+       is the only setup: its build targets register the startup hook in the test project's runtimeconfig.json -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>Doppelganger.Isolation</PackageId>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Diagnostics.NETCore.Client" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="buildTransitive\Doppelganger.Isolation.targets" Pack="true" PackagePath="build;buildTransitive" />
+  </ItemGroup>
+
+  <!-- The native profiler, published with NativeAOT for the machine building it. NativeAOT can't cross-compile between
+       operating systems, so a package for several platforms needs one build per OS (see docs/design/class-mocking.md).
+       The binary lands in runtimes/<rid>/native, where a package would put it too, and flows to referencing projects -->
+  <PropertyGroup>
+    <IsolationProfilerProject>..\Doppelganger.Isolation.Profiler\Doppelganger.Isolation.Profiler.csproj</IsolationProfilerProject>
+    <IsolationProfilerRid>$(NETCoreSdkRuntimeIdentifier)</IsolationProfilerRid>
+    <IsolationProfilerPublishDir>$(MSBuildThisFileDirectory)..\Doppelganger.Isolation.Profiler\bin\native\$(IsolationProfilerRid)\</IsolationProfilerPublishDir>
+    <IsolationProfilerFileName Condition="$(IsolationProfilerRid.StartsWith('win'))">Doppelganger.Isolation.Profiler.dll</IsolationProfilerFileName>
+    <IsolationProfilerFileName Condition="$(IsolationProfilerRid.StartsWith('osx'))">Doppelganger.Isolation.Profiler.dylib</IsolationProfilerFileName>
+    <IsolationProfilerFileName Condition="'$(IsolationProfilerFileName)' == ''">Doppelganger.Isolation.Profiler.so</IsolationProfilerFileName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(IsolationProfilerPublishDir)$(IsolationProfilerFileName)"
+          Link="runtimes\$(IsolationProfilerRid)\native\$(IsolationProfilerFileName)"
+          CopyToOutputDirectory="PreserveNewest"
+          Pack="true"
+          PackagePath="runtimes\$(IsolationProfilerRid)\native"
+          Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <IsolationProfilerSource Include="..\Doppelganger.Isolation.Profiler\**\*.cs;$(IsolationProfilerProject)" Exclude="..\Doppelganger.Isolation.Profiler\bin\**;..\Doppelganger.Isolation.Profiler\obj\**" />
+  </ItemGroup>
+
+  <Target Name="PublishIsolationProfiler"
+          BeforeTargets="BeforeBuild"
+          Condition="'$(DesignTimeBuild)' != 'true' And '$(SkipIsolationProfiler)' != 'true'"
+          Inputs="@(IsolationProfilerSource)"
+          Outputs="$(IsolationProfilerPublishDir)$(IsolationProfilerFileName)">
+    <!-- Visual Studio 2026's vcvarsall.bat, which NativeAOT runs to find the linker, calls vswhere.exe from PATH, and
+         the VS Installer folder is usually not on PATH outside a developer prompt -->
+    <PropertyGroup>
+      <_IsolationProfilerPath>$(PATH)</_IsolationProfilerPath>
+      <_IsolationProfilerPath Condition="$([MSBuild]::IsOSPlatform('Windows'))">$([System.Environment]::GetEnvironmentVariable('ProgramFiles(x86)'))\Microsoft Visual Studio\Installer;$(PATH)</_IsolationProfilerPath>
+    </PropertyGroup>
+    <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; publish &quot;$(IsolationProfilerProject)&quot; -r $(IsolationProfilerRid) -c Release -o &quot;$(IsolationProfilerPublishDir.TrimEnd('\'))&quot; --nologo"
+          EnvironmentVariables="PATH=$([MSBuild]::Escape($(_IsolationProfilerPath)))" />
+  </Target>
+
+</Project>
