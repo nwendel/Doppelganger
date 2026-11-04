@@ -211,6 +211,13 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
         if (type is CorLibTypeSig && typeDefOrRef.MDToken.Rid == 0)
         {
             var fullName = typeDefOrRef.FullName;
+
+            // Rewriting CoreLib itself (DateTime.Now): it has no reference to itself, its types are TypeDefs
+            if (metadata.CorLibTypes.AssemblyRef is null)
+            {
+                return metadata.GetTypeDef(fullName);
+            }
+
             var dot = fullName.LastIndexOf('.');
             return metadata.CorLibTypes.GetTypeRef(fullName[..dot], fullName[(dot + 1)..]);
         }

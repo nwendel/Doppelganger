@@ -21,7 +21,10 @@
        The binary lands in runtimes/<rid>/native, where a package would put it too, and flows to referencing projects -->
   <PropertyGroup>
     <IsolationProfilerProject>..\Doppelganger.Isolation.Profiler\Doppelganger.Isolation.Profiler.csproj</IsolationProfilerProject>
-    <IsolationProfilerRid>$(NETCoreSdkRuntimeIdentifier)</IsolationProfilerRid>
+    <!-- The portable RID (linux-x64, not ubuntu.24.04-x64 from a distro-built SDK): it's what a package would ship and
+         what NuGet's runtimes/ folders use. ProfilerBridge falls back to it at run time -->
+    <IsolationProfilerRid>$(NETCoreSdkPortableRuntimeIdentifier)</IsolationProfilerRid>
+    <IsolationProfilerRid Condition="'$(IsolationProfilerRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</IsolationProfilerRid>
     <IsolationProfilerPublishDir>$(MSBuildThisFileDirectory)..\Doppelganger.Isolation.Profiler\bin\native\$(IsolationProfilerRid)\</IsolationProfilerPublishDir>
     <IsolationProfilerFileName Condition="$(IsolationProfilerRid.StartsWith('win'))">Doppelganger.Isolation.Profiler.dll</IsolationProfilerFileName>
     <IsolationProfilerFileName Condition="$(IsolationProfilerRid.StartsWith('osx'))">Doppelganger.Isolation.Profiler.dylib</IsolationProfilerFileName>

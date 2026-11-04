@@ -48,7 +48,7 @@ internal static unsafe class ProfilerBridge
         }
     }
 
-    public static void Rewrite(MethodInfo method, int id)
+    public static void Rewrite(MethodBase method, int id)
     {
         if (Failure is not null)
         {
@@ -81,13 +81,35 @@ internal static unsafe class ProfilerBridge
             : OperatingSystem.IsMacOS() ? "Doppelganger.Isolation.Profiler.dylib"
             : "Doppelganger.Isolation.Profiler.so";
 
+        // A distro-built runtime (Ubuntu's dotnet packages, for one) reports a distro RID such as ubuntu.24.04-x64,
+        // while the package ships the profiler under the portable RID (linux-x64), so look under both
         string[] candidates =
         [
             Path.Combine(AppContext.BaseDirectory, "runtimes", RuntimeInformation.RuntimeIdentifier, "native", fileName),
+            Path.Combine(AppContext.BaseDirectory, "runtimes", PortableRuntimeIdentifier(), "native", fileName),
             Path.Combine(AppContext.BaseDirectory, fileName),
         ];
 
         return candidates.FirstOrDefault(File.Exists)
             ?? throw new FileNotFoundException($"No profiler for {RuntimeInformation.RuntimeIdentifier} in {AppContext.BaseDirectory}", fileName);
+    }
+
+    private static string PortableRuntimeIdentifier()
+    {
+        var os = OperatingSystem.IsWindows() ? "win"
+            : OperatingSystem.IsMacOS() ? "osx"
+            : RuntimeInformation.RuntimeIdentifier.Contains("musl", StringComparison.Ordinal) ? "linux-musl"
+            : "linux";
+
+        var architecture = RuntimeInformation.ProcessArchitecture switch
+        {
+            Architecture.X64 => "x64",
+            Architecture.X86 => "x86",
+            Architecture.Arm64 => "arm64",
+            Architecture.Arm => "arm",
+            var other => other.ToString(),
+        };
+
+        return $"{os}-{architecture}";
     }
 }

@@ -458,8 +458,27 @@ JIT-compiled before the replacement (ReJIT), one not compiled yet, `void`, argum
 - **Size:** profiler ~200 lines of C# (Silhouette + Silhouette.IL did the IL / header / EH work); managed side ~200.
 - **Build:** NativeAOT on Windows needs the "Desktop development with C++" workload. VS 2026's vcvarsall.bat calls
   `vswhere.exe` from PATH, so the build adds the VS Installer folder to PATH for the publish.
-- **Not covered yet:** Linux, Microsoft.Testing.Platform, `ref` / `out`, generics, value types, statics, constructors,
-  calls from optimized callers that already inlined the target (the Release test run passed, probably only because
+- **Linux (2026-11-04, Ubuntu 24.04 x64, Ubuntu's .NET SDK 10.0.114):** the same 4 tests pass in Debug and Release
+  with no changes to the profiler: NativeAOT builds the .so with clang, the startup hook self-attaches through the
+  diagnostics socket, ReJIT works. One fix: a distro-built SDK and runtime report a distro RID (`ubuntu.24.04-x64`),
+  so the build now uses `NETCoreSdkPortableRuntimeIdentifier` (`linux-x64`) for `runtimes/<rid>/native`, and
+  `ProfilerBridge` also looks under the portable RID. Without it a package shipping `runtimes/linux-x64` isn't found.
+- **Statics and constructors (2026-11-04, Windows x64 and Ubuntu 24.04 x64, 7/7 in Debug and Release on both):** same prologue, no profiler changes beyond one token fix.
+  - `DateTime.Now` called from the service: ReJIT of a System.Private.CoreLib (ReadyToRun) method works after attach.
+    CoreLib has no AssemblyRef to itself, so `newarr object` there needs the `System.Object` TypeDef, not a TypeRef.
+  - Scoping: a static replacement holds an `AsyncLocal<bool>`; the hook matches it only in the test's async flow.
+    Tested: flows into `await` / `Task.Run`, and work queued with `UnsafeQueueUserWorkItem` (no ExecutionContext,
+    like a parallel test) sees the real clock. Every `DateTime.Now` in the process now pays one dictionary lookup.
+  - Note: this rewrites the BCL method itself (in memory, through ReJIT), not the call sites in your code, so every
+    caller in the process goes through the hook, and callers inside the test's async flow (xUnit, the BCL) see the
+    replacement too. The alternative, rewriting `call DateTime::get_Now` in your own assemblies only, leaves CoreLib
+    untouched but means scanning every method of your assemblies at JIT time; kept as a fallback.
+  - Constructors: the prologue on `.ctor` skips the body (base constructor call included) and hands the new,
+    uninitialized object to the replacement, which can register instance replacements on it. Tested with
+    `new Mailer(host)` inside the service, whose real constructor and `Send` throw: the code under test talks to a
+    fake it created itself (Typemock's `Swap.NextInstance`, without a different type).
+- **Not covered yet:** macOS, linux-arm64, musl (Alpine), Microsoft.Testing.Platform, `ref` / `out`, generics, value
+  types, constructors of structs, field initializers (they run in the skipped body), calls from optimized callers that already inlined the target (the Release test run passed, probably only because
   callers were still tier-0), coverage profilers in the same process.
 
 ---
