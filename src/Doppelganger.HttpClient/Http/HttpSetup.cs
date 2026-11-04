@@ -38,6 +38,7 @@ internal abstract class HttpSetup(IRequestMatcher matcher)
 /// taken from a request.
 /// </summary>
 [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Responses are handed to the client, which owns them")]
+[SuppressMessage("StyleCop.CSharp.MaintainabilityRules", "SA1402:FileMayOnlyContainASingleType", Justification = "Generic and non-generic types with the same name share a file")]
 internal sealed class HttpSetup<TFunction, TAction, TThrowFunction>(
     IRequestMatcher matcher,
     Func<TFunction, HttpCall, HttpResponseMessage> invokeFunction,
