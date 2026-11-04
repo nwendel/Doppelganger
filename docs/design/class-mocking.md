@@ -1,0 +1,445 @@
+# Class mocking and non-virtual members (design notes)
+
+Status: **discussion only, nothing built or tested.** Written 2026-11-03 to pick up later.
+Naming and syntax follow the current code: `new Mock<T>()`, `.Instance`, Simulacra / simulacrum,
+`[SimulacrumGenerator]`, `IMockedMembers<T>`, `using static Doppelganger.Arguments;`.
+
+Today only interfaces and delegates can be mocked; `new Mock<SomeClass>()` is SIMULACRA003.
+
+---
+
+## 1. Plain class mocking (virtual members, by subclassing)
+
+The simulacrum derives from the class and overrides what it can.
+
+- Setup members on `IMockedMembers<T>` are generated **only for overridable members** (virtual, abstract, non-sealed
+  `override`). Setting up a non-virtual member is a compile error (Moq only fails at runtime).
+- Non-virtual members run real code on `Instance`, including when called from virtual members, and `Verify` can't see
+  them.
+- The class's constructor runs, so the mock needs constructor arguments (below).
+- Open: loose behavior for members without a setup: return defaults, or call the base implementation (Moq's `CallBase`).
+- Sealed classes: diagnostic, like SIMULACRA003 today. `internal virtual` needs `InternalsVisibleTo`. `protected`
+  members stay out (earlier decision).
+- Virtual calls from the base constructor run before the simulacrum has its pipeline (a derived field initializer
+  can't see constructor parameters): hand it over through a thread-static, or accept loose defaults there.
+
+### Constructor arguments, compile-time type safe
+
+Reuse the `Setup` trick: a lambda over generated extension members.
+
+```csharp
+var repo = new Mock<Repository>(c => c.New(conn, logger));
+Mock<Repository> _repo = new(c => c.New(conn, logger), MockBehavior.Strict);
+```
+
+- One more `Mock<T>` constructor, also `[SimulacrumGenerator]`:
+  `Mock(Func<IMockConstructors<T>, IConstructorCall<T>> constructor, MockBehavior behavior = MockBehavior.Loose)`.
+- For each accessible constructor of `Repository` the Doppelganger generator emits a `New(...)` extension on
+  `IMockConstructors<Repository>` with exactly that constructor's parameters. The compiler does overload resolution,
+  inference, IntelliSense and type errors. Works for abstract classes, since nothing writes `new Repository(...)`.
+- `New` returns a token (constructor index + arguments). `Simulacrum.Create<T>` gets an overload taking it; the
+  simulacrum has one constructor per base constructor, passing the arguments to `: base(...)`.
+- `new Mock<Repository>()` stays valid with an accessible parameterless constructor, otherwise a diagnostic.
+- `New` is a placeholder name (`Constructor` also reads fine).
+
+Rejected alternatives: `new Mock<T>(params object?[] args)` checked by the generator (no IntelliSense),
+`Mock.Of(() => new Repository(...))` (doesn't work for abstract classes).
+
+---
+
+## 2. Non-virtual members
+
+### Options considered
+
+| Approach | Verdict |
+|---|---|
+| Interceptors in the **test** project | Doesn't work: interceptors only rewrite call sites in their own compilation, and the code under test is in another assembly. |
+| Interceptors in production, opted in per type (`[Mockable]`) | **Current favourite**, see below. |
+| Build-time IL rewriting (Cecil) of the test output copies | Possible, but PDB / incremental build / ReadyToRun / trimming headaches; a different kind of project. |
+| Harmony / MonoMod runtime detours | Reaches everything (properties, constructors, BCL), but breaks "nothing at runtime"; JIT inlining and ReadyToRun can bypass patches; must follow every runtime and architecture (Pose died this way); process-wide patches. Would be a separate opt-in package if ever. |
+| Microsoft Fakes shims | Needs Visual Studio Enterprise for every user and CI agent (also `Microsoft.Testing.Extensions.Fakes`, Enterprise 17.11+); believed Windows-only; closed source. |
+| Profiler API (JustMock Elevated, Typemock, Fakes) | Best engineered of the runtime options, but native per-platform builds and a one-profiler-per-process conflict with coverage tools. See section 3. |
+| Generated interface + adapter for the class | Niklas doesn't want generated interfaces. |
+
+### What interceptors can and can't reach
+
+- **Can:** ordinary method calls: instance methods on sealed / non-virtual types, static methods, extension and
+  generic methods. Where the member is defined doesn't matter (BCL is fine); the **call site** must be in source the
+  generator compiles.
+- **Can't (per the Roslyn spec, not tested):** properties (`DateTime.Now`), constructors, operators, events,
+  indexers, fields, method groups converted to delegates, expression trees, reflection / `dynamic`.
+- **Can't by construction:** calls inside other assemblies, and calls in other generators' output.
+- `DateTime.Now`: use `TimeProvider` (not mockable today either: abstract class, not an interface).
+
+### The `[Mockable]` design
+
+```csharp
+// production, owning assembly (references a lightweight package, e.g. Doppelganger.Hooks)
+[Mockable]
+public class Repository
+{
+    public Customer Load(int id) { ... }   // non-virtual
+}
+
+// generated into every project that calls it (shape)
+[InterceptsLocation(1, "...")]
+public static Customer Load(this Repository @this, int id)
+    => @this is ISimulacrum s ? /* run s's pipeline */ : @this.Load(id);
+
+// test
+var repo = new Mock<Repository>(c => c.New(conn));
+repo.Setup(b => b.Load(1).Returns(customer));
+```
+
+- Interceptors are needed in the owning assembly **and every consumer**, since the code under test is usually in
+  another project. Package analyzers flow to consumers transitively.
+- No instance registry: the mock's `Instance` is already a simulacrum deriving from the class, so the check is
+  `@this is ISimulacrum`. Real objects pay one type check. Sealed types would need a `ConditionalWeakTable` and an
+  uninitialized instance (`RuntimeHelpers.GetUninitializedObject`), which is fragile because properties can't be
+  intercepted.
+- Test side: the Doppelganger generator sees `[Mockable]` in metadata and also emits setup members for non-virtual
+  members. Both generators key members by documentation comment ID (`M:Ns.Repository.Load(System.Int32)`), so no
+  reflection.
+- Limits: non-virtual **properties and constructors** stay unreachable (no setup members, so a compile error, not a
+  silent miss); projects without the generator, or reflection calls, aren't caught; statics can't be named
+  (`Mock<File>` doesn't compile); build time needs care (only resolve invocations whose name matches a `[Mockable]`
+  member, avoiding the 7.5 s problem of the static-extension prototype).
+- Counter-question still open: if you own the class, `virtual` gives the same with plain subclassing. This is for
+  classes that should stay non-virtual by design.
+
+### Keeping hooks out of production
+
+Default would be interceptors in every build (cost: one type check per call, plus the hooks reference). Options:
+
+1. **Configuration switch:** only emit for non-Release, or behind `<DoppelgangerHooks>`. Downside: tests run a
+   different build than what ships, and `dotnet test -c Release` would silently lose hooks.
+2. **Marker check (combine with any option):** a hooked assembly gets `[assembly: DoppelgangerHooks]`. The test-side
+   generator only emits non-virtual setup members for assemblies with the marker, so a missing hook is a compile
+   error, never a passing test that mocks nothing.
+3. **Preferred, to prototype first: hooked copies built only for tests.** Doppelganger's `buildTransitive` targets in
+   the test project add `AdditionalProperties="DoppelgangerHooks=true"` to its ProjectReferences. The different global
+   property makes MSBuild build those projects again as a separate instance, and global properties flow down the
+   reference chain (`App` → `Data`). The hooks package redirects `OutputPath` / `IntermediateOutputPath` (e.g.
+   `bin/Debug-hooks/`) when the property is set. A normal build or publish never contains hooks; only what the tests
+   load does.
+   - Costs: referenced production projects compile twice in a solution build; ProjectReferences only (fine, since
+     `[Mockable]` types are your own).
+   - To prove: IDE design-time builds with two instances, incremental builds, no project loaded both hooked and
+     unhooked.
+
+Harmony was the fallback for "only when needed", but option 3 keeps it compile-time.
+
+---
+
+## 3. Runtime routes (if compile-time isn't enough)
+
+Both reach what interceptors can't: properties (getters are methods), constructors, statics, sealed types, BCL, and
+calls made inside other assemblies. Both give up "nothing at runtime". From knowledge of Harmony, MonoMod and CoreCLR,
+not built or tested.
+
+### Duplicating the parts of Harmony we'd need (native detours)
+
+We need much less than Harmony (no prefixes, transpilers or IL copying): send method M to a generated method R, and let
+R call the original.
+
+1. **Find the real native code.** `RuntimeHelpers.PrepareMethod` + `MethodHandle.GetFunctionPointer` return a precode
+   stub, not the code; decoding it is per architecture and its format changed in .NET 7.
+2. **Write the jump.** Make the page writable (VirtualProtect / mprotect; .NET 7+ has W^X on by default; macOS ARM64
+   needs MAP_JIT handling), write the jump (14 bytes x64, 16 bytes ARM64), flush the instruction cache on ARM, and be
+   safe against threads running that code.
+3. **Call the original.** The jump overwrote its first instructions, so a trampoline with relocated instructions is
+   needed: an x64 instruction-length decoder with RIP-relative fixups, and ARM64's PC-relative cases. The nastiest part.
+4. **Tiering and inlining.** Tier-up recompiles the method and drops the patch; inlining bypasses it. For our own
+   `[Mockable]` types in Debug builds the JIT doesn't optimize, so both mostly disappear; BCL targets keep the problem.
+
+What it means: unsafe native code and per-OS P/Invokes in a test library, re-testing on every .NET release, and
+failures that are access violations crashing the test host, not exceptions. MonoMod.Core (MIT, the detour layer under
+Harmony) is years of exactly these fixes; copying it saves a dependency but buys its maintenance. **If ever, depend on
+MonoMod.Core rather than duplicating it.**
+
+### Profiler API
+
+The supported route, used by JustMock Elevated, Typemock and Microsoft Fakes.
+
+- **How:** a native DLL implements `ICorProfilerCallback`; the runtime loads it at startup. When a target method is
+  JIT-compiled (or via ReJIT), it rewrites the method's IL with a prologue: "if a mock is active, call Doppelganger's
+  hook and return its result".
+- **Why it's more robust than detours:**
+  - It can turn off inlining globally (`COR_PRF_DISABLE_INLINING`) and ignore ReadyToRun images, so nothing bypasses
+    the rewrite. It works on IL, so there's no machine code, trampolines or W^X.
+  - Documented, stable API: much less churn per .NET release.
+  - "Only when needed": the test generator knows which members are mocked and can hand the profiler that list, so
+    only those get rewritten.
+- **What makes it hard:**
+  - **Native binaries per platform** (win-x64/arm64, linux-x64/arm64/musl, osx-arm64), built in a CI matrix.
+  - **IL rewriting through the metadata API:** add references to Doppelganger's hook into the target module, fix up
+    branches and exception clauses, handle generics.
+  - **Activation:** `CORECLR_ENABLE_PROFILING`, `CORECLR_PROFILER`, `CORECLR_PROFILER_PATH` must be set before the
+    process starts: runsettings for VSTest, or a Microsoft.Testing.Platform extension that relaunches the process (the
+    Fakes extension does this). IDE runners must cooperate.
+  - **One profiler per process:** conflicts with profiler-based coverage (VS Code Coverage, dotCover) and APM agents.
+    A real problem for users.
+  - **Slower test start-up:** with inlining and ReadyToRun off, more of the BCL gets JIT-compiled.
+  - A bug crashes the test host.
+- **Language:** C++ is traditional (runtime samples, CLR Instrumentation Engine), but a profiler only has to be a
+  native DLL exporting `DllGetClassObject` and implementing the COM interfaces, so **C# with NativeAOT works**:
+  Kevin Gosse's Silhouette library provides the `ICorProfilerCallback` / `ICorProfilerInfo` definitions and COM
+  plumbing (https://github.com/kevingosse/Silhouette; intro by Andrew Lock, Dec 2025:
+  https://andrewlock.net/creating-a-dotnet-profiler-using-csharp-with-silhouette). Setup per that post: .NET 10,
+  `PublishAot`, `AllowUnsafeBlocks`, derive from e.g. `CorProfilerCallback5Base` with `[Profiler]` and a GUID; a source
+  generator emits `DllGetClassObject`. The post doesn't cover IL rewriting; the IL rewriter itself would be ours.
+  Rust is another option. With C#: NativeAOT can't cross-compile between operating systems (still a CI
+  matrix), and the profiler can't use the runtime it instruments, so it runs its own NativeAOT runtime in the process:
+  very low-level C# (pointers, function pointers, no exceptions across the COM boundary).
+- **Size:** a prototype on one platform rewriting one method is perhaps a few weeks; product quality across platforms
+  and runners is months, plus owning native packaging permanently.
+
+- **Design details (and corrections to an AI-assisted research thread, 2026-11-03):**
+  - Rewrite once in `JITCompilationStarted` (`GetILFunctionBody` / `SetILFunctionBody`; `RequestReJIT` only for
+    methods already compiled before the profiler knows about them). The rewrite is a fixed prologue that asks the
+    registry; per-test behavior lives in managed code. No need to re-JIT per test or revert.
+  - The registry is `MockCore`, in the normal managed Doppelganger assembly. No IPC: the profiler and the tests are
+    the same process, and the profiler only rewrites.
+  - **Parallel tests are fine with `AsyncLocal`**, static methods included: it follows the ExecutionContext, not the
+    thread. It only misses work with suppressed flow, or work started outside the test (a timer or singleton created
+    earlier). Thread-ID mapping or forcing sequential tests is not needed.
+  - Rewriting call sites in the *test* method doesn't help; the calls happen in the code under test.
+  - **ReadyToRun:** set `COR_PRF_DISABLE_ALL_NGEN_IMAGES`, or precompiled BCL methods (`DateTime.Now`) never reach
+    `JITCompilationStarted`. Plus `COR_PRF_DISABLE_INLINING`.
+  - **Metadata tokens are the hard part:** the injected `call` needs a MemberRef in the *target module's* metadata,
+    emitted with `IMetaDataEmit` (AssemblyRef → TypeRef → MemberRef), and the target usually doesn't reference
+    Doppelganger. Fine for our own assemblies; painful for System.Private.CoreLib.
+  - **The hook needs the arguments:** pass `this` (instance members) and all arguments, not just a method token,
+    otherwise matchers and `Verify` can't work. Identify the method by module + token (tokens aren't unique across
+    modules) or by documentation ID. Handle generics (instantiation), `void`, and `ref` / `out` (write back).
+  - The rewrite adds a local, so the method header must be rewritten too (fat header, new LocalVarSig, code size,
+    branch offsets and exception clauses shifted).
+  - Mono.Cecil inside a NativeAOT profiler isn't realistic; write a small in-memory method-body rewriter.
+  - Which members to rewrite: the test-side generator knows the mocked members and can emit the list; the profiler
+    reads it when the test assembly loads, and uses `RequestReJIT` for any target already compiled.
+
+Verdict: the best engineered runtime option. The coverage conflict and native builds are the main hesitations.
+
+### Why it's worth it, and how to keep it maintainable
+
+It could make Doppelganger stand out: as far as we know there's no maintained, free, cross-platform library that
+mocks non-virtual and static members on modern .NET (JustMock Elevated and Typemock are commercial, Fakes needs
+Enterprise, Pose and Prig are dead). Maintainability is the condition:
+
+1. **Keep the profiler dumb.** It knows exactly one rewrite shape: a prologue that calls a managed hook with the
+   method id, `this` and the arguments, and either returns the hook's result or continues. All logic (matching,
+   setups, verify, `AsyncLocal` scope) stays in `MockCore`, in normal C#. The unsafe code stays small and rarely
+   changes.
+2. **Stand on stable ground.** The profiler API is versioned and additive; Datadog, New Relic and OpenTelemetry's
+   auto-instrumentation depend on it. Datadog's dd-trace-dotnet (Apache-2.0) does exactly this prologue rewriting
+   ("CallTarget"), including metadata token injection: a proven reference to learn from rather than inventing it.
+3. **Keep it out of the core.** A separate opt-in package. Without the profiler attached, a setup on a non-virtual
+   member throws a clear "profiler not active" error, never a silent pass. Core Doppelganger stays as maintainable
+   as today.
+4. **Narrow v1:** your own assemblies only (no CoreLib), Windows + Linux x64, Microsoft.Testing.Platform and VSTest.
+   ARM64, macOS and BCL targets once that's solid.
+5. **CI against .NET previews,** so a runtime change shows up months before release, not as user crash reports.
+
+### Why nobody has built this on Silhouette yet
+
+- **Silhouette is new.** 1.0.0 shipped 2024-12-28; 4.2.0 on 2026-04-02; about 3.4K NuGet downloads in total. Before
+  it, a profiler meant C++, which C# mocking-library authors mostly avoided. A quick search found no mocking library
+  on it. Older open-source attempts (Smocks, Prig, Pose) predate it and are dead.
+- **Low mainstream demand:** the C# culture is interfaces + DI ("refactor instead of mocking statics"); people who
+  need it are often on legacy code and buy JustMock Elevated or Typemock.
+- **Commercial vendors own the niche** (JustMock Elevated, Typemock, Fakes): valuable, but expensive to build and
+  support.
+- **Operational pain** (profiler env vars, one profiler per process, native builds) puts off hobby maintainers.
+
+Hard, not impossible, and the timing is good: the C# tooling only just arrived.
+
+### Silhouette's health (checked 2026-11-03 by cloning the repo)
+
+- **Not dead, bursty.** Last commits: Silhouette 4.2.0 (2026-04-02) and Silhouette.IL 0.6.1 (2026-04-10). Bursts:
+  2023-05 (17 commits), 2024-12 (21), 2025-10 (20), 2025-11 (11), 2026-03/04 (20). Recent work: attach-profiler
+  support, IL rewriting that preserves exception-handling sections, CorLib type / AssemblyRef resolution.
+- **Bus factor 1:** 129 of 133 commits by Kevin Gosse; 209 stars, 17 forks.
+- **Size:** Silhouette ~9,400 lines (mostly interop definitions for the stable profiler API), source generator ~120,
+  **Silhouette.IL ~735 lines**: an `IlRewriter` on top of **dnlib** (the IL library behind de4dot / dnSpy) plus CorLib
+  type and token resolution. The hard IL work sits on a mature library, which may cover the method-header / branch /
+  exception-clause rewriting listed above. First thing to check in the spike.
+- **Mitigation:** pin versions and keep Silhouette behind a thin internal layer. If it stops, forking or vendoring is
+  realistic; the main ongoing work would be adding new `ICorProfilerInfo` versions as .NET adds them.
+
+### Building for multiple platforms
+
+NativeAOT can't cross-compile between operating systems, but can between architectures on the same OS. So the CI
+matrix is three build jobs plus a pack job (from the NativeAOT docs as remembered; not set up yet):
+
+| Runner | Builds |
+|---|---|
+| windows-latest | win-x64, win-arm64 (needs the MSVC ARM64 build tools) |
+| ubuntu-latest | linux-x64; linux-arm64 and linux-musl-x64/arm64 via the .NET cross-build Docker images (or the free `ubuntu-24.04-arm` runner) |
+| macos-latest | osx-arm64, osx-x64 |
+
+- A final job downloads the artifacts and packs one NuGet with `runtimes/<rid>/native/`; Doppelganger's test
+  launcher picks the right binary for `CORECLR_PROFILER_PATH`.
+- Free on GitHub Actions for a public repo; roughly 60 to 100 lines of YAML, written once.
+- Day to day you only build and debug your own platform locally.
+- **The real ongoing cost is testing, not building:** run the test suite under the profiler on each OS and
+  architecture, on the same three runners. v1 scoped to Windows + Linux x64 keeps this small.
+
+### Pose, and why its approach isn't the way
+
+From memory of tonerdo/pose, not checked:
+
+```csharp
+var shim = Shim.Replace(() => DateTime.Now).With(() => new DateTime(2004, 1, 1));
+PoseContext.Isolate(() => new Sut().Run(), shim);   // in the test, not in production code
+```
+
+- **How:** `Isolate` reads the lambda's IL (`MethodBody.GetILAsByteArray`), emits a `DynamicMethod` copy with every
+  `call` / `callvirt` / `newobj` replaced by a stub. The stub runs a matching shim, or rewrites the callee the same
+  way and calls that copy. The whole call graph reachable from the lambda is rewritten lazily; getters are calls, so
+  `DateTime.Now` works. Call-site rewriting at runtime, a runtime cousin of the interceptor idea.
+- **Why it died:** async (after the first real `await` the builder calls the *original* `MoveNext`, so the rest runs
+  unshimmed), slow (everything reachable, BCL included, runs as emitted copies), methods it can't copy (intrinsics,
+  internal calls, some generic and visibility cases), unmaintained since around 2018 and broken on newer .NET Core.
+- **Could it be fixed for async?** Only by emitting a copy of each state-machine *type* (`TypeBuilder`, same fields,
+  rewritten `MoveNext`, private access via `IgnoresAccessChecksToAttribute`) and creating it from the rewritten stub.
+  The same is needed for lambdas / local functions (`ldftn` closures passed to `Task.Run`, LINQ, events) and
+  iterators, plus a long IL tail (exception filters, ref structs / `Span`, function pointers, generic virtual methods,
+  static constructors, intrinsics). Work started outside the lambda (hosted services, timers, singletons) stays
+  unshimmed. It becomes a runtime recompiler for most of .NET.
+- **One nice property:** isolation comes free, since shims only apply inside each `Isolate` call graph, with no
+  `AsyncLocal`.
+- **Takeaway:** rewriting the callee (profiler) scales better than rewriting call sites: it doesn't matter who calls
+  the method, from which thread or continuation.
+
+### Activation without environment variables
+
+Consumers should never set `CORECLR_*` variables themselves. Three ways to hide them (not verified unless noted):
+
+1. **Self-attach at runtime (preferred, if it works).** .NET can attach a profiler to a running process through the
+   diagnostics port. A module initializer in the test assembly (or Doppelganger.Isolation's first use) attaches the
+   profiler to its own process, then uses `RequestReJIT` to rewrite the mocked methods. No env vars, no relaunch, no
+   runner support needed.
+   - **Verified in Silhouette's source:** commit d45557f "Add support for attach profiler (#46)" (2026-03-22) adds
+     `InitializeForAttach` / `ProfilerAttachComplete`, and its test app **self-attaches**:
+     `DiagnosticsClient.AttachProfiler(...)` on its own PID (`src/TestApp/AttachTest.cs`), then sets an event mask
+     limited to `COR_PRF_ALLOWABLE_AFTER_ATTACH`.
+   - **Catch:** inlining and ReadyToRun can only be disabled at startup (`COR_PRF_DISABLE_INLINING` and
+     `COR_PRF_DISABLE_ALL_NGEN_IMAGES` aren't allowed after attach). What matters is **who calls** the target, not
+     where it's defined:
+     - **Works:** calls from Debug-built (unoptimized) code, which never inlines, including calls to BCL members like
+       `DateTime.Now` or `File.ReadAllText` from your own code under test. The call really reaches the method, so the
+       ReJIT'd body runs. This assumes ReJIT can replace ReadyToRun code after attach (believed yes, as tiered
+       compilation does the same; to verify).
+     - **Not reliable:** calls from optimized code, where a small target may already be inlined into the caller:
+       Release-built production assemblies, NuGet packages, and the BCL calling itself (CoreLib's precompiled code
+       inlines within its own image). ReJIT of the callee can't reach those copies.
+     - Corrected 2026-11-03: an earlier version said BCL members don't work with self-attach at all.
+   - To check in the spike: ReJIT after attach (believed supported on .NET Core 3.0+), and attach timing (the
+     module initializer must run before the code under test calls the targets, or ReJIT covers it).
+   - Needs `Microsoft.Diagnostics.NETCore.Client` (or its IPC protocol) in the package.
+2. **Microsoft.Testing.Platform extension (full capability).** MTP test host controllers relaunch the test host with
+   extra env vars; the Fakes and hang-dump extensions do this. Registered through MSBuild, so consumers only add the
+   NuGet. Works for xUnit v3, MSTest, NUnit and TUnit on MTP. Cost: one extra process start per run. This is the way
+   to get startup flags (no inlining, no ReadyToRun) when the calls come from optimized code (Release builds, packages,
+   the BCL calling itself).
+3. **VSTest data collector (older setups).** An out-of-process data collector can supply env vars for the testhost
+   (how coverage collectors inject their profiler). Usually needs `--collect` or runsettings; whether a package can
+   enable it by itself via `buildTransitive` props is unverified.
+
+**Self-attach from a startup hook (to verify).** A startup hook runs managed code before `Main`, so the profiler
+attaches before almost any app or test code is JIT-compiled.
+- No env vars: besides `DOTNET_STARTUP_HOOKS`, the host is believed to read a `STARTUP_HOOKS` property from
+  runtimeconfig.json, which the package can write from `buildTransitive` targets:
+  `<RuntimeHostConfigurationOption Include="STARTUP_HOOKS" Value="Doppelganger.Isolation.StartupHook" />`. Both MTP
+  and VSTest's testhost run with the test project's runtimeconfig.
+- Targets compiled after attach are rewritten in `JITCompilationStarted`; ReJIT only for the few already compiled, and
+  no race with the first test.
+- If JIT-compilation callbacks are allowed after attach (to verify), the profiler can veto inlining of targets via
+  `JITInlining`, which also covers Release-built project code.
+- Still an attach: startup-only flags stay unavailable, so ReadyToRun-precompiled callers (the BCL calling itself,
+  R2R packages) can still have targets inlined.
+
+**Scope rule (proposed 2026-11-03, not decided; Niklas is unsure): mock calls made from your own code.** Mocking controls what the code under test
+sees, and those calls come from your code: `DateTime.Now`, `File.ReadAllText`, or a non-virtual member of your own
+class, called from your project. Calls a dependency makes internally (the BCL calling itself, a package reading the
+clock) are out of scope; mocking inside a dependency is mocking at the wrong level, and things like time already have
+seams (`TimeProvider`). This is one explainable rule, and it is exactly what self-attach from a startup hook covers.
+
+Plan if the scope rule holds: self-attach from a startup hook, with no env vars and no relaunch. The MTP relaunch mode (startup flags) is not
+needed for v1 and only comes back if the scope rule turns out to be too narrow. VSTest needs nothing extra if the
+runtimeconfig startup hook works there.
+
+### Direction (2026-11-03): profiler over interceptors
+
+Even if we only mock calls made from our own code, interceptors still only reach method calls:
+
+| | Interceptors (hooked test build) | Profiler (self-attach) |
+|---|---|---|
+| Methods: static, sealed, non-virtual, BCL | yes | yes |
+| Properties (`DateTime.Now`, non-virtual properties on your classes) | no | yes |
+| Constructors (`new SmtpClient()` becomes a fake, like Typemock's `Swap.NextInstance`) | no | yes |
+| Method groups / delegates, other generators' output (LoggerMessage, Regex, Razor) | no | yes |
+| Production projects | package + generator + second hooked build | untouched, normal build |
+| What you maintain | C# generator + MSBuild tricks | native profiler (Silhouette), packaging, CI matrix |
+
+Properties decide it: with interceptors `repo.Setup(b => b.Name.Returns("x"))` would compile for virtual properties
+and not for non-virtual ones, an uneven rule, and `DateTime.Now` stays out of reach. Niklas agreed: **the profiler is
+the direction**, pending the spike. The `[Mockable]` interceptor design in section 2 stays as a possible methods-only
+fallback (same test-side API) if the spike says no-go.
+
+Typemock Isolator for comparison (from memory): a CLR profiler enabled by its VS integration or `TMockRunner` on CI;
+`Isolate.Fake.Instance<T>()`, `Isolate.WhenCalled(() => DateTime.Now).WillReturn(...)`,
+`Isolate.Fake.StaticMethods(typeof(X))`, `Isolate.Verify.WasCalledWithAnyArguments(...)`, `[Isolated]` cleanup,
+recursive fakes by default, and `Isolate.Swap.NextInstance<T>().With(fake)` for objects created inside the code under
+test (constructor rewriting). It fakes calls from anywhere, which is the argument for a wider scope than the proposed
+rule.
+
+### Test syntax sketch
+
+Your own classes, non-virtual members included: no new API.
+
+```csharp
+var repo = new Mock<InvoiceRepository>(c => c.New(connectionString));
+repo.Setup(b => b.Load(42).Returns(invoice));    // Load is non-virtual
+repo.Verify(c => c.MarkSent(42), Times.Once);
+```
+
+Statics, **open**. Static classes can't be type arguments (CS0718), so any `XMock<T>` shape breaks for `File`, `Path`
+or `Environment`.
+- `StaticMock<T>` (`new StaticMock<DateTime>()`, `Setup(s => s.Now.Returns(...))`): mirrors `Mock<T>`, but needs
+  generated stand-ins (`StaticMock<Statics.File>`), skipping static classes, or an untyped `typeof`. Niklas: not ideal.
+- `s.DateTime.Now` on one `StaticMock` with generated handle types: Niklas didn't like it.
+- **Proposed:** the real static call in the lambda, Moq 4 shape:
+
+  ```csharp
+  using var statics = new StaticMock();
+  statics.Setup(() => DateTime.Now).Returns(new DateTime(2026, 11, 3));
+  statics.Setup(() => File.ReadAllText(Any<string>())).Returns("template");
+  statics.Setup(() => File.Delete("a.txt")).Throws(new IOException());
+  statics.Verify(() => File.ReadAllText("invoice.txt"), Times.Once);
+  ```
+
+  Works for every static (static classes, structs) with IntelliSense on the real members and nothing generated per
+  type. The generator intercepts the static call in the lambda for matcher positions, as today; while recording, the
+  profiler hook captures the call instead of running it. `Setup<TResult>(Func<TResult>)` keeps `Returns` type checked.
+  Costs: a forgotten `Returns` is no longer a compile error (needs an analyzer rule), and it's a second setup shape
+  next to `Mock<T>` (justified: a static has no instance to hand to the code under test).
+- `using` is needed in every variant: statics are process-wide, so the mock must end its scope; relying on each test
+  having its own ExecutionContext doesn't hold for synchronous tests.
+
+### Spike before committing
+
+Time-boxed, about a week, go/no-go at the end: Silhouette (and Silhouette.IL) on Windows x64, rewrite one
+non-virtual instance method and one static method in a user assembly, dispatch to `MockCore` with `AsyncLocal`, run
+under `dotnet test`, with one parallel and one async test. Activate it by self-attach from a startup hook set
+through runtimeconfig.json; fall back to runsettings env vars only if attach fails. The question it answers: how much native-ish code it took, and how painful crashes were to debug.
+
+---
+
+## Next steps when picking this up
+
+1. Prototype option 3 (MSBuild hooked copies) with a two-project setup: one `[Mockable]` class with a non-virtual
+   method, called from a second project, tested from a third.
+2. Verify the interceptor `is ISimulacrum` dispatch and the documentation-ID member keys.
+3. Then plain class mocking (virtual members + `New(...)` constructors), which is independent of the above.
+4. The profiler spike described in section 3 (about a week, go/no-go), if the differentiator is worth pursuing.
