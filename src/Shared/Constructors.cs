@@ -12,10 +12,11 @@ internal static class Constructors
 {
     /// <summary>
     /// The constructors of <paramref name="type"/> that a class derived from it in <paramref name="within"/> can call,
-    /// with arguments that can be passed boxed.
+    /// with arguments that can be passed boxed. A sealed class, which the isolation profiler hooks, is created as itself,
+    /// so its constructors must be callable from <paramref name="within"/>.
     /// </summary>
     public static ImmutableArray<IMethodSymbol> GetCallable(INamedTypeSymbol type, IAssemblySymbol within)
-        => [.. type.InstanceConstructors.Where(c => IsAccessibleToDerived(c, within) && c.Parameters.All(IsSupported))];
+        => [.. type.InstanceConstructors.Where(c => (type.IsSealed ? ClassMembers.IsMockable(c, within) : IsAccessibleToDerived(c, within)) && c.Parameters.All(IsSupported))];
 
     /// <summary>
     /// Whether a class derived from the member's class in <paramref name="within"/> can use or override it: public and

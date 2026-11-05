@@ -8,7 +8,7 @@ func invoke(invocation, indent)
     for name in invocation.out_parameters
         text = text + indent + "global::System.Runtime.CompilerServices.Unsafe.SkipInit(out " + name + ");\n"
     end
-    execute = "_pipeline.Execute(new global::Simulacra.MethodInvocation(this, " + invocation.method_info + ", [" + invocation.arguments + "]))"
+    execute = "_pipeline.Execute(new global::Simulacra.MethodInvocation(this, " + invocation.method_info + ", [" + invocation.arguments + "]" + (invocation.original ? ", " + invocation.original : "") + "))"
     if !invocation.return_type && invocation.outputs.size == 0
         ret text + indent + execute + ";\n"
     end
@@ -28,11 +28,55 @@ end
 
 namespace Simulacra.Generated
 {
+{{~ if is_sealed ~}}
+    // A sealed class can't be derived from: its factory creates the class itself, and the isolation profiler routes the
+    // calls of its members on that instance into the pipeline
+    [global::System.CodeDom.Compiler.GeneratedCode("Simulacra", "{{ version }}")]
+    internal static class {{ class_name }}
+    {
+{{~ for field in fields ~}}
+        private static readonly global::System.Reflection.MethodInfo {{ field.name }} = global::Simulacra.SimulacrumReflection.{{ field.lookup }}({{ field.interface }}, "{{ field.metadata_name }}", {{ field.arity }}, [{{ field.parameter_types }}]);
+{{~ end ~}}
+
+        private static readonly global::System.Reflection.MethodInfo[] __hooks = [{{ hooks }}];
+
+        internal static object Create(global::Simulacra.SimulacrumConstructor constructor, global::System.Collections.Generic.IEnumerable<global::Simulacra.ISimulacrumBehavior> behaviors)
+        {
+            global::Simulacra.Isolation.SimulacrumHooks.Hook(__hooks);
+            var pipeline = new global::Simulacra.BehaviorPipeline(behaviors);
+            {{ bases }} instance;
+            switch (constructor.Id)
+            {
+{{~ for constructor in constructors ~}}
+                case {{ constructor.id }}:
+                    instance = new {{ bases }}({{ constructor.casts }});
+                    break;
+{{~ end ~}}
+                default:
+                    throw new global::Simulacra.SimulacrumException($"{constructor.Id} is not a constructor of {{ bases }} that the simulacrum can call. The generated simulacrum is out of sync with the class.");
+            }
+
+            global::Simulacra.Isolation.SimulacrumHooks.Register(instance, pipeline);
+            return instance;
+        }
+    }
+{{~ else ~}}
     [global::System.CodeDom.Compiler.GeneratedCode("Simulacra", "{{ version }}")]
     internal sealed class {{ class_name }} : {{ if bases != "" }}{{ bases }}, {{ end }}global::Simulacra.ISimulacrum
     {
 {{~ for field in fields ~}}
         private static readonly global::System.Reflection.MethodInfo {{ field.name }} = global::Simulacra.SimulacrumReflection.{{ field.lookup }}({{ field.interface }}, "{{ field.metadata_name }}", {{ field.arity }}, [{{ field.parameter_types }}]);
+{{~ end ~}}
+{{~ if hooks != "" ~}}
+
+        // Members the class doesn't let a simulacrum override: the isolation profiler routes their calls into the pipeline
+        private static readonly global::System.Reflection.MethodInfo[] __hooks = [{{ hooks }}];
+{{~ end ~}}
+{{~ for original in originals ~}}
+{{~ if for.first ~}}
+
+{{~ end ~}}
+        {{ original }}
 {{~ end ~}}
 
 {{~ if is_class ~}}
@@ -51,6 +95,9 @@ namespace Simulacra.Generated
 
         internal static global::Simulacra.ISimulacrum Create(global::Simulacra.SimulacrumConstructor constructor, global::System.Collections.Generic.IEnumerable<global::Simulacra.ISimulacrumBehavior> behaviors)
         {
+{{~ if hooks != "" ~}}
+            global::Simulacra.Isolation.SimulacrumHooks.Hook(__hooks);
+{{~ end ~}}
             var previous = __pipeline;
             __pipeline = new global::Simulacra.BehaviorPipeline(behaviors);
             try
@@ -98,4 +145,5 @@ namespace Simulacra.Generated
 {{~ end ~}}
 {{~ end ~}}
     }
+{{~ end ~}}
 }

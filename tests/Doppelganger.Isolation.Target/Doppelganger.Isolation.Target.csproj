@@ -8,4 +8,9 @@
     <NoWarn>$(NoWarn);CA1822</NoWarn>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- Lets the tests set up internal members, as production code would for its test project -->
+    <InternalsVisibleTo Include="Doppelganger.Isolation.Tests" />
+  </ItemGroup>
+
 </Project>

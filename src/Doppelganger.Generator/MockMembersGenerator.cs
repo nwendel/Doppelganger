@@ -64,8 +64,9 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
 
         // The Simulacra generator reports types that can't be mocked at the same call, which is a [SimulacrumGenerator] method.
         // An interface with type parameters, as in a generic helper, still gets setup members for its definition
+        var compilation = context.SemanticModel.Compilation;
         if (mocked is not INamedTypeSymbol { TypeKind: TypeKind.Interface or TypeKind.Delegate or TypeKind.Class } @interface
-            || SourceGeneration.Proxyability.Check([mocked], out _) == SourceGeneration.ProxyCheck.Unsupported)
+            || SourceGeneration.Proxyability.Check([mocked], out _, SourceGeneration.Isolation.IsReferenced(compilation)) == SourceGeneration.ProxyCheck.Unsupported)
         {
             return [];
         }
@@ -73,14 +74,13 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
         // A class has all its members, those of base classes included, on its own receiver, and its constructors. One that
         // can't be mocked, or has no constructor to call, is reported by the Simulacra generator. A class with type
         // parameters, as in a generic helper, gets nothing
-        var compilation = context.SemanticModel.Compilation;
         if (@interface.TypeKind == TypeKind.Class)
         {
             return ContainsTypeParameter(@interface)
                 || !compilation.IsSymbolAccessibleWithin(@interface, compilation.Assembly)
                 || SourceGeneration.Constructors.GetCallable(@interface, compilation.Assembly).IsEmpty
                 ? []
-                : [MembersEmitter.Emit(@interface, compilation.Assembly)];
+                : [MembersEmitter.Emit(@interface, compilation)];
         }
 
         // Members of base interfaces are generated on their own receivers, which IMockedMembers<T> converts to. A
@@ -90,7 +90,7 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
         return [.. (@interface.TypeKind == TypeKind.Delegate ? [] : @interface.AllInterfaces).Prepend(@interface)
             .Select(static i => ContainsTypeParameter(i) ? i.OriginalDefinition : i)
             .Where(i => compilation.IsSymbolAccessibleWithin(i, compilation.Assembly))
-            .Select(i => MembersEmitter.Emit(i, compilation.Assembly))];
+            .Select(i => MembersEmitter.Emit(i, compilation))];
     }
 
     private static bool ContainsTypeParameter(ITypeSymbol type) => type switch

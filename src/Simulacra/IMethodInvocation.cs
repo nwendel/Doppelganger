@@ -38,4 +38,17 @@ public interface IMethodInvocation
     /// Creates a return that makes the call throw <paramref name="exception"/>.
     /// </summary>
     IMethodReturn CreateExceptionReturn(Exception exception);
+
+    /// <summary>
+    /// Whether <see cref="CallOriginal"/> can run the class's own implementation: a call of a class member that has
+    /// one, made on a simulacrum that derives from the class or on an instance the isolation profiler hooks. Interface
+    /// members, abstract members and generic or by-reference members of a derived simulacrum have none.
+    /// </summary>
+    bool CanCallOriginal => false;
+
+    /// <summary>
+    /// Runs the class's own implementation of the member with the current arguments, and returns its result, or the
+    /// exception it threw. Throws <see cref="NotSupportedException"/> when <see cref="CanCallOriginal"/> is false.
+    /// </summary>
+    IMethodReturn CallOriginal() => throw new NotSupportedException($"{Method.Name} has no original implementation to call.");
 }

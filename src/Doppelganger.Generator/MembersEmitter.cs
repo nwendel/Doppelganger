@@ -25,13 +25,14 @@ internal static class MembersEmitter
     /// Emits the members of <paramref name="interface"/>: a generic extension block for a generic interface
     /// definition, or one for exactly the given construction, such as <c>IRepository&lt;Customer, int&gt;</c>.
     /// </summary>
-    public static GeneratedSource Emit(INamedTypeSymbol @interface, IAssemblySymbol within)
+    public static GeneratedSource Emit(INamedTypeSymbol @interface, Compilation compilation)
     {
+        var within = compilation.Assembly;
         var className = GetClassName(@interface);
         var interfaceTypeParameters = GetTypeParameters(@interface);
         var members = new List<object>();
         var callbacks = new List<CallbackModel>();
-        foreach (var (member, suffix) in GetSupportedMembers(@interface, within))
+        foreach (var (member, suffix) in GetSupportedMembers(@interface, compilation))
         {
             members.Add(member switch
             {
@@ -70,10 +71,11 @@ internal static class MembersEmitter
     /// The type a generated setup member of <paramref name="interface"/> returns for <paramref name="member"/>, a method
     /// or an indexer, or null when it gets none. Interceptors of setup member calls declare the same type.
     /// </summary>
-    internal static string? GetSetupType(INamedTypeSymbol @interface, ISymbol member, IAssemblySymbol within)
+    internal static string? GetSetupType(INamedTypeSymbol @interface, ISymbol member, Compilation compilation)
     {
+        var within = compilation.Assembly;
         var definition = member is IMethodSymbol method ? method.ConstructedFrom : member;
-        foreach (var (supported, suffix) in GetSupportedMembers(@interface, within))
+        foreach (var (supported, suffix) in GetSupportedMembers(@interface, compilation))
         {
             if (!IsSameOrOverride(supported, definition))
             {
@@ -106,8 +108,10 @@ internal static class MembersEmitter
     /// <summary>
     /// The members that get a setup member, with the suffix that tells apart the callback delegates of overloads.
     /// </summary>
-    private static IEnumerable<(ISymbol Member, string Suffix)> GetSupportedMembers(INamedTypeSymbol @interface, IAssemblySymbol within)
+    private static IEnumerable<(ISymbol Member, string Suffix)> GetSupportedMembers(INamedTypeSymbol @interface, Compilation compilation)
     {
+        var within = compilation.Assembly;
+
         // A delegate is mocked as its Invoke method
         if (@interface is { TypeKind: TypeKind.Delegate, DelegateInvokeMethod: { } invoke })
         {
@@ -120,9 +124,10 @@ internal static class MembersEmitter
         }
 
         // A class has setup members for the members its simulacrum overrides that are mockable, those of base classes
-        // included, as they are mocked through the class: overriding them is decided per class
+        // included, as they are mocked through the class: overriding them is decided per class. With the isolation
+        // package, the members the profiler hooks too
         List<ISymbol> candidates = @interface.TypeKind == TypeKind.Class
-            ? [.. SourceGeneration.ClassMembers.Get(@interface, within).Where(static m => m.Kind == SourceGeneration.ClassMemberKind.Mockable).Select(static m => m.Member)]
+            ? [.. SourceGeneration.ClassMembers.Get(@interface, within, SourceGeneration.Isolation.IsReferenced(compilation)).Where(static m => m.Kind is SourceGeneration.ClassMemberKind.Mockable or SourceGeneration.ClassMemberKind.Hooked).Select(static m => m.Member)]
             : [.. @interface.GetMembers().Where(static m => !m.IsStatic && m.IsAbstract)];
 
         var overloaded = candidates.OfType<IMethodSymbol>().GroupBy(static m => m.Name).Where(static g => g.Count() > 1).Select(static g => g.Key).ToImmutableHashSet();
@@ -172,8 +177,8 @@ internal static class MembersEmitter
     }
 
     /// <summary>
-    /// Whether a property can be set up as a getter and as a setter: an interface's accessors, or the public accessors a
-    /// class's simulacrum overrides. Init accessors are not set up.
+    /// Whether a property can be set up as a getter and as a setter: an interface's accessors, or the accessors a class's
+    /// simulacrum overrides or hooks that the test can call. Init accessors are not set up.
     /// </summary>
     private static (bool CanGet, bool CanSet) GetAccessors(IPropertySymbol property, INamedTypeSymbol type, IAssemblySymbol within)
     {
@@ -183,8 +188,8 @@ internal static class MembersEmitter
         }
 
         return (
-            SourceGeneration.ClassMembers.GetAccessor(property, getter: true, within) is { DeclaredAccessibility: Accessibility.Public },
-            SourceGeneration.ClassMembers.GetAccessor(property, getter: false, within) is { DeclaredAccessibility: Accessibility.Public, IsInitOnly: false });
+            SourceGeneration.ClassMembers.GetAccessor(property, getter: true, within) is { } getter && SourceGeneration.ClassMembers.IsMockable(getter, within),
+            SourceGeneration.ClassMembers.GetAccessor(property, getter: false, within) is { IsInitOnly: false } setter && SourceGeneration.ClassMembers.IsMockable(setter, within));
     }
 
     // A call is bound to the member the class or a base class declares, and the setup member to the override that the

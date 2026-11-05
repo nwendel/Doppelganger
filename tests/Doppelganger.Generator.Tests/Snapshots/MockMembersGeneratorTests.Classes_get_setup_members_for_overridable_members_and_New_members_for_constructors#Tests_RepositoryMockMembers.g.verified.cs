@@ -19,6 +19,9 @@ namespace Doppelganger
             public global::Doppelganger.ISetup<int, global::System.Func<int>, global::System.Action, global::System.Func<global::System.Exception>> Count()
                 => global::Doppelganger.Generated.MockSupport.Method<global::Tests.Repository, int, global::System.Func<int>, global::System.Action, global::System.Func<global::System.Exception>>(__members, static x => { x.Count(); }, global::Doppelganger.Generated.ResultKind.Value, "Repository.Count");
 
+            public global::Doppelganger.ISetup<int, global::System.Func<int>, global::System.Action, global::System.Func<global::System.Exception>> InternalVirtual()
+                => global::Doppelganger.Generated.MockSupport.Method<global::Tests.Repository, int, global::System.Func<int>, global::System.Action, global::System.Func<global::System.Exception>>(__members, static x => { x.InternalVirtual(); }, global::Doppelganger.Generated.ResultKind.Value, "Repository.InternalVirtual");
+
             public global::Doppelganger.IPropertySetup<string?> Title => global::Doppelganger.Generated.MockSupport.Property<global::Tests.Repository, string?>(__members, static x => _ = x.Title, static x => x.Title = default!, "Repository.Title");
 
             public global::Doppelganger.ISetup<string, global::System.Func<string>, global::System.Action, global::System.Func<global::System.Exception>> Code => global::Doppelganger.Generated.MockSupport.PropertyGetter<global::Tests.Repository, string>(__members, static x => _ = x.Code);

@@ -13,4 +13,10 @@ internal sealed record InvocationModel(
     string Arguments,
     IReadOnlyList<string> OutParameters,
     IReadOnlyList<OutputModel> Outputs,
-    string? ReturnType);
+    string? ReturnType)
+{
+    /// <summary>
+    /// The field holding the delegate that runs the class's own implementation, for an override that has one.
+    /// </summary>
+    public string? Original { get; init; }
+}

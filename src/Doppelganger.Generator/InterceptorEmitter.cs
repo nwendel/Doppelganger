@@ -67,7 +67,7 @@ internal static class InterceptorEmitter
 
         var receiverInterface = generic ? declaring.OriginalDefinition : declaring;
         var member = generic ? target.OriginalDefinition : target;
-        if (MembersEmitter.GetSetupType(receiverInterface, member, model.Compilation.Assembly) is not { } setupType
+        if (MembersEmitter.GetSetupType(receiverInterface, member, model.Compilation) is not { } setupType
             || model.GetInterceptableLocation(invocation, cancellationToken) is not { } location)
         {
             return null;

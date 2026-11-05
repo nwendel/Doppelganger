@@ -7,7 +7,7 @@ namespace Simulacra;
 /// </summary>
 public static class Simulacrum
 {
-    private static readonly ConcurrentDictionary<TypeSetKey, Func<SimulacrumConstructor?, IEnumerable<ISimulacrumBehavior>, ISimulacrum>> _factories = new();
+    private static readonly ConcurrentDictionary<TypeSetKey, Func<SimulacrumConstructor?, IEnumerable<ISimulacrumBehavior>, object>> _factories = new();
 
     /// <summary>
     /// Creates a simulacrum of the interface <typeparamref name="T"/>, or of the delegate type <typeparamref name="T"/>:
@@ -26,7 +26,8 @@ public static class Simulacrum
     /// <summary>
     /// Creates a simulacrum of the class <typeparamref name="T"/>: a class derived from it, whose overridable members go
     /// through the pipeline, created with the base constructor and arguments <paramref name="constructor"/> names. The
-    /// pipeline is in place before the base constructor runs, so the virtual calls it makes go through it too.
+    /// pipeline is in place before the base constructor runs, so the virtual calls it makes go through it too. With the
+    /// isolation profiler, non-overridable members go through the pipeline too, and a sealed class is created as itself.
     /// </summary>
     [SimulacrumGenerator(ConstructorArguments = true)]
     public static T Create<T>(SimulacrumConstructor constructor, params IEnumerable<ISimulacrumBehavior> behaviors)
@@ -55,7 +56,7 @@ public static class Simulacrum
     /// type, the simulacrum has a public <c>Invoke</c> method with the delegate's signature.
     /// </summary>
     public static ISimulacrum Create(IEnumerable<Type> interfaces, IEnumerable<ISimulacrumBehavior> behaviors)
-        => Create(interfaces, null, behaviors);
+        => (ISimulacrum)Create(interfaces, null, behaviors);
 
     /// <summary>
     /// Called by generated code to register the factory for a simulacrum of interfaces or of a delegate type.
@@ -73,9 +74,11 @@ public static class Simulacrum
 
     /// <summary>
     /// Called by generated code to register the factory for a simulacrum of a class, which takes the constructor to run.
+    /// It returns the simulacrum: a class derived from the class, or for a sealed class hooked by the isolation profiler,
+    /// an instance of the class itself.
     /// </summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    public static void Register(Type[] types, Func<SimulacrumConstructor, IEnumerable<ISimulacrumBehavior>, ISimulacrum> factory)
+    public static void Register(Type[] types, Func<SimulacrumConstructor, IEnumerable<ISimulacrumBehavior>, object> factory)
     {
         ArgumentNullException.ThrowIfNull(types);
         ArgumentNullException.ThrowIfNull(factory);
@@ -85,7 +88,7 @@ public static class Simulacrum
             : throw new SimulacrumException($"{TypeSetKey.Create(types)} is a class, so it is created with one of its constructors, its parameterless one included: call Create<T>(SimulacrumConstructor, behaviors)."));
     }
 
-    private static ISimulacrum Create(IEnumerable<Type> types, SimulacrumConstructor? constructor, IEnumerable<ISimulacrumBehavior> behaviors)
+    private static object Create(IEnumerable<Type> types, SimulacrumConstructor? constructor, IEnumerable<ISimulacrumBehavior> behaviors)
     {
         ArgumentNullException.ThrowIfNull(types);
         ArgumentNullException.ThrowIfNull(behaviors);
@@ -113,10 +116,11 @@ public static class Simulacrum
                 throw new ArgumentException("At least one interface type must be provided", nameof(types));
             }
 
-            // A delegate type or a class is simulated on its own; anything else must be a set of interfaces
-            if (!(set is [{ IsClass: true } single] && (typeof(Delegate).IsAssignableFrom(single) || !single.IsSealed)) && set.FirstOrDefault(static t => !t.IsInterface) is { } notInterface)
+            // A delegate type or a class is simulated on its own; anything else must be a set of interfaces. Whether a
+            // sealed class can be is the generator's to check: only the isolation profiler can hook it
+            if (set is not [{ IsClass: true }] && set.FirstOrDefault(static t => !t.IsInterface) is { } notInterface)
             {
-                throw new ArgumentException($"{notInterface.FullName} is not an interface, a delegate type or a class that can be derived from on its own", nameof(types));
+                throw new ArgumentException($"{notInterface.FullName} is not an interface, or a delegate type or class on its own", nameof(types));
             }
 
             Array.Sort(set, static (x, y) => string.CompareOrdinal(x.AssemblyQualifiedName, y.AssemblyQualifiedName));

@@ -40,6 +40,14 @@ var calculator = Stub.Of<ICalculator>();   // ICalculatorSimulacrum is generated
   runs the constructor the token names by documentation comment ID, with its arguments. A factory that passes a
   constructor on is marked `[SimulacrumGenerator(ConstructorArguments = true)]`; any other is a compile error for a class. The pipeline is handed over through a thread-static
   before the base constructor runs, so the virtual calls a constructor makes go through it.
+- A behavior can run a class member's own implementation with `invocation.CallOriginal()`, when
+  `invocation.CanCallOriginal` is true: the generator writes a base call for each override, so it allocates nothing.
+  Abstract members, generic methods and members with `ref` or `out` parameters have none, nor do interface members.
+- With `Simulacra.Isolation` referenced (shipped in the Doppelganger.Isolation package), a class simulacrum also routes
+  the members it can't override into its pipeline: non-virtual and sealed instance members, through a profiler that
+  attaches itself at startup and rewrites them when the simulacrum is first created. A sealed class can then be
+  simulated too: its factory creates the class itself and registers the instance with its pipeline. Both generators look
+  for the `Simulacra.Isolation.SimulacrumHooks` type to tell whether it is referenced.
 - A single delegate type works too: `Simulacrum.Create<Func<int, string>>(...)` returns a delegate whose calls go
   through the pipeline as calls of the delegate type's `Invoke` method, which the generated class implements publicly.
 - Each call becomes an `IMethodInvocation` that runs through the simulacrum's `BehaviorPipeline`. A behavior either returns

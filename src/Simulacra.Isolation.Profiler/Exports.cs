@@ -1,15 +1,15 @@
 using System.Runtime.InteropServices;
 using Silhouette;
 
-namespace Doppelganger.Isolation.Profiler;
+namespace Simulacra.Isolation.Profiler;
 
 /// <summary>
-/// What Doppelganger.Isolation calls after attaching: the profiler is already loaded in the process, so the managed
+/// What Simulacra.Isolation calls after attaching: the profiler is already loaded in the process, so the managed
 /// side loads the same library again and calls these exports directly.
 /// </summary>
 internal static unsafe class Exports
 {
-    [UnmanagedCallersOnly(EntryPoint = "doppelganger_set_hooks")]
+    [UnmanagedCallersOnly(EntryPoint = "simulacra_set_hooks")]
     public static int SetHooks(nint shouldIntercept, nint intercept)
     {
         if (IsolationProfiler.Instance is not { } profiler)
@@ -21,7 +21,7 @@ internal static unsafe class Exports
         return HResult.S_OK;
     }
 
-    [UnmanagedCallersOnly(EntryPoint = "doppelganger_rewrite")]
+    [UnmanagedCallersOnly(EntryPoint = "simulacra_rewrite")]
     public static int Rewrite(char* modulePath, int modulePathLength, int methodToken, int methodId)
     {
         if (IsolationProfiler.Instance is not { } profiler)
@@ -36,7 +36,7 @@ internal static unsafe class Exports
         return Task.Run(() => profiler.Rewrite(path, methodToken, methodId)).Result;
     }
 
-    [UnmanagedCallersOnly(EntryPoint = "doppelganger_last_error")]
+    [UnmanagedCallersOnly(EntryPoint = "simulacra_last_error")]
     public static int LastError(char* buffer, int bufferLength)
     {
         var error = IsolationProfiler.Instance?.LastError ?? string.Empty;

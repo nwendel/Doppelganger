@@ -3,6 +3,7 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <IsPackable>false</IsPackable>
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
   </PropertyGroup>
 
   <ItemGroup>
@@ -12,16 +13,25 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Using Include="Doppelganger.Arguments" Static="true" />
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <!-- What the Doppelganger and Doppelganger.Isolation packages bring a consumer: Doppelganger with its generators and
+       analyzer, and Simulacra.Isolation, which the Doppelganger.Isolation package packs. Analyzers do not flow through
+       project references, so they are referenced here directly -->
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Doppelganger.Isolation\Doppelganger.Isolation.csproj" />
+    <ProjectReference Include="..\..\src\Doppelganger\Doppelganger.csproj" />
+    <ProjectReference Include="..\..\src\Simulacra.Isolation\Simulacra.Isolation.csproj" />
+    <ProjectReference Include="..\..\src\Simulacra.Generator\Simulacra.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\src\Doppelganger.Generator\Doppelganger.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\src\Doppelganger.Analyzers\Doppelganger.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\Doppelganger.Isolation.Target\Doppelganger.Isolation.Target.csproj" />
   </ItemGroup>
 
-  <!-- What the Doppelganger.Isolation package brings to a consumer, as the project reference does not. This is the
-       only setup: no runsettings, no environment variables -->
+  <!-- The packages' build targets, as the project references do not bring them. This is the only setup: no runsettings,
+       no environment variables -->
+  <Import Project="..\..\src\Doppelganger\buildTransitive\Doppelganger.targets" />
   <Import Project="..\..\src\Doppelganger.Isolation\buildTransitive\Doppelganger.Isolation.targets" />
 
 </Project>

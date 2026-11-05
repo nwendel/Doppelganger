@@ -1,0 +1,193 @@
+using System.Collections.Concurrent;
+using System.Collections.Immutable;
+using System.ComponentModel;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+
+namespace Simulacra.Isolation;
+
+/// <summary>
+/// Routes calls of class members a simulacrum can't override into its pipeline. Generated simulacra hook the members
+/// when they are first created; the profiler then puts a prologue in front of each, which calls back here on every
+/// call. A call on a simulacrum (a class derived from the mocked one, or an instance of a sealed class created by its
+/// factory) becomes an <see cref="IMethodInvocation"/> run through that simulacrum's pipeline; a call on any other
+/// instance runs the real method.
+/// </summary>
+/// <remarks>
+/// The Simulacra and Doppelganger generators look for this type to tell whether the isolation package is referenced.
+/// </remarks>
+[EditorBrowsable(EditorBrowsableState.Never)]
+public static class SimulacrumHooks
+{
+    private static readonly ConcurrentDictionary<MethodBase, HookedMethod> _byMethod = new();
+    private static readonly ConcurrentDictionary<int, HookedMethod> _byId = new();
+    private static readonly ConditionalWeakTable<object, HookedInstance> _instances = [];
+    private static readonly Lock _rewriteLock = new();
+
+    // Set while CallOriginal runs a hooked method on purpose: the prologue then lets that one call through
+    [ThreadStatic]
+    private static (object? Instance, int Id) _bypass;
+
+    /// <summary>
+    /// Called by generated simulacra: makes the profiler rewrite <paramref name="methods"/>, once each, so their calls
+    /// on simulacra go through the pipeline.
+    /// </summary>
+    public static void Hook(MethodInfo[] methods)
+    {
+        ArgumentNullException.ThrowIfNull(methods);
+
+        foreach (var method in methods)
+        {
+            GetOrRewrite(method).ForSimulacra = true;
+        }
+    }
+
+    /// <summary>
+    /// Called by the generated factory of a sealed class: makes calls of hooked members on <paramref name="instance"/>,
+    /// a real instance of the class, go through <paramref name="pipeline"/>. Returns the simulacrum that stands for it in
+    /// invocations.
+    /// </summary>
+    public static ISimulacrum Register(object instance, BehaviorPipeline pipeline)
+    {
+        ArgumentNullException.ThrowIfNull(instance);
+        ArgumentNullException.ThrowIfNull(pipeline);
+
+        var hooked = new HookedInstance(pipeline);
+        _instances.AddOrUpdate(instance, hooked);
+        return hooked;
+    }
+
+    internal static HookedMethod GetOrRewrite(MethodBase method)
+    {
+        if (_byMethod.TryGetValue(method, out var hooked))
+        {
+            return hooked;
+        }
+
+        if (method.IsAbstract || method.ContainsGenericParameters || method.GetParameters().Any(static p => p.ParameterType.IsByRef))
+        {
+            throw new ArgumentException($"{method.DeclaringType}.{method.Name} can't be hooked: only non-generic methods with a body and no by-reference parameters can.", nameof(method));
+        }
+
+        lock (_rewriteLock)
+        {
+            if (!_byMethod.TryGetValue(method, out hooked))
+            {
+                hooked = new HookedMethod(_byId.Count + 1, method);
+                ProfilerBridge.Rewrite(method, hooked.Id);
+                _byId[hooked.Id] = hooked;
+                _byMethod[method] = hooked;
+            }
+
+            return hooked;
+        }
+    }
+
+    // Called from the prologue the profiler puts in front of every hooked method, on every call from any code. Kept
+    // cheap: a dictionary lookup and a type check for a call on an instance that isn't a simulacrum
+    internal static bool ShouldIntercept(int id, object? instance)
+    {
+        if (!_byId.TryGetValue(id, out var method))
+        {
+            return false;
+        }
+
+        if (_bypass.Id == id && ReferenceEquals(_bypass.Instance, instance))
+        {
+            _bypass = default;
+            return false;
+        }
+
+        return method.FindReplacement(instance) is not null
+            || (method.ForSimulacra && instance is not null && FindSimulacrum(instance) is not null);
+    }
+
+    internal static object? Intercept(int id, object? instance, object?[] arguments)
+    {
+        var method = _byId[id];
+        if (method.FindReplacement(instance) is { } replacement)
+        {
+            return replacement.Invoke(instance, arguments);
+        }
+
+        var (simulacrum, pipeline) = FindSimulacrum(instance!) ?? throw new InvalidOperationException($"{method.Method.Name} was intercepted, but its instance is no longer a simulacrum.");
+        var invocation = new MethodInvocation(simulacrum, (MethodInfo)method.Method, arguments, (_, originalArguments) => CallOriginal(instance!, method, originalArguments));
+        return pipeline.Execute(invocation).ReturnValue;
+    }
+
+    // Runs the hooked method itself, with the prologue letting this one call through
+    private static object? CallOriginal(object instance, HookedMethod method, object?[] arguments)
+    {
+        _bypass = (instance, method.Id);
+        try
+        {
+            return method.Method.Invoke(instance, arguments);
+        }
+        finally
+        {
+            _bypass = default;
+        }
+    }
+
+    // A class derived from the mocked one carries its pipeline; an instance of a sealed class was registered with one.
+    // A derived simulacrum's pipeline is in place before its base constructor runs, so calls from there go through it
+    private static (ISimulacrum Simulacrum, BehaviorPipeline Pipeline)? FindSimulacrum(object instance)
+    {
+        if (instance is ISimulacrum simulacrum)
+        {
+            return (simulacrum, new BehaviorPipeline(simulacrum.Behaviors));
+        }
+
+        return _instances.TryGetValue(instance, out var hooked) ? (hooked, hooked.Pipeline) : null;
+    }
+
+    /// <summary>
+    /// A rewritten method: whether generated simulacra hook it, and the spike's replacements for statics and
+    /// constructors, which are on hold.
+    /// </summary>
+    internal sealed class HookedMethod(int id, MethodBase method)
+    {
+        private ImmutableList<Replacement> _replacements = [];
+
+        public int Id { get; } = id;
+
+        public MethodBase Method { get; } = method;
+
+        public bool ForSimulacra { get; set; }
+
+        public Replacement? FindReplacement(object? instance)
+        {
+            var replacements = _replacements;
+
+            // The latest replacement wins
+            for (var i = replacements.Count - 1; i >= 0; i--)
+            {
+                if (replacements[i].Matches(instance))
+                {
+                    return replacements[i];
+                }
+            }
+
+            return null;
+        }
+
+        public void Add(Replacement replacement) => ImmutableInterlocked.Update(ref _replacements, static (list, item) => list.Add(item), replacement);
+
+        public void Remove(Replacement replacement) => ImmutableInterlocked.Update(ref _replacements, static (list, item) => list.Remove(item), replacement);
+    }
+
+    internal sealed record Replacement(object? Instance, AsyncLocal<bool>? Scope, Func<object?, object?[], object?> Invoke)
+    {
+        public bool Matches(object? instance) => Scope is not null ? Scope.Value : ReferenceEquals(Instance, instance);
+    }
+
+    /// <summary>
+    /// Stands for an instance of a sealed class in its invocations, and holds its pipeline.
+    /// </summary>
+    private sealed class HookedInstance(BehaviorPipeline pipeline) : ISimulacrum
+    {
+        public BehaviorPipeline Pipeline { get; } = pipeline;
+
+        public IList<ISimulacrumBehavior> Behaviors => Pipeline.Behaviors;
+    }
+}

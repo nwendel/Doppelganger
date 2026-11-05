@@ -4,16 +4,16 @@ using dnlib.DotNet.Emit;
 using Silhouette;
 using Silhouette.IL;
 
-namespace Doppelganger.Isolation.Profiler;
+namespace Simulacra.Isolation.Profiler;
 
 /// <summary>
-/// Rewrites the methods Doppelganger.Isolation asks for, through ReJIT, with one fixed prologue:
+/// Rewrites the methods Simulacra.Isolation asks for, through ReJIT, with one fixed prologue:
 /// <code>
 /// if (ShouldIntercept(id, this)) return (TResult)Intercept(id, this, new object[] { arg0, arg1, ... });
 /// // original body
 /// </code>
-/// Both hooks are managed methods in Doppelganger.Isolation, called through function pointers it hands over, so the
-/// rewritten module needs no reference to Doppelganger. All decisions (which instance, which replacement) are made by
+/// Both hooks are managed methods in Simulacra.Isolation, called through function pointers it hands over, so the
+/// rewritten module needs no reference to Simulacra. All decisions (which instance, which replacement) are made by
 /// the hooks; the profiler only rewrites.
 /// </summary>
 [Profiler("5D0B4A3E-8F0C-4C3B-9C55-7E2B1D3C9A61")]

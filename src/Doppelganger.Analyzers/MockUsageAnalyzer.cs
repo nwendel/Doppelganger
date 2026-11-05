@@ -16,8 +16,12 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
     private const string _mockName = "Doppelganger.Mock<T>";
     private const string _httpClientMockName = "Doppelganger.HttpClientMock";
     private const string _argumentsName = "Doppelganger.Arguments";
+    private const string _mockedMembersName = "Doppelganger.IMockedMembers<T>";
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [DoppelgangerDiagnostics.LambdaNotExpression, DoppelgangerDiagnostics.MatcherOutsideLambda];
+    // Simulacra.Isolation, which Doppelganger.Isolation packs; the generators look for the same type
+    private const string _isolationHooksName = "Simulacra.Isolation.SimulacrumHooks";
+
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [DoppelgangerDiagnostics.LambdaNotExpression, DoppelgangerDiagnostics.MatcherOutsideLambda, DoppelgangerDiagnostics.NotOverridable];
 
     public override void Initialize(AnalysisContext context)
     {
@@ -26,6 +30,51 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
         context.RegisterSyntaxNodeAction(Analyze, SyntaxKind.InvocationExpression);
+        context.RegisterSyntaxNodeAction(AnalyzeMemberAccess, SyntaxKind.SimpleMemberAccessExpression);
+    }
+
+    // A class mock has no setup member for a member it can't override, so the call doesn't compile. Without
+    // Doppelganger.Isolation that is a non-virtual or sealed member, which the error alone doesn't explain
+    private static void AnalyzeMemberAccess(SyntaxNodeAnalysisContext context)
+    {
+        var access = (MemberAccessExpressionSyntax)context.Node;
+        if (context.SemanticModel.GetSymbolInfo(access, context.CancellationToken) is not { Symbol: null, CandidateSymbols.IsEmpty: true }
+            || context.SemanticModel.GetTypeInfo(access.Expression, context.CancellationToken).Type is not INamedTypeSymbol { TypeArguments.Length: 1 } receiver
+            || receiver.TypeArguments[0] is not INamedTypeSymbol { TypeKind: TypeKind.Class } mocked
+            || receiver.OriginalDefinition.ToDisplayString() != _mockedMembersName
+            || context.Compilation.GetTypeByMetadataName(_isolationHooksName) is not null)
+        {
+            return;
+        }
+
+        var name = access.Name.Identifier.ValueText;
+        var member = GetHierarchy(mocked)
+            .SelectMany(t => t.GetMembers())
+            .FirstOrDefault(m => !m.IsStatic
+                && m.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal or Accessibility.ProtectedOrInternal
+                && (name == "Indexer" ? m is IPropertySymbol { IsIndexer: true } : m.Name == name && m is IMethodSymbol { MethodKind: MethodKind.Ordinary } or IPropertySymbol or IEventSymbol));
+
+        var reason = member switch
+        {
+            null => null,
+            _ when mocked.IsSealed => $"a member of the sealed class '{mocked.Name}'",
+            { IsSealed: true } => "sealed",
+            { IsVirtual: false, IsAbstract: false, IsOverride: false } => "not virtual",
+            _ => null,
+        };
+
+        if (reason is not null)
+        {
+            context.ReportDiagnostic(Diagnostic.Create(DoppelgangerDiagnostics.NotOverridable, access.Name.GetLocation(), name, reason));
+        }
+    }
+
+    private static IEnumerable<INamedTypeSymbol> GetHierarchy(INamedTypeSymbol type)
+    {
+        for (INamedTypeSymbol? current = type; current is { SpecialType: not SpecialType.System_Object }; current = current.BaseType)
+        {
+            yield return current;
+        }
     }
 
     private static void Analyze(SyntaxNodeAnalysisContext context)

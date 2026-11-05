@@ -11,9 +11,10 @@
     <Project Path="src/Doppelganger.Generator/Doppelganger.Generator.csproj" />
     <Project Path="src/Doppelganger.HttpClient/Doppelganger.HttpClient.csproj" />
     <Project Path="src/Doppelganger.Isolation/Doppelganger.Isolation.csproj" />
-    <Project Path="src/Doppelganger.Isolation.Profiler/Doppelganger.Isolation.Profiler.csproj" />
     <Project Path="src/Simulacra/Simulacra.csproj" />
     <Project Path="src/Simulacra.Generator/Simulacra.Generator.csproj" />
+    <Project Path="src/Simulacra.Isolation/Simulacra.Isolation.csproj" />
+    <Project Path="src/Simulacra.Isolation.Profiler/Simulacra.Isolation.Profiler.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Doppelganger.Analyzers.Tests/Doppelganger.Analyzers.Tests.csproj" />

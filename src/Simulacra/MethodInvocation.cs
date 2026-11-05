@@ -8,8 +8,18 @@ namespace Simulacra;
 public sealed class MethodInvocation : IMethodInvocation
 {
     private readonly object?[] _arguments;
+    private readonly Func<ISimulacrum, object?[], object?>? _original;
 
     public MethodInvocation(ISimulacrum target, MethodInfo method, object?[] arguments)
+        : this(target, method, arguments, null)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="MethodInvocation"/> class for a call that can run the class's own
+    /// implementation: <paramref name="original"/> gets the target and the arguments and returns the result.
+    /// </summary>
+    public MethodInvocation(ISimulacrum target, MethodInfo method, object?[] arguments, Func<ISimulacrum, object?[], object?>? original)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(method);
@@ -18,6 +28,7 @@ public sealed class MethodInvocation : IMethodInvocation
         Target = target;
         Method = method;
         _arguments = arguments;
+        _original = original;
     }
 
     public ISimulacrum Target { get; }
@@ -25,6 +36,8 @@ public sealed class MethodInvocation : IMethodInvocation
     public MethodInfo Method { get; }
 
     public IReadOnlyList<object?> Arguments => _arguments;
+
+    public bool CanCallOriginal => _original is not null;
 
     public IMethodReturn CreateValueReturn(object? returnValue)
         => new MethodReturn(returnValue, null, (object?[])_arguments.Clone());
@@ -44,6 +57,30 @@ public sealed class MethodInvocation : IMethodInvocation
     {
         ArgumentNullException.ThrowIfNull(exception);
         return new MethodReturn(null, exception, (object?[])_arguments.Clone());
+    }
+
+    public IMethodReturn CallOriginal()
+    {
+        if (_original is null)
+        {
+            throw new NotSupportedException($"{Method.DeclaringType?.Name}.{Method.Name} has no original implementation to call.");
+        }
+
+        var arguments = (object?[])_arguments.Clone();
+        try
+        {
+            return new MethodReturn(_original(Target, arguments), null, arguments);
+        }
+        catch (TargetInvocationException exception) when (exception.InnerException is not null)
+        {
+            return new MethodReturn(null, exception.InnerException, arguments);
+        }
+#pragma warning disable CA1031 // The original's exception is the call's result, as for any other behavior
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            return new MethodReturn(null, exception, arguments);
+        }
     }
 
     public override string ToString()

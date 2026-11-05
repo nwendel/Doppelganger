@@ -47,7 +47,7 @@ public sealed class SimulacraGenerator : IIncrementalGenerator
         // where it is passed, rather than failing when the simulacrum is created
         // A marked constructor takes the type arguments of the type it creates
         var typeArguments = method.MethodKind == MethodKind.Constructor ? method.ContainingType.TypeArguments : method.TypeArguments;
-        switch (SourceGeneration.Proxyability.Check(typeArguments, out var reason))
+        switch (SourceGeneration.Proxyability.Check(typeArguments, out var reason, SourceGeneration.Isolation.IsReferenced(context.SemanticModel.Compilation)))
         {
             case SourceGeneration.ProxyCheck.Deferred:
                 if (GetUnmarkedTypeParameter(method, typeArguments) is not { } unmarked)
@@ -201,7 +201,9 @@ public sealed class SimulacraGenerator : IIncrementalGenerator
         {
             var @interface = @class.AllInterfaces.FirstOrDefault(i => compilation.IsSymbolAccessibleWithin(i, compilation.Assembly));
             var hint = @interface is null
-                ? "give it a public or protected constructor, or an internal one with [InternalsVisibleTo] for this assembly"
+                ? @class.IsSealed
+                    ? "give it a public constructor, or an internal one with [InternalsVisibleTo] for this assembly"
+                    : "give it a public or protected constructor, or an internal one with [InternalsVisibleTo] for this assembly"
                 : $"use an interface it implements instead, such as '{@interface.ToDisplayString()}'";
             return new DiagnosticInfo(SimulacraDiagnostics.NoCallableConstructor, location, new[] { @class.ToDisplayString(), hint }.ToEquatableArray());
         }

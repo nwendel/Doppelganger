@@ -328,6 +328,125 @@ public class ClassMockTests
         Assert.Contains("it is abstract and not accessible from this assembly", diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void With_isolation_non_virtual_members_and_sealed_classes_are_hooked()
+    {
+        var result = Run(
+            """
+            using System;
+            using Doppelganger;
+
+            namespace Tests;
+
+            public class Repository
+            {
+                public Repository(string connection) { }
+                public int Load(int id) => id;
+                public virtual int Count() => 0;
+                public string Name { get; set; } = "";
+                internal int Pending() => 0;
+                public event EventHandler? Changed { add { } remove { } }
+                public override string ToString() => "repository";
+            }
+
+            public sealed class Clock
+            {
+                public DateTime Now() => DateTime.Now;
+                public override int GetHashCode() => 0;
+            }
+
+            public static class Usage
+            {
+                public static void Create()
+                {
+                    var repository = new Mock<Repository>(x => x.New("db"));
+                    repository.Setup(b => b.Load(1).Returns(2));
+                    repository.Setup(b => b.Count().Returns(3));
+                    repository.Setup(b => b.Name.Returns("a"));
+                    repository.Setup(b => b.Pending().Returns(4));
+                    repository.Verify(c => c.Load(Arguments.Any<int>()), Times.Once);
+                    new Mock<Clock>(x => x.New()).Setup(b => b.Now().Returns(DateTime.MinValue));
+                }
+            }
+            """,
+            IsolationReference);
+
+        Assert.Empty(result.Diagnostics);
+        var repository = result.Output.SyntaxTrees.Single(static t => t.FilePath.EndsWith("RepositorySimulacrum.g.cs", StringComparison.Ordinal)).ToString();
+        var clock = result.Output.SyntaxTrees.Single(static t => t.FilePath.EndsWith("ClockSimulacrum.g.cs", StringComparison.Ordinal)).ToString();
+
+        // The virtual member is overridden, the others hooked; ToString keeps its own implementation
+        Assert.Contains("public override int Count()", repository, StringComparison.Ordinal);
+        Assert.Contains("__hooks = [__method", repository, StringComparison.Ordinal);
+        Assert.Contains("SimulacrumHooks.Hook(__hooks);", repository, StringComparison.Ordinal);
+        Assert.Contains("\"Load\"", repository, StringComparison.Ordinal);
+        Assert.Contains("\"get_Name\"", repository, StringComparison.Ordinal);
+        Assert.Contains("\"Pending\"", repository, StringComparison.Ordinal);
+        Assert.Contains("\"add_Changed\"", repository, StringComparison.Ordinal);
+        Assert.DoesNotContain("ToString", repository, StringComparison.Ordinal);
+
+        // A sealed class is created as itself, and its instance registered with its pipeline
+        Assert.Contains("internal static class ClockSimulacrum", clock, StringComparison.Ordinal);
+        Assert.Contains("instance = new global::Tests.Clock();", clock, StringComparison.Ordinal);
+        Assert.Contains("SimulacrumHooks.Register(instance, pipeline);", clock, StringComparison.Ordinal);
+        Assert.DoesNotContain("GetHashCode", clock, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("b.Generic<int>(1).Returns(1)")]
+    [InlineData("b.Increment(ref Arguments.Ref(1)).Returns(1)")]
+    [InlineData("b.Static().Returns(1)")]
+    [InlineData("b.Protected().Returns(1)")]
+    public void With_isolation_members_the_profiler_cannot_hook_get_no_setup_members(string setup)
+    {
+        var result = Run(
+            $$"""
+            using Doppelganger;
+
+            namespace Tests;
+
+            public class Service
+            {
+                public T Generic<T>(T value) => value;
+                public int Increment(ref int value) => value++;
+                public static int Static() => 0;
+                protected int Protected() => 0;
+            }
+
+            public static class Usage
+            {
+                public static void Create() => new Mock<Service>(x => x.New()).Setup(b => {{setup}});
+            }
+            """,
+            IsolationReference);
+
+        Assert.Contains(result.Diagnostics, static d => d.Severity == DiagnosticSeverity.Error && d.Id.StartsWith("CS", StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Diagnostics, static d => d.Id.StartsWith("SIMULACRA", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Without_isolation_a_sealed_class_points_to_the_package()
+    {
+        var result = Run("""
+            using Doppelganger;
+
+            namespace Tests;
+
+            public sealed class Clock { }
+
+            public static class Usage
+            {
+                public static void Create() => _ = new Mock<Clock>(x => x.New());
+            }
+            """);
+
+        var diagnostic = Assert.Single(result.Diagnostics, static d => d.Id.StartsWith("SIMULACRA", StringComparison.Ordinal));
+        Assert.Equal("SIMULACRA003", diagnostic.Id);
+        Assert.Contains("reference Doppelganger.Isolation to mock sealed classes", diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
+    private static PortableExecutableReference IsolationReference => MetadataReference.CreateFromFile(typeof(Simulacra.Isolation.SimulacrumHooks).Assembly.Location);
+
     private static PortableExecutableReference CompileLibrary(string source)
     {
         var compilation = CSharpCompilation.Create(
@@ -370,7 +489,7 @@ public class ClassMockTests
     private static IEnumerable<MetadataReference> References()
         =>
         [
-            .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(static path => MetadataReference.CreateFromFile(path)),
+            .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Where(static path => !path.EndsWith("Simulacra.Isolation.dll", StringComparison.OrdinalIgnoreCase)).Select(static path => MetadataReference.CreateFromFile(path)),
             MetadataReference.CreateFromFile(typeof(Mock<>).Assembly.Location),
             MetadataReference.CreateFromFile(typeof(Simulacra.Simulacrum).Assembly.Location),
         ];

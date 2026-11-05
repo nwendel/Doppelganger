@@ -6,5 +6,5 @@
 /// </summary>
 internal static class StartupHook
 {
-    public static void Initialize() => Doppelganger.Isolation.ProfilerBridge.Attach();
+    public static void Initialize() => Simulacra.Isolation.ProfilerBridge.Attach();
 }

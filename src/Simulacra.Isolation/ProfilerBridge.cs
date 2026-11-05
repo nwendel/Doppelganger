@@ -2,7 +2,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using Microsoft.Diagnostics.NETCore.Client;
 
-namespace Doppelganger.Isolation;
+namespace Simulacra.Isolation;
 
 /// <summary>
 /// Attaches the native profiler to this process and talks to it through its exports.
@@ -17,7 +17,7 @@ internal static unsafe class ProfilerBridge
     /// <summary>
     /// Why the profiler is not active, or <see langword="null"/> when it is.
     /// </summary>
-    public static string? Failure { get; private set; } = "The Doppelganger.Isolation startup hook did not run.";
+    public static string? Failure { get; private set; } = "The isolation startup hook did not run, so non-virtual members and sealed classes can't be mocked. Doppelganger.Isolation's build targets register it in runtimeconfig.json.";
 
     public static void Attach()
     {
@@ -30,12 +30,12 @@ internal static unsafe class ProfilerBridge
 
             // The runtime loaded the library for the attach; loading it again returns the same instance
             var library = NativeLibrary.Load(path);
-            var setHooks = (delegate* unmanaged<nint, nint, int>)NativeLibrary.GetExport(library, "doppelganger_set_hooks");
-            _rewrite = (delegate* unmanaged<char*, int, int, int, int>)NativeLibrary.GetExport(library, "doppelganger_rewrite");
-            _lastError = (delegate* unmanaged<char*, int, int>)NativeLibrary.GetExport(library, "doppelganger_last_error");
+            var setHooks = (delegate* unmanaged<nint, nint, int>)NativeLibrary.GetExport(library, "simulacra_set_hooks");
+            _rewrite = (delegate* unmanaged<char*, int, int, int, int>)NativeLibrary.GetExport(library, "simulacra_rewrite");
+            _lastError = (delegate* unmanaged<char*, int, int>)NativeLibrary.GetExport(library, "simulacra_last_error");
 
-            var shouldIntercept = (nint)(delegate*<int, object?, bool>)&Interception.ShouldIntercept;
-            var intercept = (nint)(delegate*<int, object?, object?[], object?>)&Interception.Intercept;
+            var shouldIntercept = (nint)(delegate*<int, object?, bool>)&SimulacrumHooks.ShouldIntercept;
+            var intercept = (nint)(delegate*<int, object?, object?[], object?>)&SimulacrumHooks.Intercept;
             Marshal.ThrowExceptionForHR(setHooks(shouldIntercept, intercept));
 
             Failure = null;
@@ -44,7 +44,7 @@ internal static unsafe class ProfilerBridge
         catch (Exception ex)
 #pragma warning restore CA1031
         {
-            Failure = $"The Doppelganger.Isolation profiler could not attach: {ex.Message}";
+            Failure = $"The isolation profiler could not attach, so non-virtual members and sealed classes can't be mocked: {ex.Message}";
         }
     }
 
@@ -77,9 +77,9 @@ internal static unsafe class ProfilerBridge
 
     private static string FindProfiler()
     {
-        var fileName = OperatingSystem.IsWindows() ? "Doppelganger.Isolation.Profiler.dll"
-            : OperatingSystem.IsMacOS() ? "Doppelganger.Isolation.Profiler.dylib"
-            : "Doppelganger.Isolation.Profiler.so";
+        var fileName = OperatingSystem.IsWindows() ? "Simulacra.Isolation.Profiler.dll"
+            : OperatingSystem.IsMacOS() ? "Simulacra.Isolation.Profiler.dylib"
+            : "Simulacra.Isolation.Profiler.so";
 
         // A distro-built runtime (Ubuntu's dotnet packages, for one) reports a distro RID such as ubuntu.24.04-x64,
         // while the package ships the profiler under the portable RID (linux-x64), so look under both

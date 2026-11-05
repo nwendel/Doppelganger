@@ -1,4 +1,5 @@
 using Doppelganger.Isolation.Target;
+using Simulacra.Isolation;
 
 namespace Doppelganger.Isolation.Tests;
 

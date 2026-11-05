@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- The native profiler: a NativeAOT shared library built with Silhouette. It only rewrites IL; everything else stays
-       in the managed Doppelganger.Isolation assembly. Publish it per runtime identifier (win-x64, linux-x64, ...) -->
+       in the managed Simulacra.Isolation assembly. Publish it per runtime identifier (win-x64, linux-x64, ...) -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

@@ -32,14 +32,18 @@ internal sealed class SimulacrumEmitter
         "NotNullWhenAttribute");
 
     private readonly Compilation _compilation;
+    private readonly bool _isolated;
     private readonly List<FieldModel> _fields = [];
     private readonly List<object> _members = [];
+    private readonly List<string> _hooks = [];
+    private readonly List<string> _originals = [];
     private readonly List<string> _unsupported = [];
     private int _methodCount;
 
     private SimulacrumEmitter(Compilation compilation)
     {
         _compilation = compilation;
+        _isolated = SourceGeneration.Isolation.IsReferenced(compilation);
     }
 
     /// <summary>
@@ -58,7 +62,8 @@ internal sealed class SimulacrumEmitter
 
         if (interfaces is [{ TypeKind: TypeKind.Class } @class])
         {
-            // A class is simulated by deriving from it: its overridable members go through the pipeline
+            // A class is simulated by deriving from it: its overridable members go through the pipeline, and with the
+            // isolation package, the profiler hooks the rest. A sealed class is created as itself and only hooked
             emitter.AddClass(@class);
             unsupported = emitter._unsupported;
             return emitter._unsupported.Count > 0 ? null : emitter.BuildClass(@class);
@@ -86,7 +91,10 @@ internal sealed class SimulacrumEmitter
             _fields,
             _members,
             false,
-            []);
+            [])
+        {
+            Originals = _originals,
+        };
 
         return Templates.Templates.Render("Simulacrum", model);
     }
@@ -108,7 +116,12 @@ internal sealed class SimulacrumEmitter
             _fields,
             _members,
             true,
-            constructors);
+            constructors)
+        {
+            IsSealed = @class.IsSealed,
+            Hooks = string.Join(", ", _hooks),
+            Originals = _originals,
+        };
 
         return Templates.Templates.Render("Simulacrum", model);
     }
@@ -118,15 +131,22 @@ internal sealed class SimulacrumEmitter
         => type is IDynamicTypeSymbol ? "object" : type.ToDisplayString(_signatureFormat);
 
     /// <summary>
-    /// Adds an override for every member of the class and its base classes that <c>ClassMembers</c> says a proxy handles.
+    /// Adds an override for every member of the class and its base classes that <c>ClassMembers</c> says a proxy handles,
+    /// or a hook for the members it can't override.
     /// </summary>
     private void AddClass(INamedTypeSymbol @class)
     {
-        foreach (var (member, kind) in SourceGeneration.ClassMembers.Get(@class, _compilation.Assembly))
+        foreach (var (member, kind) in SourceGeneration.ClassMembers.Get(@class, _compilation.Assembly, _isolated))
         {
             if (kind == SourceGeneration.ClassMemberKind.Inaccessible)
             {
                 Unsupported(member, "it is abstract and not accessible from this assembly, so no class here can derive from its class");
+                continue;
+            }
+
+            if (kind == SourceGeneration.ClassMemberKind.Hooked)
+            {
+                AddHook(member);
                 continue;
             }
 
@@ -170,7 +190,12 @@ internal sealed class SimulacrumEmitter
             typeParameters,
             FormatParameters(method.Parameters),
             FormatConstraints(method),
-            GetInvocation(methodInfo, method.Parameters, method.ReturnsVoid ? null : method.ReturnType))
+            GetInvocation(methodInfo, method.Parameters, method.ReturnsVoid ? null : method.ReturnType) with
+            {
+                Original = method.IsAbstract || method.IsGenericMethod || method.Parameters.Any(static p => p.RefKind != RefKind.None)
+                    ? null
+                    : AddOriginal(method.Parameters, method.ReturnsVoid ? null : method.ReturnType, $"base.{Escape(method.Name)}({FormatArguments(method.Parameters)})"),
+            })
         {
             Modifiers = GetOverrideModifiers(method),
         });
@@ -186,12 +211,15 @@ internal sealed class SimulacrumEmitter
         var accessors = new List<AccessorModel>();
         if (SourceGeneration.ClassMembers.GetAccessor(property, getter: true, _compilation.Assembly) is { } getter)
         {
-            accessors.Add(new AccessorModel("get", GetInvocation(AddClassMethodField(getter), getter.Parameters, property.Type)) { Modifiers = GetAccessorModifiers(property, getter) });
+            var original = getter.IsAbstract ? null : AddOriginal(getter.Parameters, property.Type, GetBaseAccess(property));
+            accessors.Add(new AccessorModel("get", GetInvocation(AddClassMethodField(getter), getter.Parameters, property.Type) with { Original = original }) { Modifiers = GetAccessorModifiers(property, getter) });
         }
 
         if (SourceGeneration.ClassMembers.GetAccessor(property, getter: false, _compilation.Assembly) is { } setter)
         {
-            accessors.Add(new AccessorModel(setter.IsInitOnly ? "init" : "set", GetInvocation(AddClassMethodField(setter), setter.Parameters, null)) { Modifiers = GetAccessorModifiers(property, setter) });
+            // An init accessor can only be called while the object is initialized, so it has no original to call later
+            var original = setter.IsAbstract || setter.IsInitOnly ? null : AddOriginal(setter.Parameters, null, $"{GetBaseAccess(property)} = {Escape(setter.Parameters[setter.Parameters.Length - 1].Name)}");
+            accessors.Add(new AccessorModel(setter.IsInitOnly ? "init" : "set", GetInvocation(AddClassMethodField(setter), setter.Parameters, null) with { Original = original }) { Modifiers = GetAccessorModifiers(property, setter) });
         }
 
         if (accessors.Count == 0)
@@ -209,16 +237,60 @@ internal sealed class SimulacrumEmitter
     private void AddOverride(IEventSymbol @event)
     {
         var accessors = new List<AccessorModel>();
-        foreach (var (keyword, accessor) in new[] { ("add", @event.AddMethod), ("remove", @event.RemoveMethod) })
+        foreach (var (keyword, accessor, @operator) in new[] { ("add", @event.AddMethod, "+="), ("remove", @event.RemoveMethod, "-=") })
         {
             if (accessor is not null)
             {
-                accessors.Add(new AccessorModel(keyword, GetInvocation(AddClassMethodField(accessor), accessor.Parameters, null)));
+                var original = accessor.IsAbstract ? null : AddOriginal(accessor.Parameters, null, $"base.{Escape(@event.Name)} {@operator} value");
+                accessors.Add(new AccessorModel(keyword, GetInvocation(AddClassMethodField(accessor), accessor.Parameters, null) with { Original = original }));
             }
         }
 
         _members.Add(new AccessorMemberModel("event", string.Empty, @event.Type.ToDisplayString(_signatureFormat), string.Empty, Escape(@event.Name), accessors) { Modifiers = GetOverrideModifiers(@event) });
     }
+
+    /// <summary>
+    /// Adds the field for a member the isolation profiler hooks, because a simulacrum can't override it: a method, or the
+    /// mockable accessors of a property, indexer or event.
+    /// </summary>
+    private void AddHook(ISymbol member)
+    {
+        IEnumerable<IMethodSymbol?> methods = member switch
+        {
+            IMethodSymbol method => [method],
+            IPropertySymbol property => [SourceGeneration.ClassMembers.GetAccessor(property, getter: true, _compilation.Assembly), SourceGeneration.ClassMembers.GetAccessor(property, getter: false, _compilation.Assembly)],
+            IEventSymbol @event => [@event.AddMethod, @event.RemoveMethod],
+            _ => [],
+        };
+
+        foreach (var method in methods.OfType<IMethodSymbol>())
+        {
+            _hooks.Add(AddClassMethodField(method));
+        }
+    }
+
+    /// <summary>
+    /// Adds what <c>CallOriginal</c> runs for an override: a method that makes the base call, and a static delegate that
+    /// calls it with the invocation's boxed arguments, so an invocation allocates nothing for it. Returns the delegate's
+    /// field.
+    /// </summary>
+    private string AddOriginal(ImmutableArray<IParameterSymbol> parameters, ITypeSymbol? returnType, string baseCall)
+    {
+        var index = _originals.Count / 2;
+        var arguments = string.Join(", ", parameters.Select(static p => $"({p.Type.ToDisplayString(_signatureFormat)})arguments[{p.Ordinal}]!"));
+        var call = $"(({ClassNamePlaceholder})target).__Base{index}({arguments})";
+        var declarations = string.Join(", ", parameters.Select(static p => $"{p.Type.ToDisplayString(_signatureFormat)} {Escape(p.Name)}"));
+
+        _originals.Add($"private static readonly global::System.Func<global::Simulacra.ISimulacrum, object?[], object?> __original{index} = static (target, arguments) => {(returnType is null ? $"{{ {call}; return null; }}" : call)};");
+        _originals.Add($"private {returnType?.ToDisplayString(_signatureFormat) ?? "void"} __Base{index}({declarations}) => {baseCall};");
+        return $"__original{index}";
+    }
+
+    private static string GetBaseAccess(IPropertySymbol property)
+        => property.IsIndexer ? $"base[{FormatArguments(property.Parameters)}]" : $"base.{Escape(property.Name)}";
+
+    private static string FormatArguments(ImmutableArray<IParameterSymbol> parameters)
+        => string.Join(", ", parameters.Select(static p => Escape(p.Name)));
 
     private string GetOverrideModifiers(ISymbol member) => $"{FormatAccessibility(member)} override ";
 
