@@ -1,0 +1,66 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Routes calls of members a simulacrum can't override (non-virtual members, sealed classes) into its pipeline,
+       through a native profiler that attaches itself at startup. Shipped inside the Doppelganger.Isolation package for
+       now, whose build targets register the startup hook in the test project's runtimeconfig.json -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Simulacra\Simulacra.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Diagnostics.NETCore.Client" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The spike's Interception API for statics and constructors, kept for its tests while those are on hold -->
+    <InternalsVisibleTo Include="Doppelganger.Isolation.Tests" />
+  </ItemGroup>
+
+  <!-- The native profiler, published with NativeAOT for the machine building it. NativeAOT can't cross-compile between
+       operating systems, so a package for several platforms needs one build per OS (see docs/design/class-mocking.md).
+       The binary lands in runtimes/<rid>/native, where the package puts it too, and flows to referencing projects -->
+  <PropertyGroup>
+    <IsolationProfilerProject>..\Simulacra.Isolation.Profiler\Simulacra.Isolation.Profiler.csproj</IsolationProfilerProject>
+    <!-- The portable RID (linux-x64, not ubuntu.24.04-x64 from a distro-built SDK): it's what a package ships and what
+         NuGet's runtimes/ folders use. ProfilerBridge falls back to it at run time -->
+    <IsolationProfilerRid>$(NETCoreSdkPortableRuntimeIdentifier)</IsolationProfilerRid>
+    <IsolationProfilerRid Condition="'$(IsolationProfilerRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</IsolationProfilerRid>
+    <IsolationProfilerPublishDir>$(MSBuildThisFileDirectory)..\Simulacra.Isolation.Profiler\bin\native\$(IsolationProfilerRid)\</IsolationProfilerPublishDir>
+    <IsolationProfilerFileName Condition="$(IsolationProfilerRid.StartsWith('win'))">Simulacra.Isolation.Profiler.dll</IsolationProfilerFileName>
+    <IsolationProfilerFileName Condition="$(IsolationProfilerRid.StartsWith('osx'))">Simulacra.Isolation.Profiler.dylib</IsolationProfilerFileName>
+    <IsolationProfilerFileName Condition="'$(IsolationProfilerFileName)' == ''">Simulacra.Isolation.Profiler.so</IsolationProfilerFileName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(IsolationProfilerPublishDir)$(IsolationProfilerFileName)"
+          Link="runtimes\$(IsolationProfilerRid)\native\$(IsolationProfilerFileName)"
+          CopyToOutputDirectory="PreserveNewest"
+          Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <IsolationProfilerSource Include="..\Simulacra.Isolation.Profiler\**\*.cs;$(IsolationProfilerProject)" Exclude="..\Simulacra.Isolation.Profiler\bin\**;..\Simulacra.Isolation.Profiler\obj\**" />
+  </ItemGroup>
+
+  <Target Name="PublishIsolationProfiler"
+          BeforeTargets="BeforeBuild"
+          Condition="'$(DesignTimeBuild)' != 'true' And '$(SkipIsolationProfiler)' != 'true'"
+          Inputs="@(IsolationProfilerSource)"
+          Outputs="$(IsolationProfilerPublishDir)$(IsolationProfilerFileName)">
+    <!-- Visual Studio 2026's vcvarsall.bat, which NativeAOT runs to find the linker, calls vswhere.exe from PATH, and
+         the VS Installer folder is usually not on PATH outside a developer prompt -->
+    <PropertyGroup>
+      <_IsolationProfilerPath>$(PATH)</_IsolationProfilerPath>
+      <_IsolationProfilerPath Condition="$([MSBuild]::IsOSPlatform('Windows'))">$([System.Environment]::GetEnvironmentVariable('ProgramFiles(x86)'))\Microsoft Visual Studio\Installer;$(PATH)</_IsolationProfilerPath>
+    </PropertyGroup>
+    <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; publish &quot;$(IsolationProfilerProject)&quot; -r $(IsolationProfilerRid) -c Release -o &quot;$(IsolationProfilerPublishDir.TrimEnd('\'))&quot; --nologo"
+          EnvironmentVariables="PATH=$([MSBuild]::Escape($(_IsolationProfilerPath)))" />
+  </Target>
+
+</Project>

@@ -58,7 +58,7 @@ end
 
 namespace Doppelganger
 {
-    /// <summary>The members of <see cref="{{ interface_name }}"/>{{ construction }} for Setup and Verify lambdas.</summary>
+    /// <summary>The members of <see cref="{{ interface_name }}"/>{{ construction }} for Setup and Verify lambdas{{ if constructors.size > 0 }}, and its constructors{{ end }}.</summary>
     internal static class {{ class_name }}
     {
         extension{{ type_parameters }}(global::Doppelganger.IMockedMembers<{{ interface_type }}> __members){{ constraints }}
@@ -142,6 +142,25 @@ namespace Doppelganger
 {{~ end ~}}
 {{~ end ~}}
         }
+{{~ if constructors.size > 0 ~}}
+
+        extension(global::Doppelganger.IMockConstructors<{{ interface_type }}> __constructors)
+        {
+{{~ for constructor in constructors ~}}
+{{~ if !for.first ~}}
+
+{{~ end ~}}
+{{~ if constructor.oblivious ~}}
+#nullable disable annotations
+{{~ end ~}}
+            public global::Doppelganger.IConstructorCall<{{ interface_type }}> New({{ declarations constructor.parameters }})
+                => global::Doppelganger.Generated.MockSupport.Constructor(__constructors, {{ constructor.id }}, [{{ constructor.arguments }}]);
+{{~ if constructor.oblivious ~}}
+#nullable enable annotations
+{{~ end ~}}
+{{~ end ~}}
+        }
+{{~ end ~}}
 {{~ for callback in callbacks ~}}
 
         /// <summary>The delegate a setup of <c>{{ callback.method_name }}</c> takes, with its by-reference parameters.</summary>

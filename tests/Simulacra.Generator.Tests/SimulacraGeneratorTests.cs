@@ -525,11 +525,10 @@ public class SimulacraGeneratorTests
     }
 
     [Theory]
-    [InlineData("Simulacrum.Create<Service>()", "'Tests.Service' cannot be proxied because it is a class")]
     [InlineData("Simulacrum.Create<SealedService>()", "'Tests.SealedService' cannot be proxied because it is a sealed class")]
     [InlineData("Simulacrum.Create<Person>()", "'Tests.Person' cannot be proxied because it is a record")]
     [InlineData("Simulacrum.Create<IService, Func<int>>()", "a delegate type is proxied on its own")]
-    [InlineData("Simulacrum.Create<IService, Service>()", "'Tests.Service' cannot be proxied because it is a class")]
+    [InlineData("Simulacrum.Create<IService, Service>()", "a class is proxied on its own")]
     public void Generate_UnsupportedType_ReportsItAtTheCall(string call, string reason)
     {
         var result = GeneratorRunner.Run($$"""
@@ -583,7 +582,7 @@ public class SimulacraGeneratorTests
 
             namespace Tests;
 
-            public class Service { }
+            public sealed class Service { }
 
             public static class Factory
             {
@@ -643,7 +642,7 @@ public class SimulacraGeneratorTests
 
             public interface IFirst { int Value(); }
             public interface ISecond { int Value(); }
-            public class Service { }
+            public sealed class Service { }
 
             public sealed class Fake<T> where T : class
             {
@@ -748,5 +747,159 @@ public class SimulacraGeneratorTests
 
         Assert.Empty(result.GeneratorDiagnostics);
         Assert.Empty(result.CompilationDiagnostics);
+    }
+
+    [Fact]
+    public void Generate_Class_DerivesAndOverridesWhatItHandles()
+    {
+        var result = GeneratorRunner.Run("""
+            using System;
+            using System.Collections.Generic;
+            using Simulacra;
+
+            namespace Tests;
+
+            public abstract class Base<TItem>
+            {
+                public virtual TItem? First(IEnumerable<TItem> items) => default;
+                public virtual void Sealed() { }
+            }
+
+            public abstract class Repository : Base<string>
+            {
+                protected Repository(string connection, in int retries, params string[] tags) { }
+                public Repository(dynamic value) { }
+
+                public abstract int Load(int id);
+                public virtual T Echo<T>(T value) where T : class => value;
+                public sealed override void Sealed() { }
+                public int NonVirtual() => 0;
+                protected virtual int ProtectedVirtual() => 0;
+                protected abstract int ProtectedAbstract();
+                protected internal abstract int ProtectedInternalAbstract();
+                public override string ToString() => "repository";
+                public virtual Span<int> Spans() => default;
+
+                public virtual string? Title { get; init; }
+                public virtual string Code { get; protected set; } = "";
+                public abstract string Abstract { get; protected set; }
+                public virtual event EventHandler? Changed { add { } remove { } }
+            }
+
+            public static class Usage
+            {
+                public static void Create()
+                {
+                    _ = Simulacrum.Create<Repository>(new SimulacrumConstructor("M:Tests.Repository.#ctor(System.Object)", [1]));
+                }
+            }
+            """);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilationDiagnostics);
+        var source = result.Sources["RepositorySimulacrum.g.cs"];
+        Assert.Contains("internal sealed class RepositorySimulacrum : global::Tests.Repository, global::Simulacra.ISimulacrum", source, StringComparison.Ordinal);
+        Assert.Contains(": base(connection, in retries, tags)", source, StringComparison.Ordinal);
+        Assert.Contains("private RepositorySimulacrum(object value)", source, StringComparison.Ordinal);
+        Assert.Contains("public override int Load(int id)", source, StringComparison.Ordinal);
+        Assert.Contains("public override T Echo<T>(T value) where T : class", source, StringComparison.Ordinal);
+        Assert.Contains("public override string? First(global::System.Collections.Generic.IEnumerable<string> items)", source, StringComparison.Ordinal);
+        Assert.Contains("protected override int ProtectedAbstract()", source, StringComparison.Ordinal);
+        Assert.Contains("protected internal override int ProtectedInternalAbstract()", source, StringComparison.Ordinal);
+        Assert.Contains("public override string? Title", source, StringComparison.Ordinal);
+        Assert.Contains("            init", source, StringComparison.Ordinal);
+        Assert.Contains("protected set", source, StringComparison.Ordinal);
+        Assert.Contains("public override event global::System.EventHandler? Changed", source, StringComparison.Ordinal);
+        Assert.Contains("GetDeclaredMethod(typeof(global::Tests.Base<string>), \"First\"", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("Sealed()", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("NonVirtual", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("ProtectedVirtual", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("ToString", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("Spans", source, StringComparison.Ordinal);
+        Assert.Contains("RepositorySimulacrum.Create);", result.Sources["SimulacraRegistration.g.cs"], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Generate_AbstractClassMemberThatCannotBeSimulated_ReportsIt()
+    {
+        var result = GeneratorRunner.Run("""
+            using System;
+            using Simulacra;
+
+            namespace Tests;
+
+            public abstract class Service
+            {
+                public abstract Span<int> Spans();
+            }
+
+            public static class Usage
+            {
+                public static void Create() => Simulacrum.Create<Service>(new SimulacrumConstructor("M:Tests.Service.#ctor", []));
+            }
+            """);
+
+        var diagnostic = Assert.Single(result.GeneratorDiagnostics);
+        Assert.Equal("SIMULACRA001", diagnostic.Id);
+        Assert.Empty(result.Sources);
+    }
+
+    [Theory]
+    [InlineData("Simulacrum.Create<PrivateOnly>()", "SIMULACRA005", "use an interface it implements instead, such as 'Tests.IService'")]
+    [InlineData("Simulacrum.Create<Named>(new SimulacrumConstructor(\"x\", []))", "SIMULACRA005", "give it a public or protected constructor")]
+    [InlineData("Simulacrum.Create<Arguments>()", "SIMULACRA006", "'Tests.Arguments' at 'Simulacrum.Create<Arguments>()'")]
+    [InlineData("Simulacrum.Create<Parameterless>()", "SIMULACRA006", "a class is created by choosing one of its constructors, its parameterless one included")]
+    [InlineData("Factory.Make<Parameterless>()", "SIMULACRA006", "'Factory.Make<Parameterless>()'")]
+    public void Generate_ClassWithoutAConstructorToCall_ReportsItAtTheCall(string call, string id, string message)
+    {
+        var result = GeneratorRunner.Run($$"""
+            using Simulacra;
+
+            namespace Tests;
+
+            public interface IService { }
+            public class PrivateOnly : IService { private PrivateOnly() { } }
+            public class Named { internal Named(ref int value) { } }
+            public class Arguments { public Arguments(string name) { } }
+            public class Parameterless { }
+
+            public static class Factory
+            {
+                [SimulacrumGenerator]
+                public static T Make<T>() where T : class => Simulacrum.Create<T>();
+            }
+
+            public static class Usage
+            {
+                public static void Create() => _ = {{call}};
+            }
+            """);
+
+        var diagnostic = Assert.Single(result.GeneratorDiagnostics);
+        Assert.Equal(id, diagnostic.Id);
+        Assert.Equal(Microsoft.CodeAnalysis.DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Contains(message, diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        Assert.Empty(result.Sources);
+    }
+
+    [Fact]
+    public void Generate_ClassWithConstructorArguments_HasAFactoryCaseForEachConstructor()
+    {
+        var result = GeneratorRunner.Run("""
+            using Simulacra;
+
+            namespace Tests;
+
+            public class Arguments { public Arguments(string name) { } }
+
+            public static class Usage
+            {
+                public static Arguments Create() => Simulacrum.Create<Arguments>(new SimulacrumConstructor("M:Tests.Arguments.#ctor(System.String)", ["a"]));
+            }
+            """);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilationDiagnostics);
+        Assert.Contains("case \"M:Tests.Arguments.#ctor(System.String)\":", result.Sources["ArgumentsSimulacrum.g.cs"], StringComparison.Ordinal);
     }
 }

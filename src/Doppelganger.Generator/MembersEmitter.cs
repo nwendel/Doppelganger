@@ -25,21 +25,33 @@ internal static class MembersEmitter
     /// Emits the members of <paramref name="interface"/>: a generic extension block for a generic interface
     /// definition, or one for exactly the given construction, such as <c>IRepository&lt;Customer, int&gt;</c>.
     /// </summary>
-    public static GeneratedSource Emit(INamedTypeSymbol @interface)
+    public static GeneratedSource Emit(INamedTypeSymbol @interface, Compilation compilation)
     {
+        var within = compilation.Assembly;
         var className = GetClassName(@interface);
         var interfaceTypeParameters = GetTypeParameters(@interface);
         var members = new List<object>();
         var callbacks = new List<CallbackModel>();
-        foreach (var (member, suffix) in GetSupportedMembers(@interface))
+        foreach (var (member, suffix) in GetSupportedMembers(@interface, compilation))
         {
             members.Add(member switch
             {
                 IMethodSymbol method => GetMethod(callbacks, @interface, interfaceTypeParameters, method, suffix),
-                IPropertySymbol { IsIndexer: true } indexer => GetProperty("indexer", indexer),
-                _ => (object)GetProperty("property", (IPropertySymbol)member),
+                IPropertySymbol { IsIndexer: true } indexer => GetProperty("indexer", indexer, @interface, within),
+                _ => (object)GetProperty("property", (IPropertySymbol)member, @interface, within),
             });
         }
+
+        // A class gets a New member for each constructor its simulacrum can call
+        var constructors = @interface.TypeKind != TypeKind.Class
+            ? []
+            : SourceGeneration.Constructors.GetCallable(@interface, within)
+                .Select(static c => new ConstructorModel(
+                    SymbolDisplay.FormatLiteral(SourceGeneration.Constructors.GetId(c), quote: true),
+                    GetParameters(c.Parameters),
+                    string.Join(", ", c.Parameters.Select(static p => Escape(p.Name))),
+                    IsOblivious(c.Parameters, null)))
+                .ToList();
 
         var model = new MembersModel(
             className,
@@ -49,7 +61,8 @@ internal static class MembersEmitter
             @interface.ToDisplayString(_format),
             FormatConstraints(interfaceTypeParameters),
             members,
-            callbacks);
+            callbacks,
+            constructors);
 
         return new GeneratedSource($"{className}.g.cs", Templates.Templates.Render("Members", model));
     }
@@ -58,12 +71,13 @@ internal static class MembersEmitter
     /// The type a generated setup member of <paramref name="interface"/> returns for <paramref name="member"/>, a method
     /// or an indexer, or null when it gets none. Interceptors of setup member calls declare the same type.
     /// </summary>
-    internal static string? GetSetupType(INamedTypeSymbol @interface, ISymbol member)
+    internal static string? GetSetupType(INamedTypeSymbol @interface, ISymbol member, Compilation compilation)
     {
+        var within = compilation.Assembly;
         var definition = member is IMethodSymbol method ? method.ConstructedFrom : member;
-        foreach (var (supported, suffix) in GetSupportedMembers(@interface))
+        foreach (var (supported, suffix) in GetSupportedMembers(@interface, compilation))
         {
-            if (!SymbolEqualityComparer.Default.Equals(supported, definition))
+            if (!IsSameOrOverride(supported, definition))
             {
                 continue;
             }
@@ -80,7 +94,7 @@ internal static class MembersEmitter
             var keys = string.Concat(indexer.Parameters.Select(static p => p.Type.ToDisplayString(_format) + ", "));
             var get = $"global::System.Func<{keys}{type}>, global::System.Action<{keys.Substring(0, keys.Length - 2)}>, global::System.Func<{keys}global::System.Exception>";
             var set = $"global::System.Action<{keys}{type}>, global::System.Func<{keys}{type}, global::System.Exception>";
-            return (indexer.GetMethod is not null, indexer.SetMethod is { IsInitOnly: false }) switch
+            return GetAccessors(indexer, @interface, within) switch
             {
                 (true, true) => $"global::Doppelganger.IIndexerSetup<{type}, {get}, {set}>",
                 (true, false) => $"global::Doppelganger.ISetup<{type}, {get}>",
@@ -94,8 +108,10 @@ internal static class MembersEmitter
     /// <summary>
     /// The members that get a setup member, with the suffix that tells apart the callback delegates of overloads.
     /// </summary>
-    private static IEnumerable<(ISymbol Member, string Suffix)> GetSupportedMembers(INamedTypeSymbol @interface)
+    private static IEnumerable<(ISymbol Member, string Suffix)> GetSupportedMembers(INamedTypeSymbol @interface, Compilation compilation)
     {
+        var within = compilation.Assembly;
+
         // A delegate is mocked as its Invoke method
         if (@interface is { TypeKind: TypeKind.Delegate, DelegateInvokeMethod: { } invoke })
         {
@@ -107,11 +123,18 @@ internal static class MembersEmitter
             yield break;
         }
 
-        var overloaded = @interface.GetMembers().OfType<IMethodSymbol>().GroupBy(static m => m.Name).Where(static g => g.Count() > 1).Select(static g => g.Key).ToImmutableHashSet();
+        // A class has setup members for the members its simulacrum overrides that are mockable, those of base classes
+        // included, as they are mocked through the class: overriding them is decided per class. With the isolation
+        // package, the members the profiler hooks too
+        List<ISymbol> candidates = @interface.TypeKind == TypeKind.Class
+            ? [.. SourceGeneration.ClassMembers.Get(@interface, within, SourceGeneration.Isolation.IsReferenced(compilation)).Where(static m => m.Kind is SourceGeneration.ClassMemberKind.Mockable or SourceGeneration.ClassMemberKind.Hooked).Select(static m => m.Member)]
+            : [.. @interface.GetMembers().Where(static m => !m.IsStatic && m.IsAbstract)];
+
+        var overloaded = candidates.OfType<IMethodSymbol>().GroupBy(static m => m.Name).Where(static g => g.Count() > 1).Select(static g => g.Key).ToImmutableHashSet();
         var index = 0;
-        foreach (var member in @interface.GetMembers())
+        foreach (var member in candidates)
         {
-            if (member.IsStatic || !member.IsAbstract)
+            if (member is IPropertySymbol candidate && GetAccessors(candidate, @interface, within) is (false, false))
             {
                 continue;
             }
@@ -147,8 +170,47 @@ internal static class MembersEmitter
             IsOblivious(method.Parameters, method.ReturnsVoid ? null : method.ReturnType));
     }
 
-    private static PropertyModel GetProperty(string kind, IPropertySymbol property)
-        => new(kind, Escape(property.Name), $"{property.ContainingType.Name}.{(property.IsIndexer ? "this[]" : property.Name)}", property.Type.ToDisplayString(_format), property.GetMethod is not null, property.SetMethod is { IsInitOnly: false }, GetParameters(property.Parameters), IsOblivious(property.Parameters, property.Type));
+    private static PropertyModel GetProperty(string kind, IPropertySymbol property, INamedTypeSymbol type, IAssemblySymbol within)
+    {
+        var (canGet, canSet) = GetAccessors(property, type, within);
+        return new(kind, Escape(property.Name), $"{property.ContainingType.Name}.{(property.IsIndexer ? "this[]" : property.Name)}", property.Type.ToDisplayString(_format), canGet, canSet, GetParameters(property.Parameters), IsOblivious(property.Parameters, property.Type));
+    }
+
+    /// <summary>
+    /// Whether a property can be set up as a getter and as a setter: an interface's accessors, or the accessors a class's
+    /// simulacrum overrides or hooks that the test can call. Init accessors are not set up.
+    /// </summary>
+    private static (bool CanGet, bool CanSet) GetAccessors(IPropertySymbol property, INamedTypeSymbol type, IAssemblySymbol within)
+    {
+        if (type.TypeKind != TypeKind.Class)
+        {
+            return (property.GetMethod is not null, property.SetMethod is { IsInitOnly: false });
+        }
+
+        return (
+            SourceGeneration.ClassMembers.GetAccessor(property, getter: true, within) is { } getter && SourceGeneration.ClassMembers.IsMockable(getter, within),
+            SourceGeneration.ClassMembers.GetAccessor(property, getter: false, within) is { IsInitOnly: false } setter && SourceGeneration.ClassMembers.IsMockable(setter, within));
+    }
+
+    // A call is bound to the member the class or a base class declares, and the setup member to the override that the
+    // simulacrum overrides
+    private static bool IsSameOrOverride(ISymbol supported, ISymbol definition)
+    {
+        for (ISymbol? current = supported; current is not null; current = current switch
+        {
+            IMethodSymbol method => method.OverriddenMethod,
+            IPropertySymbol property => property.OverriddenProperty,
+            _ => null,
+        })
+        {
+            if (SymbolEqualityComparer.Default.Equals(current, definition))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// The delegates a setup takes, as type arguments of its setup type: for a method that returns a value, one that
@@ -252,16 +314,9 @@ internal static class MembersEmitter
         };
     }
 
-    private static bool IsSupported(ITypeSymbol type, bool returnsByRef, IEnumerable<IParameterSymbol> parameters)
-        => !returnsByRef && IsSupported(type) && parameters.All(static p => IsSupported(p.Type));
-
     // Simulacra cannot generate members with these, so the mock never sees their calls
-    private static bool IsSupported(ITypeSymbol type) => type switch
-    {
-        { IsRefLikeType: true } => false,
-        IPointerTypeSymbol or IFunctionPointerTypeSymbol => false,
-        _ => true,
-    };
+    private static bool IsSupported(ITypeSymbol type, bool returnsByRef, IEnumerable<IParameterSymbol> parameters)
+        => SourceGeneration.Signatures.IsSupported(type, returnsByRef, parameters);
 
     private static string FormatRefKind(RefKind refKind) => refKind switch
     {

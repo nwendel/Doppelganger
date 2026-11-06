@@ -1,6 +1,6 @@
 # Simulacra
 
-Source-generated proxies for .NET interfaces. Every simulacrum is generated at compile time by a Roslyn incremental
+Source-generated proxies for .NET interfaces, delegates and classes. Every simulacrum is generated at compile time by a Roslyn incremental
 generator; nothing is emitted at runtime, so there is no Reflection.Emit or Castle fallback.
 
 ## Usage
@@ -33,6 +33,21 @@ var calculator = Stub.Of<ICalculator>();   // ICalculatorSimulacrum is generated
   one `internal sealed` class per distinct interface set into `Simulacra.Generated`.
 - Every interface member is implemented explicitly, so members with the same signature on different interfaces
   never clash. Members with a default implementation keep it.
+- A single class that can be derived from works too: the simulacrum derives from it and overrides its public
+  `virtual`, `abstract` and non-sealed `override` members, and its abstract members of any accessibility; everything
+  else, `Equals`, `GetHashCode` and `ToString` included, keeps the class's code. A class is always created with a
+  constructor named explicitly, its parameterless one included: `Simulacrum.Create<T>(SimulacrumConstructor, behaviors)`
+  runs the constructor the token names by documentation comment ID, with its arguments. A factory that passes a
+  constructor on is marked `[SimulacrumGenerator(ConstructorArguments = true)]`; any other is a compile error for a class. The pipeline is handed over through a thread-static
+  before the base constructor runs, so the virtual calls a constructor makes go through it.
+- A behavior can run a class member's own implementation with `invocation.CallOriginal()`, when
+  `invocation.CanCallOriginal` is true: the generator writes a base call for each override, so it allocates nothing.
+  Abstract members, generic methods and members with `ref` or `out` parameters have none, nor do interface members.
+- With `Simulacra.Isolation` referenced (shipped in the Doppelganger.Isolation package), a class simulacrum also routes
+  the members it can't override into its pipeline: non-virtual and sealed instance members, through a profiler that
+  attaches itself at startup and rewrites them when the simulacrum is first created. A sealed class can then be
+  simulated too: its factory creates the class itself and registers the instance with its pipeline. Both generators look
+  for the `Simulacra.Isolation.SimulacrumHooks` type to tell whether it is referenced.
 - A single delegate type works too: `Simulacrum.Create<Func<int, string>>(...)` returns a delegate whose calls go
   through the pipeline as calls of the delegate type's `Invoke` method, which the generated class implements publicly.
 - Each call becomes an `IMethodInvocation` that runs through the simulacrum's `BehaviorPipeline`. A behavior either returns
@@ -50,9 +65,12 @@ var calculator = Stub.Of<ICalculator>();   // ICalculatorSimulacrum is generated
 ## Not supported (yet)
 
 Reported as `SIMULACRA001` at the call site: ref returns, ref struct parameters or returns (such as `Span<T>`), pointers,
-and static abstract members. Only interfaces and a single delegate type can be simulated: a class, struct, record, or a
-delegate type together with other types is reported as `SIMULACRA003` at the call site, rather than failing when the
-simulacrum is created. An interface that isn't accessible from the calling assembly is reported as `SIMULACRA002`.
+and static abstract members, and an abstract class member that isn't accessible from the calling assembly. Only
+interfaces, a single delegate type and a single class can be simulated: a sealed or static class, struct, record, or a
+delegate type or class together with other types is reported as `SIMULACRA003` at the call site, rather than failing
+when the simulacrum is created. An interface that isn't accessible from the calling assembly is reported as
+`SIMULACRA002`. A class without a constructor a derived class can call is `SIMULACRA005`, and a class created by a method that
+passes no constructor, `SIMULACRA006`.
 
 A generic factory that passes its type parameter on to a `[SimulacrumGenerator]` method must be marked
 `[SimulacrumGenerator]` itself: the simulacrum is generated, and the type checked, where the type parameter gets a

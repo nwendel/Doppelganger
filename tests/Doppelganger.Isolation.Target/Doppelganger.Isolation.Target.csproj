@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Stands in for production code: a normal class library, nothing Doppelganger-specific -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <!-- CA1822: instance methods that could be static are the point here, they are what gets intercepted -->
+    <NoWarn>$(NoWarn);CA1822</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Lets the tests set up internal members, as production code would for its test project -->
+    <InternalsVisibleTo Include="Doppelganger.Isolation.Tests" />
+  </ItemGroup>
+
+</Project>

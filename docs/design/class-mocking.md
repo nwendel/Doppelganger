@@ -10,6 +10,10 @@ Today only interfaces and delegates can be mocked; `new Mock<SomeClass>()` is SI
 
 ## 1. Plain class mocking (virtual members, by subclassing)
 
+**Built (2026-11-04)** as described below, with loose defaults and no `CallBase`, `New` as the name, and the pipeline
+handed over through a thread-static so base-constructor virtual calls go through the mock. See the README's
+"Creating" rules.
+
 The simulacrum derives from the class and overrides what it can.
 
 - Setup members on `IMockedMembers<T>` are generated **only for overridable members** (virtual, abstract, non-sealed
@@ -433,6 +437,158 @@ Time-boxed, about a week, go/no-go at the end: Silhouette (and Silhouette.IL) on
 non-virtual instance method and one static method in a user assembly, dispatch to `MockCore` with `AsyncLocal`, run
 under `dotnet test`, with one parallel and one async test. Activate it by self-attach from a startup hook set
 through runtimeconfig.json; fall back to runsettings env vars only if attach fails. The question it answers: how much native-ish code it took, and how painful crashes were to debug.
+
+### Spike results (2026-11-04, Windows x64, branch `profiler-based-mocking`)
+
+**Works:** a non-virtual instance method on a plain class, called from another (production) assembly, is replaced per
+instance under `dotnet test` (VSTest, xUnit v2), with no setup beyond referencing the package. Tested: a method already
+JIT-compiled before the replacement (ReJIT), one not compiled yet, `void`, arguments, and across `await` / `Task.Run`.
+
+- **Activation:** `<RuntimeHostConfigurationOption Include="STARTUP_HOOKS" Value="Doppelganger.Isolation" />` in the
+  package's targets puts the startup hook in runtimeconfig.json. The hook self-attaches the profiler with
+  `DiagnosticsClient.AttachProfiler` on its own PID. No env vars, no runsettings. Verified with VSTest only so far.
+- **Rewrite:** `COR_PRF_ENABLE_REJIT` is allowed after attach. `RequestReJIT` + `GetReJITParameters` prepend
+  `if (ShouldIntercept(id, this)) return (T)Intercept(id, this, new object[] { args });`.
+- **Metadata tokens avoided:** both hooks are managed static methods called with `calli` through function pointers the
+  managed side hands to the profiler (`ldc.i8 <ptr>; conv.i; calli`). The target module needs no AssemblyRef / TypeRef
+  to Doppelganger; only CorLib TypeRefs for `box` / `newarr` / `unbox.any` (Silhouette.IL resolves CorLib types the
+  module doesn't reference to a token-less placeholder, so the profiler adds the TypeRef itself).
+- **Managed ↔ profiler:** after attach the managed side `NativeLibrary.Load`s the same profiler file (same instance)
+  and calls `[UnmanagedCallersOnly]` exports. Methods are found by module path + metadata token.
+- **Size:** profiler ~200 lines of C# (Silhouette + Silhouette.IL did the IL / header / EH work); managed side ~200.
+- **Build:** NativeAOT on Windows needs the "Desktop development with C++" workload. VS 2026's vcvarsall.bat calls
+  `vswhere.exe` from PATH, so the build adds the VS Installer folder to PATH for the publish.
+- **Linux (2026-11-04, Ubuntu 24.04 x64, Ubuntu's .NET SDK 10.0.114):** the same 4 tests pass in Debug and Release
+  with no changes to the profiler: NativeAOT builds the .so with clang, the startup hook self-attaches through the
+  diagnostics socket, ReJIT works. One fix: a distro-built SDK and runtime report a distro RID (`ubuntu.24.04-x64`),
+  so the build now uses `NETCoreSdkPortableRuntimeIdentifier` (`linux-x64`) for `runtimes/<rid>/native`, and
+  `ProfilerBridge` also looks under the portable RID. Without it a package shipping `runtimes/linux-x64` isn't found.
+- **Statics and constructors (2026-11-04, Windows x64 and Ubuntu 24.04 x64, 7/7 in Debug and Release on both):** same prologue, no profiler changes beyond one token fix.
+  - `DateTime.Now` called from the service: ReJIT of a System.Private.CoreLib (ReadyToRun) method works after attach.
+    CoreLib has no AssemblyRef to itself, so `newarr object` there needs the `System.Object` TypeDef, not a TypeRef.
+  - Scoping: a static replacement holds an `AsyncLocal<bool>`; the hook matches it only in the test's async flow.
+    Tested: flows into `await` / `Task.Run`, and work queued with `UnsafeQueueUserWorkItem` (no ExecutionContext,
+    like a parallel test) sees the real clock. Every `DateTime.Now` in the process now pays one dictionary lookup.
+  - Note: this rewrites the BCL method itself (in memory, through ReJIT), not the call sites in your code, so every
+    caller in the process goes through the hook, and callers inside the test's async flow (xUnit, the BCL) see the
+    replacement too. The alternative, rewriting `call DateTime::get_Now` in your own assemblies only, leaves CoreLib
+    untouched but means scanning every method of your assemblies at JIT time; kept as a fallback.
+  - Constructors: the prologue on `.ctor` skips the body (base constructor call included) and hands the new,
+    uninitialized object to the replacement, which can register instance replacements on it. Tested with
+    `new Mailer(host)` inside the service, whose real constructor and `Send` throw: the code under test talks to a
+    fake it created itself (Typemock's `Swap.NextInstance`, without a different type).
+- **Not covered yet:** macOS, linux-arm64, musl (Alpine), Microsoft.Testing.Platform, `ref` / `out`, generics, value
+  types, constructors of structs, field initializers (they run in the skipped body), calls from optimized callers that already inlined the target (the Release test run passed, probably only because
+  callers were still tier-0), coverage profilers in the same process.
+
+### Profiler API for non-overridable members (decided 2026-11-04)
+
+**Built (2026-11-04, branch `profiler-based-mocking`)**: steps 1, 2 and 4 of the build order below, decisions 1–3, and
+the packaging and discoverability decisions in the next section. Not built: setup members for `Equals`, `GetHashCode` and
+`ToString` (they keep the real implementation, but `IMockedMembers<T>` already has instance members with those names,
+which win over generated extension members, so they need another syntax), protected members, statics and constructors.
+
+**No new API.** Non-overridable members get setup members on `IMockedMembers<T>` like virtual ones, and a mock is
+created, set up and verified the same way: `Mock<T>(x => x.New(...))`, `Setup`, `Verify`.
+
+```csharp
+public class InvoiceRepository
+{
+    public InvoiceRepository(string connectionString) { ... }
+
+    public Invoice Load(int id) { ... }          // non-virtual
+    public string Name { get; set; }             // non-virtual property
+    public virtual void MarkSent(int id) { ... }
+}
+
+var repository = new Mock<InvoiceRepository>(x => x.New(connectionString));
+repository.Setup(b => b.Load(42).Returns(invoice));   // hooked by the profiler
+repository.Setup(b => b.Name.Returns("main"));        // hooked by the profiler
+repository.Verify(c => c.MarkSent(42), Times.Once);   // overridden by the simulacrum, as today
+```
+
+Decided:
+
+1. **Compile-time opt-in.** Setup members for non-overridable members are only generated when the test project
+   references the isolation package. Without it they stay compile errors, as today, never a setup that silently
+   mocks nothing.
+2. **Same behavior as every mock member.** With the package, a non-overridable member without a setup behaves like any
+   other: a loose mock returns defaults, a strict mock throws. This is a visible change for existing class mocks, whose
+   non-virtual members run real code today; accepted.
+3. **Sealed classes.** With the package, sealed classes become mockable through `x => x.New(...)`. `Instance` is a real
+   instance created through the chosen constructor, so its code runs, and the hook finds the mock for an instance
+   through a `ConditionalWeakTable`. Without the package, sealed classes stay `SIMULACRA003`.
+
+Member rules:
+
+- **public:** included.
+- **internal:** included when the test project has `[InternalsVisibleTo]`, so the generator sees them.
+- **protected:** possible, since they are in reference assemblies; their setup members record through the method's
+  identity rather than by calling the member, which the test can't. Still open: Niklas's call.
+- **`Equals`, `GetHashCode`, `ToString`:** get setup members, but run the real implementation unless set up, so a mock
+  still works as a key, in `Assert.Equal` and in argument matching. Needs a fall-back-to-real mechanism: a base call for
+  subclass mocks, and continuing into the original body for the profiler hook.
+- **private:** excluded (decided). The generator can't see private members of referenced assemblies, which it gets
+  through reference assemblies and a public-only metadata import. Reading the real DLLs instead was rejected as too much
+  machinery.
+- **Statics and constructor interception:** on hold.
+
+Suggested build order:
+
+1. The fall-back-to-real mechanism (base call for subclass mocks, continue-into-the-original-body for the hook).
+2. `Equals`, `GetHashCode` and `ToString` through it.
+3. Internal members with `[InternalsVisibleTo]`.
+4. Protected members later, if decided.
+
+#### Where the code goes, and packaging (decided 2026-11-04)
+
+The split follows the existing layering: Simulacra owns how a call is intercepted and routed, Doppelganger what a mock
+does with it.
+
+- **Simulacra (isolation projects):** the native profiler, the startup hook, self-attach and ReJIT (moved from the
+  spike's `Doppelganger.Isolation`). A `SimulacrumHooks` entry point turns a hooked call into the same
+  `IMethodInvocation` a generated override makes and runs it through the instance's `BehaviorPipeline`; for sealed
+  classes the instance is found through a `ConditionalWeakTable`. Also: creating sealed class instances (run the chosen
+  constructor, register the pipeline), and the fall-back-to-real primitive `invocation.CallOriginal()` (a base call for a
+  subclass simulacrum, continuing into the original body for the hook). The Simulacra generator widens the shared
+  `ClassMembers` rule and emits hook registrations instead of overrides for members that can't be overridden, plus the
+  list of methods for the profiler to rewrite.
+- **Doppelganger:** setup members for the newly mockable members, from the same shared `ClassMembers` rule, so both
+  generators agree. Mock semantics stay in `MockCore` (loose / strict, `Equals` / `GetHashCode` / `ToString` calling the
+  original unless set up). `Mock<T>` doesn't change. A future `StaticMock` would be Doppelganger API over Simulacra's
+  static interception.
+- **First step from the spike:** its hook dispatches straight into Doppelganger. Move it into Simulacra's pipeline, so
+  `MockCore` sees a hooked call like any other, which keeps "no new API" true.
+- **Opt-in marker:** both generators detect the package from one type in the Simulacra isolation assembly: Simulacra to
+  generate hook registrations, Doppelganger to generate the extra setup members. Users never see it. As built, the type
+  is `Simulacra.Isolation.SimulacrumHooks`, public but hidden from IntelliSense, rather than an internal attribute: the
+  compiler only imports the public types of a referenced assembly, so a generator can't see an internal one. It is also
+  the entry point the generated code calls.
+- **Discoverability:** without the package, the Doppelganger analyzer reports its own error instead of a bare CS1061 when
+  a non-virtual member is set up ("'Load' is not virtual. Reference Doppelganger.Isolation to set up non-virtual
+  members."), and the same for a sealed class instead of `SIMULACRA003`.
+
+**Packaging: one package, `Doppelganger.Isolation`, for now.** Its name tells users it is what mocks non-virtual members
+and sealed classes; adding a `Simulacra.Isolation` wouldn't say that. It packs the Simulacra isolation assembly and the
+native profiler inside it (as `Doppelganger` packs its generator), plus the build targets (startup hook in
+runtimeconfig.json), the docs, and the error messages that name it ("reference Doppelganger.Isolation to mock
+non-virtual members"). The code stays split by project, so the packages can be split later without moving code.
+
+What splitting would look like, for deciding later:
+
+| | Together (now) | Split |
+|---|---|---|
+| Packages | `Doppelganger.Isolation`, containing `Simulacra.Isolation.dll`, the native profilers under `runtimes/<rid>/native` and the build targets | `Simulacra.Isolation` (assembly, native profilers, startup-hook targets, marker) and a thin `Doppelganger.Isolation` that depends on it and adds the Doppelganger docs and messages |
+| What users add | `Doppelganger.Isolation` | Still `Doppelganger.Isolation`; `Simulacra.Isolation` comes transitively |
+| Plain Simulacra users | Can't use isolation without Doppelganger | Can add `Simulacra.Isolation` alone |
+| Native binaries | Packed once, in `Doppelganger.Isolation` | Packed in `Simulacra.Isolation` only |
+| Versioning | One version | Same version for both, like `Simulacra` / `Doppelganger` today |
+| Build targets | One `.targets` | The startup hook moves to `Simulacra.Isolation`'s `buildTransitive`, so it still reaches a project that only references `Doppelganger.Isolation` |
+| CI pack step | The per-RID profiler artifacts are packed into one package | The same artifacts go into `Simulacra.Isolation`; `Doppelganger.Isolation` is packed without native files |
+| Cost | Nothing extra | A second package to publish and keep in sync; the opt-in marker must be in `Simulacra.Isolation` (already planned) |
+
+The code layout is the same in both, so splitting later is only a packaging change. Split when someone wants isolation
+without Doppelganger; until then the single package is simpler to install and explain.
 
 ---
 

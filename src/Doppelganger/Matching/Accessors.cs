@@ -8,17 +8,20 @@ namespace Doppelganger.Matching;
 /// </summary>
 internal static class Accessors
 {
+    // Internal members of a class are mocked too, when the class's assembly grants the test [InternalsVisibleTo]
+    private const BindingFlags _declared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+
     private static readonly ConcurrentDictionary<MethodInfo, PropertyInfo?> _properties = new();
     private static readonly ConcurrentDictionary<MethodInfo, EventInfo?> _events = new();
 
     public static PropertyInfo? FindProperty(MethodInfo method)
         => method.IsSpecialName
-            ? _properties.GetOrAdd(method, static m => m.DeclaringType!.GetProperties().FirstOrDefault(p => IsSameMethod(p.GetMethod, m) || IsSameMethod(p.SetMethod, m)))
+            ? _properties.GetOrAdd(method, static m => m.DeclaringType!.GetProperties(_declared).FirstOrDefault(p => IsSameMethod(p.GetMethod, m) || IsSameMethod(p.SetMethod, m)))
             : null;
 
     public static EventInfo? FindEvent(MethodInfo method)
         => method.IsSpecialName
-            ? _events.GetOrAdd(method, static m => m.DeclaringType!.GetEvents().FirstOrDefault(e => IsSameMethod(e.AddMethod, m) || IsSameMethod(e.RemoveMethod, m)))
+            ? _events.GetOrAdd(method, static m => m.DeclaringType!.GetEvents(_declared).FirstOrDefault(e => IsSameMethod(e.AddMethod, m) || IsSameMethod(e.RemoveMethod, m)))
             : null;
 
     /// <summary>

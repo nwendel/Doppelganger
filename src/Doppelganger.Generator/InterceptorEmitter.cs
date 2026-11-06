@@ -32,7 +32,7 @@ internal static class InterceptorEmitter
         var invocation = (InvocationExpressionSyntax)context.Node;
         var access = (MemberAccessExpressionSyntax)invocation.Expression;
         var model = context.SemanticModel;
-        if (model.GetTypeInfo(access.Expression, cancellationToken).Type is not INamedTypeSymbol { TypeArguments: [INamedTypeSymbol { TypeKind: TypeKind.Interface or TypeKind.Delegate } mocked] } receiver
+        if (model.GetTypeInfo(access.Expression, cancellationToken).Type is not INamedTypeSymbol { TypeArguments: [INamedTypeSymbol { TypeKind: TypeKind.Interface or TypeKind.Delegate or TypeKind.Class } mocked] } receiver
             || receiver.OriginalDefinition.ToDisplayString() != "Doppelganger.IMockedMembers<T>"
             || model.GetSymbolInfo(invocation, cancellationToken).Symbol is not null)
         {
@@ -48,6 +48,17 @@ internal static class InterceptorEmitter
         // An interface constructed with type parameters, as in generic code, gets the setup members of its definition,
         // a generic extension block. Its interceptor is generic the same way: the interface's type parameters, then the
         // method's, which the compiler substitutes with the intercepted call's type arguments
+        // A class has the members of its base classes on its own receiver, and none in generic code
+        if (mocked.TypeKind == TypeKind.Class)
+        {
+            if (ContainsTypeParameter(mocked))
+            {
+                return null;
+            }
+
+            declaring = mocked;
+        }
+
         var generic = ContainsTypeParameter(declaring);
         if (generic && declaring.ContainingType is { } containing && ContainsTypeParameter(containing))
         {
@@ -56,7 +67,7 @@ internal static class InterceptorEmitter
 
         var receiverInterface = generic ? declaring.OriginalDefinition : declaring;
         var member = generic ? target.OriginalDefinition : target;
-        if (MembersEmitter.GetSetupType(receiverInterface, member) is not { } setupType
+        if (MembersEmitter.GetSetupType(receiverInterface, member, model.Compilation) is not { } setupType
             || model.GetInterceptableLocation(invocation, cancellationToken) is not { } location)
         {
             return null;

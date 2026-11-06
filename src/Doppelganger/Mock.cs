@@ -8,12 +8,14 @@ using static Doppelganger.MockCore;
 namespace Doppelganger;
 
 /// <summary>
-/// A mock of the interface or delegate type <typeparamref name="T"/>, created with <c>new Mock&lt;T&gt;()</c>.
-/// It only has the members that configure and check the mock; the mocked instance is <see cref="Instance"/>.
+/// A mock of the interface, delegate type or class <typeparamref name="T"/>, created with <c>new Mock&lt;T&gt;()</c>, or
+/// <c>new Mock&lt;T&gt;(x =&gt; x.New(...))</c> for a class, which names one of its constructors. It only has the members that
+/// configure and check the mock; the mocked instance is <see cref="Instance"/>.
 /// </summary>
 /// <remarks>
-/// <c>Setup</c> and <c>Verify</c> lambdas receive the mock's members, generated for every mocked interface with the
-/// interface's own signatures. Arguments are plain values or matchers from <see cref="Arguments"/>.
+/// <c>Setup</c> and <c>Verify</c> lambdas receive the mock's members, generated for every mocked type with the type's
+/// own signatures; a class gets them for its public overridable members only. Arguments are plain values or matchers
+/// from <see cref="Arguments"/>.
 /// </remarks>
 public sealed class Mock<T>
     where T : class
@@ -21,7 +23,8 @@ public sealed class Mock<T>
     private readonly MockCore _core;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="Mock{T}"/> class: a mock of <typeparamref name="T"/>. Configure and
+    /// Initializes a new instance of the <see cref="Mock{T}"/> class: a mock of the interface or delegate type
+    /// <typeparamref name="T"/>. A class is mocked with the constructor that chooses one of its constructors. Configure and
     /// check it through this <see cref="Mock{T}"/>, and pass
     /// <see cref="Instance"/> to the code under test. The class behind it is generated at compile time for every type
     /// this constructor is called with.
@@ -31,6 +34,27 @@ public sealed class Mock<T>
     {
         _core = new MockCore(behavior);
         Instance = Simulacrum.Create<T>([_core]);
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="Mock{T}"/> class: a mock of the class <typeparamref name="T"/>, created
+    /// with the constructor and arguments the lambda names, such as <c>new Mock&lt;Repository&gt;(x =&gt; x.New("orders"))</c>,
+    /// or <c>x =&gt; x.New()</c> for its parameterless constructor, so a class mock always reads as one. The lambda gets
+    /// one <c>New</c> member per accessible constructor of the class, with the constructor's parameters; interfaces and
+    /// delegates have none.
+    /// Calls the constructor makes on the class's overridable members go through the mock, which has no setups yet.
+    /// </summary>
+    [SimulacrumGenerator(ConstructorArguments = true)]
+    public Mock(Func<IMockConstructors<T>, IConstructorCall<T>> constructor, MockBehavior behavior = MockBehavior.Loose)
+    {
+        ArgumentNullException.ThrowIfNull(constructor);
+        _core = new MockCore(behavior);
+        if (Run(constructor, MockConstructors<T>.Instance, "the constructor") is not ConstructorCall<T> call)
+        {
+            throw new MockException("The lambda passed to the constructor must return one of the class's New members, such as x => x.New(\"orders\").");
+        }
+
+        Instance = Simulacrum.Create<T>(call.Constructor, [_core]);
     }
 
     /// <summary>
@@ -82,7 +106,7 @@ public sealed class Mock<T>
     /// <summary>
     /// Runs a <c>Setup</c> or <c>Verify</c> lambda. Every matcher it makes must be an argument of the call it makes.
     /// </summary>
-    private static TResult Run<TResult>(Func<IMockedMembers<T>, TResult> lambda, MockedMembers<T> members, string method)
+    private static TResult Run<TMembers, TResult>(Func<TMembers, TResult> lambda, TMembers members, string method)
     {
         MatcherCapture.Clear();
         try
@@ -90,7 +114,9 @@ public sealed class Mock<T>
             var result = lambda(members);
             if (MatcherCapture.Count > 0)
             {
-                throw new MockException($"The lambda passed to {method} used Any, Not or Out outside the arguments of the call it makes, such as in Returns. Matchers only work as arguments of the mock's members.");
+                throw new MockException(members is IMockConstructors<T>
+                    ? $"The lambda passed to {method} used Any, Not or Out. A constructor takes plain values."
+                    : $"The lambda passed to {method} used Any, Not or Out outside the arguments of the call it makes, such as in Returns. Matchers only work as arguments of the mock's members.");
             }
 
             return result;

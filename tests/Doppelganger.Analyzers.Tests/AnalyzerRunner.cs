@@ -12,6 +12,7 @@ internal static class AnalyzerRunner
     [
         .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
             .Split(Path.PathSeparator)
+            .Where(static path => !path.EndsWith("Simulacra.Isolation.dll", StringComparison.OrdinalIgnoreCase))
             .Select(static path => MetadataReference.CreateFromFile(path)),
         MetadataReference.CreateFromFile(typeof(Mock<>).Assembly.Location),
         MetadataReference.CreateFromFile(typeof(HttpClientMock).Assembly.Location),
@@ -54,6 +55,32 @@ internal static class AnalyzerRunner
     /// </summary>
     public static Task<string[]> CompileErrorsAsync(string body)
         => Task.FromResult<string[]>([.. Compile(body, string.Empty).GetDiagnostics().Where(static d => d.Severity == DiagnosticSeverity.Error).Select(static d => d.Id).Order()]);
+
+    /// <summary>
+    /// Compiles <paramref name="source"/>, a whole file, with the generated members, and with Simulacra.Isolation
+    /// referenced when <paramref name="isolated"/>, as in a project with Doppelganger.Isolation. Returns the IDs of the
+    /// compiler errors and the analyzer diagnostics.
+    /// </summary>
+    public static async Task<string[]> RunSourceAsync(string source, bool isolated)
+    {
+        var parseOptions = new CSharpParseOptions(LanguageVersion.Preview)
+            .WithFeatures([new("InterceptorsNamespaces", "Doppelganger.Interceptors")]);
+        var compilation = CSharpCompilation.Create(
+            "Tests",
+            [CSharpSyntaxTree.ParseText(source, parseOptions)],
+            isolated ? _references.Add(MetadataReference.CreateFromFile(typeof(Simulacra.Isolation.SimulacrumHooks).Assembly.Location)) : _references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+
+        CSharpGeneratorDriver.Create([new MockMembersGenerator().AsSourceGenerator()], parseOptions: parseOptions)
+            .RunGeneratorsAndUpdateCompilation(compilation, out var generated, out _);
+
+        var analyzer = await generated
+            .WithAnalyzers([new MockUsageAnalyzer()])
+            .GetAnalyzerDiagnosticsAsync()
+            .ConfigureAwait(false);
+
+        return [.. generated.GetDiagnostics().Where(static d => d.Severity == DiagnosticSeverity.Error).Concat(analyzer).Select(static d => d.Id).Order()];
+    }
 
     private static CSharpCompilation Compile(string body, string usings)
     {

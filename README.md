@@ -1,6 +1,6 @@
 # Doppelganger
 
-An opinionated mocking library for .NET interfaces, in the style of classic Moq. Mocks are
+An opinionated mocking library for .NET interfaces, delegates and classes, in the style of classic Moq. Mocks are
 [Simulacra](src/Simulacra/README.md): generated at compile time, with nothing emitted at runtime.
 
 There is one way to do each thing. Where Moq has several overloads or styles, Doppelganger keeps one.
@@ -30,6 +30,15 @@ calculator.Verify(c => c.Name.Set("total"), Times.Once);
 calculator.VerifyNoOtherCalls();
 ```
 
+Classes are mocked through their overridable members, and created with their constructor's arguments:
+
+```csharp
+Mock<Repository> repository = new(x => x.New("Server=."));   // one New per constructor, with its parameters
+repository.Setup(b => b.Load(1).Returns(customer));           // Load is virtual or abstract
+repository.Setup(b => b.Connect());                           // does not compile: Connect is not virtual
+repository.Verify(c => c.Load(1), Times.Once);
+```
+
 ## The rules
 
 **Creating**
@@ -37,11 +46,30 @@ calculator.VerifyNoOtherCalls();
   as in `private readonly Mock<IService> _service = new();`. The code under test gets `mock.Instance`. There is no implicit conversion, because C# doesn't allow one to an interface.
 - `Mock<T>` only shows mock members: `Setup`, `Verify`, `VerifyNoOtherCalls`, `Raise` and `Instance`. It can't be
   derived from.
-- Interfaces and delegate types can be mocked, and only directly: there are no recursive mocks. Every mock needs a type
-  known at compile time, so create the inner mock and set it up as a return value.
-- Anything else, such as `new Mock<SomeClass>()`, is a compile error at the creation: `SIMULACRA003` from the
-  Simulacra generator, which sees every `new Mock<T>()` because the constructor is marked `[SimulacrumGenerator]`.
-  Structs, enums and static classes don't compile already, because `Mock<T>` requires a class type.
+- Interfaces, delegate types and classes can be mocked, and only directly: there are no recursive mocks. Every mock
+  needs a type known at compile time, so create the inner mock and set it up as a return value.
+- A class mock derives from the class, so one of its constructors runs, and the mock always names it:
+  `new Mock<Repository>(x => x.New(connection, logger))`, `Mock<Repository> _repository = new(x => x.New(),
+  MockBehavior.Strict);` for the parameterless one. That way a class mock reads as one; `new Mock<Repository>()` is a
+  compile error. The lambda gets one `New` member per constructor, generated with exactly its parameters, so overloads,
+  optional and `params` arguments and type errors work as in a `new Repository(...)`, abstract classes included.
+  Interfaces and delegates have no `New` members, so for them only `new Mock<T>()` compiles. Public, protected and protected
+  internal constructors count, and internal or private protected ones in the same assembly or with
+  `[InternalsVisibleTo]` for the test assembly; constructors with `ref`, `out` or ref struct parameters don't.
+- A class mock only sets up and verifies `virtual`, `abstract` and non-sealed `override` members, of the class and its
+  base classes, that the test can call: public ones, and internal ones when the class's assembly grants the test
+  `[InternalsVisibleTo]`. Non-virtual, sealed, static, protected and private members, and `Equals`, `GetHashCode` and
+  `ToString`, get no setup member, so setting them up doesn't compile (with `DOPPEL003` saying why), and they keep
+  running the class's code, which may call the mocked members. Abstract members the test can't call are overridden and
+  return defaults. [Doppelganger.Isolation](#non-virtual-members-and-sealed-classes) mocks non-virtual and sealed members too.
+- Virtual calls the class's constructor makes go through the mock, before any setup exists: a loose mock returns
+  defaults, a strict mock throws from the constructor. They are recorded, so `Verify` sees them.
+- Anything else is a compile error at the creation, from the Simulacra generator, which sees every `new Mock<T>()`
+  because the constructors are marked `[SimulacrumGenerator]`: records, and sealed classes without Doppelganger.Isolation
+  (`SIMULACRA003`), classes
+  without a constructor the mock can call (`SIMULACRA005`, which suggests an interface the class implements), and
+  `new Mock<T>()` on any class, also through a marked generic helper (`SIMULACRA006`). Structs, enums and static
+  classes don't compile already, because `Mock<T>` requires a non-static class type.
 - A generic helper that creates a `new Mock<T>()` with its own type parameter must be marked `[SimulacrumGenerator]`
   (from Simulacra), so the mocks of its callers are generated and checked: `[SimulacrumGenerator] static Mock<T>
   MockOf<T>() where T : class => new();`. A generic type that does so must have all its constructors marked. Otherwise
@@ -108,7 +136,8 @@ calculator.VerifyNoOtherCalls();
 **Loose and strict**
 - Loose mocks return default values for calls without a setup: `null`, zero, a completed task, or an empty collection
   (arrays, collection interfaces, `List<T>` and the like, `IAsyncEnumerable<T>`), also inside tasks. Their properties
-  remember the values they are set to, and a getter setup takes precedence.
+  remember the values they are set to, and a getter setup takes precedence. A class mock's virtual members do the same:
+  they never call the class's implementation.
 - Strict mocks throw a `MockException` for any call without a setup, including property setters. Allow those with
   `Setup(b => b.Name.Set(Any<string>()))`.
 - Event subscriptions always work, on both.
@@ -168,6 +197,40 @@ http.VerifyNoOtherCalls();
 - The latest matching setup wins, and setups are not used up. Loose mocks answer requests without a setup with
   `404 Not Found`, and strict mocks throw a `MockException`.
 
+## Non-virtual members and sealed classes
+
+The `Doppelganger.Isolation` package lets class mocks set up non-virtual members and mock sealed classes, with no new API:
+reference it from the test project, and the same `Mock<T>`, `Setup` and `Verify` work for them.
+
+```csharp
+var repository = new Mock<InvoiceRepository>(x => x.New(connectionString));
+repository.Setup(b => b.Load(42).Returns(invoice));   // Load is not virtual
+repository.Setup(b => b.Name.Returns("main"));        // neither is Name
+var taxes = new Mock<TaxTable>(x => x.New("SE"));      // TaxTable is sealed
+taxes.Setup(b => b.Rate("standard").Returns(0.25m));
+
+new BillingService(repository.Instance, taxes.Instance).Bill(42);
+repository.Verify(c => c.MarkSent(42), Times.Once);   // virtual, as before
+```
+
+- Referencing the package is the opt-in, checked at compile time: without it, setting up a non-virtual member doesn't
+  compile (`DOPPEL003`), and a sealed class is `SIMULACRA003`, both naming the package.
+- With it, a class mock also gets setup members for the instance members it can't override: non-virtual and sealed
+  methods, properties, indexers and events, of the class and its base classes, public or internal with
+  `[InternalsVisibleTo]`. They behave like every mock member: a loose mock returns defaults, a strict mock throws. That
+  is a change for existing class mocks, whose non-virtual members ran the class's code: they are mocked too now.
+- A sealed class's `Instance` is a real instance, created with the constructor `New` names, so the constructor's code runs.
+- Calls on other instances of the class run the real code. Calls from the class's constructor run the real code too,
+  as the instance isn't a mock yet then.
+- Left out: generic methods, members of generic classes, members with `ref`, `out` or `in` parameters, static and
+  private members, and `Equals`, `GetHashCode` and `ToString`, which keep running the class's code. Sealed
+  classes of the core library (`System.Private.CoreLib`) can't be mocked.
+- How: the package's build targets add a startup hook to the test project's runtimeconfig.json, which attaches a profiler
+  (a NativeAOT library, built with [Silhouette](https://github.com/kevingosse/Silhouette)) to the test process. When a
+  mock is created, the profiler rewrites the members it can't override (through ReJIT) with a prologue that asks
+  Simulacra.Isolation whether the call is on a mock, and runs it through the mock's pipeline if it is. No environment
+  variables or runsettings are needed. It has been tested on Windows x64 and Linux x64, with VSTest.
+
 ## How it works
 
 `Mock<T>`'s constructor is marked `[SimulacrumGenerator]`, so the Simulacra generator emits a simulacrum for every type it is
@@ -181,7 +244,10 @@ created with. The simulacrum's pipeline has a single behavior, `MockCore`, which
 5. Strict mocks throw. Loose mocks remember property values, or return defaults.
 
 The Doppelganger generator finds every `Mock<T>` and emits the interface's members as C# 14
-extension members on `IMockedMembers<T>`, with base interfaces getting their own. A generated member has the interface
+extension members on `IMockedMembers<T>`, with base interfaces getting their own. A class gets its mockable members,
+those of base classes included, on its own `IMockedMembers<T>`, and a `New` member per constructor on
+`IMockConstructors<T>`, which returns the constructor's documentation comment ID and its arguments for the simulacrum to
+call. Which class members are mockable is decided in one place (`src/Shared/ClassMembers.cs`), which both generators use. A generated member has the interface
 member's signature and returns a setup typed with the member's result and a delegate for its exact signature
 (`Func`/`Action`, or a generated delegate when there are `out` or `ref` parameters). Matchers push themselves onto
 a per-thread list as the arguments are evaluated, and the member pairs them with its arguments by position, type and
@@ -198,28 +264,36 @@ lacks, so neither package ships an extra assembly.
 
 ## Analyzer
 
-`Doppelganger.Analyzers` ships inside the package. The types catch most mistakes, so it has two rules:
+`Doppelganger.Analyzers` ships inside the package. The types catch most mistakes, so it has three rules:
 
 | Rule | Severity | Reports |
 |---|---|---|
 | `DOPPEL001` | Error | A `Setup` or `Verify` lambda with a block body, or not written inline, which could make more than one call. |
 | `DOPPEL002` | Warning | `Any`, `Not` or `Out` used anywhere but directly as an argument of the mock's members in a `Setup` or `Verify` lambda. |
+| `DOPPEL003` | Error | A non-virtual or sealed class member set up without Doppelganger.Isolation, next to the compiler's error for the missing setup member. |
 
 ## Not supported (yet)
 
-Sequences of return values, setting up classes, recursive mocks, and mocks that implement more than one interface.
-Anything Simulacra cannot generate (ref returns, `Span<T>` parameters, static abstract members)
-is reported by its generator, and gets no generated member.
+Sequences of return values, recursive mocks, and mocks that implement more than one interface. For classes: calling the
+base implementation (Moq's `CallBase`; Simulacra's `IMethodInvocation.CallOriginal` is the building block), protected
+and private members, setting up `Equals`, `GetHashCode` and `ToString`, a class together with interfaces, and class mocks
+of a type with type parameters, as in a generic helper. Without Doppelganger.Isolation, non-virtual members and sealed
+classes; with it, statics and constructors. Anything Simulacra cannot generate (ref
+returns, `Span<T>` parameters, static abstract members) is reported by its generator, and gets no generated member; a
+virtual class member it cannot override keeps the class's code.
 
 ## Layout
 
 | Project | |
 |---|---|
 | `src/Doppelganger` | The library. References Simulacra by project path. Packs the generator and the analyzer. |
-| `src/Doppelganger.Generator` | Generates the members of each mocked interface for `Setup` and `Verify` (netstandard2.0). |
+| `src/Doppelganger.Generator` | Generates the members of each mocked type for `Setup` and `Verify`, and a class's `New` members (netstandard2.0). |
 | `src/Simulacra`, `src/Simulacra.Generator` | The proxy runtime and its generator. See [its README](src/Simulacra/README.md). |
 | `src/Doppelganger.Analyzers` | The Roslyn analyzer for `Setup` and `Verify` lambdas (netstandard2.0). |
 | `src/Doppelganger.HttpClient` | `HttpClientMock`, packed as `Doppelganger.HttpClient`, which depends on `Doppelganger`. Nothing is generated. |
+| `src/Doppelganger.Isolation` | No code: packs `Simulacra.Isolation`, the native profilers under `runtimes/<rid>/native` and the startup-hook targets as `Doppelganger.Isolation`. |
+| `src/Simulacra.Isolation`, `src/Simulacra.Isolation.Profiler` | Hooks for members a simulacrum can't override, and the NativeAOT profiler that rewrites them, published for the building machine's runtime. |
+| `tests/Doppelganger.Isolation.Tests`, `tests/Doppelganger.Isolation.Target` | Mocks of non-virtual members and sealed classes in a production-like library, with the profiler attached. |
 | `tests/Doppelganger.HttpClient.Tests` | Tests of the HttpClient mock. |
 | `tests/Doppelganger.Tests` | Tests, with both generators and the analyzer referenced as analyzers. |
 | `tests/Doppelganger.Generator.Tests` | Snapshot tests of the generated code, using Verify. Snapshots are in `Snapshots/`. |
@@ -227,5 +301,7 @@ is reported by its generator, and gets no generated member.
 | `tests/Simulacra.Tests`, `tests/Simulacra.Generator.Tests` | Simulacra's own tests. |
 
 Simulacra lives in this solution for now, so both are built and tested together. `dotnet pack Doppelganger.slnx` produces
-two packages with the same version: `Simulacra` (runtime plus generator) and `Doppelganger` (library plus generator and analyzer), which
-depends on `Simulacra`.
+four packages with the same version: `Simulacra` (runtime plus generator), `Doppelganger` (library plus generator and
+analyzer), which depends on `Simulacra`, `Doppelganger.HttpClient`, and `Doppelganger.Isolation`, which depends on
+`Doppelganger`. The isolation package holds the profiler of the machine that packed it; a package for several platforms
+needs one build per operating system (see docs/design/class-mocking.md).

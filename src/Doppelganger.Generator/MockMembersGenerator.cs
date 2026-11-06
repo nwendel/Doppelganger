@@ -5,9 +5,10 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Doppelganger.Generator;
 
 /// <summary>
-/// Finds every interface or delegate type used as <c>Mock&lt;T&gt;</c>, as in <c>new Mock&lt;T&gt;()</c> or a declaration
+/// Finds every interface, delegate type or class used as <c>Mock&lt;T&gt;</c>, as in <c>new Mock&lt;T&gt;()</c> or a declaration
 /// such as <c>Mock&lt;T&gt; mock = new()</c>, or returned as one by a marked helper, and generates its members on
-/// <c>IMockedMembers&lt;T&gt;</c> for the lambdas passed to <c>Setup</c> and <c>Verify</c>.
+/// <c>IMockedMembers&lt;T&gt;</c> for the lambdas passed to <c>Setup</c> and <c>Verify</c>, and a class's constructors on
+/// <c>IMockConstructors&lt;T&gt;</c>.
 /// </summary>
 [Generator]
 public sealed class MockMembersGenerator : IIncrementalGenerator
@@ -63,21 +64,33 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
 
         // The Simulacra generator reports types that can't be mocked at the same call, which is a [SimulacrumGenerator] method.
         // An interface with type parameters, as in a generic helper, still gets setup members for its definition
-        if (mocked is not INamedTypeSymbol { TypeKind: TypeKind.Interface or TypeKind.Delegate } @interface
-            || SourceGeneration.Proxyability.Check([mocked], out _) == SourceGeneration.ProxyCheck.Unsupported)
+        var compilation = context.SemanticModel.Compilation;
+        if (mocked is not INamedTypeSymbol { TypeKind: TypeKind.Interface or TypeKind.Delegate or TypeKind.Class } @interface
+            || SourceGeneration.Proxyability.Check([mocked], out _, SourceGeneration.Isolation.IsReferenced(compilation)) == SourceGeneration.ProxyCheck.Unsupported)
         {
             return [];
+        }
+
+        // A class has all its members, those of base classes included, on its own receiver, and its constructors. One that
+        // can't be mocked, or has no constructor to call, is reported by the Simulacra generator. A class with type
+        // parameters, as in a generic helper, gets nothing
+        if (@interface.TypeKind == TypeKind.Class)
+        {
+            return ContainsTypeParameter(@interface)
+                || !compilation.IsSymbolAccessibleWithin(@interface, compilation.Assembly)
+                || SourceGeneration.Constructors.GetCallable(@interface, compilation.Assembly).IsEmpty
+                ? []
+                : [MembersEmitter.Emit(@interface, compilation)];
         }
 
         // Members of base interfaces are generated on their own receivers, which IMockedMembers<T> converts to. A
         // constructed interface, such as IRepository<Customer, int>, gets a receiver of exactly that type: a generic
         // receiver relies on type inference, which fails when an interface inherits several constructions of one base.
         // A delegate only has its Invoke method; the interfaces every delegate implements are not mocked
-        var compilation = context.SemanticModel.Compilation;
         return [.. (@interface.TypeKind == TypeKind.Delegate ? [] : @interface.AllInterfaces).Prepend(@interface)
             .Select(static i => ContainsTypeParameter(i) ? i.OriginalDefinition : i)
             .Where(i => compilation.IsSymbolAccessibleWithin(i, compilation.Assembly))
-            .Select(MembersEmitter.Emit)];
+            .Select(i => MembersEmitter.Emit(i, compilation))];
     }
 
     private static bool ContainsTypeParameter(ITypeSymbol type) => type switch

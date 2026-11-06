@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The native profiler: a NativeAOT shared library built with Silhouette. It only rewrites IL; everything else stays
+       in the managed Simulacra.Isolation assembly. Publish it per runtime identifier (win-x64, linux-x64, ...) -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PublishAot>true</PublishAot>
+    <NativeLib>Shared</NativeLib>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- Interop code against Silhouette's COM definitions; the library-wide analyzer rules do not fit it -->
+    <AnalysisMode>Minimum</AnalysisMode>
+    <NoWarn>$(NoWarn);SA0001;SA1600</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Silhouette" />
+    <PackageReference Include="Silhouette.IL" />
+  </ItemGroup>
+
+</Project>
