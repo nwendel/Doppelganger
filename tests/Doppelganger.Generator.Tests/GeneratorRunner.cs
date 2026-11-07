@@ -24,6 +24,11 @@ internal static class GeneratorRunner
     /// </summary>
     public static GeneratorDriver Run(string source)
     {
+        // The interceptors' InterceptsLocation data holds a checksum of the source text and a character offset, so the
+        // snapshots depend on its line endings. A raw string literal takes them from the test file as checked out (CRLF
+        // with core.autocrlf on Windows, LF elsewhere), so normalize them to keep the snapshots the same everywhere
+        source = source.ReplaceLineEndings("\n");
+
         var compilation = CSharpCompilation.Create(
             "Tests",
             [CSharpSyntaxTree.ParseText(source, _parseOptions)],
