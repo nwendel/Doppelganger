@@ -24,12 +24,7 @@
     <!-- The version comes from the latest vX.Y.Z tag (MinVer): exactly the tag's version on a tagged commit, otherwise
          a prerelease of the next patch, e.g. 0.13.1-alpha.0.3 -->
     <MinVerTagPrefix>v</MinVerTagPrefix>
-  </PropertyGroup>
-
-  <!-- MinVer needs git on PATH, so it only runs on CI (GitHub Actions sets CI=true). Local builds, from Visual Studio or
-       the dotnet CLI, skip it and get the SDK's default version. -->
-  <PropertyGroup Condition="'$(CI)' != 'true' and '$(GITHUB_ACTIONS)' != 'true'">
-    <MinVerSkip>true</MinVerSkip>
+    <MinVerSkip Condition="'$(GITHUB_ACTIONS)' != 'true'">true</MinVerSkip>
   </PropertyGroup>
 
 </Project>
