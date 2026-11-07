@@ -1,0 +1,71 @@
+# Isolation
+
+Reference the `Doppelganger.Isolation` package to set up non-virtual members and mock sealed classes. The API is the
+same as for any [class mock](creating-mocks.md#classes).
+
+```csharp
+var repository = new Mock<InvoiceRepository>(x => x.New(connectionString));
+repository.Setup(b => b.Load(42).Returns(invoice));     // Load is not virtual
+
+var taxes = new Mock<TaxTable>(x => x.New("SE"));        // TaxTable is sealed
+taxes.Setup(b => b.Rate("standard").Returns(0.25m));
+
+new BillingService(repository.Instance, taxes.Instance).Bill(42);
+
+repository.Verify(c => c.MarkSent(42), Times.Once);
+```
+
+## Behavior
+
+- All instance members of the class can be set up: non-virtual and sealed methods, properties, indexers and events,
+  including those of base classes.
+- Members without a setup behave as on any mock: a loose mock returns defaults, a strict mock throws. Non-virtual
+  members no longer run the class's code.
+- A sealed class's `Instance` is a real instance, so its constructor runs.
+- Only the mock's `Instance` is affected. Other instances of the class run the real code.
+- Calls the constructor makes on the class's own members go through the mock too: a loose mock returns defaults, a
+  strict mock throws from the constructor, and `Verify` counts them.
+
+Without the package, no setup members are generated for non-virtual members, so setting one up doesn't compile.
+Mocking a sealed class doesn't compile either (`SIMULACRA003`).
+
+## Not supported
+
+- Static members and constructors
+- Private members
+- Generic methods, and members of generic classes
+- Members with `ref`, `out` or `in` parameters
+- `Equals`, `GetHashCode` and `ToString`
+- Sealed classes in `System.Private.CoreLib`
+
+## Platforms
+
+| Runtime | |
+|---|---|
+| `win-x64` | ✓ |
+| `linux-x64` | ✓ |
+| `linux-musl-x64` | ✓ |
+| `osx-x64` | ✓ |
+| `osx-arm64` | ✓ |
+| `win-arm64`, `linux-arm64` | Not yet |
+
+Tested with VSTest.
+
+## How it works
+
+The package adds a startup hook to the test project's `runtimeconfig.json`. Before the tests start, the hook attaches
+a profiler to the test process. When a mock is created, the profiler rewrites the members a subclass can't override,
+so that calls on the mock's `Instance` go to the mock.
+
+No environment variables or runsettings are needed.
+
+## Troubleshooting
+
+If the profiler can't attach, the tests still start, and the first mock that needs it throws an
+`InvalidOperationException` with the reason.
+
+| Message | Cause |
+|---|---|
+| The isolation startup hook did not run | The package's build targets weren't imported. |
+| The isolation profiler could not attach ... No profiler for ... | The platform isn't supported. |
+| The isolation profiler could not attach ... | Something else in the process, such as another profiler, prevented it. |

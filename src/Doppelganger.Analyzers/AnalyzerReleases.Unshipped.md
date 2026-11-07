@@ -7,4 +7,3 @@ Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 DOPPEL001 | Doppelganger | Error | DoppelgangerDiagnostics
 DOPPEL002 | Doppelganger | Warning | DoppelgangerDiagnostics
-DOPPEL003 | Doppelganger | Error | DoppelgangerDiagnostics

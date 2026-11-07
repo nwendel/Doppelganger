@@ -106,7 +106,8 @@ internal sealed class SimulacrumEmitter
                 SymbolDisplay.FormatLiteral(SourceGeneration.Constructors.GetId(c), quote: true),
                 string.Join(", ", c.Parameters.Select(static p => $"{GetConstructorParameterType(p.Type)} {Escape(p.Name)}")),
                 string.Join(", ", c.Parameters.Select(static p => (p.RefKind == RefKind.None ? string.Empty : "in ") + Escape(p.Name))),
-                string.Join(", ", c.Parameters.Select(static p => $"({GetConstructorParameterType(p.Type)})constructor.Arguments[{p.Ordinal}]!"))))
+                string.Join(", ", c.Parameters.Select(static p => $"({GetConstructorParameterType(p.Type)})constructor.Arguments[{p.Ordinal}]!")),
+                string.Join(", ", c.Parameters.Select(static p => GetRuntimeType(p.Type) + (p.RefKind == RefKind.None ? string.Empty : ".MakeByRefType()")))))
             .ToList();
 
         var model = new SimulacrumClassModel(

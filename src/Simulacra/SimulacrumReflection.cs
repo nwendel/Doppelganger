@@ -19,6 +19,18 @@ public static class SimulacrumReflection
     }
 
     /// <summary>
+    /// Looks up a constructor of a class, public or not, which a sealed class's simulacrum runs on an instance it has
+    /// already registered.
+    /// </summary>
+    public static ConstructorInfo GetConstructor(Type declaringType, Type[] parameterTypes)
+    {
+        ArgumentNullException.ThrowIfNull(declaringType);
+
+        return declaringType.GetConstructor(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance, null, parameterTypes, null)
+            ?? throw new SimulacrumException($"Could not find the constructor of {declaringType.FullName}. The generated simulacrum is out of sync with the class.");
+    }
+
+    /// <summary>
     /// Looks up a method of a class that a simulacrum overrides, on the class that declares it, so protected members
     /// are found too.
     /// </summary>

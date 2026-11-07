@@ -1,0 +1,69 @@
+# HttpClient
+
+Use `new HttpClientMock()` from the `Doppelganger.HttpClient` package to mock `HttpClient` by request: method, URL and
+JSON body.
+
+```csharp
+var http = new HttpClientMock();
+
+http.Setup(r => r.Get("users/1").Returns(HttpStatusCode.OK, new User(1, "Ada")));
+http.Setup(r => r.Post("users", Any<CreateUser>(u => u.Name == "Bob")).Returns(HttpStatusCode.Created));
+http.Setup(r => r.Delete(Any<string>()).Throws<HttpRequestException>());
+
+var sut = new UserService(http.Instance);
+await sut.Rename(1, "Ada L");
+
+http.Verify(r => r.Put("users/1", Any<UpdateUser>()), Times.Once);
+http.VerifyNoOtherCalls();
+```
+
+## HttpClientMock
+
+| Member | Description |
+|---|---|
+| `HttpClientMock(MockBehavior behavior = Loose)` | Creates a mock. |
+| `HttpClient Instance` | The client to pass to the code under test. Its base address is `http://localhost/`. |
+| `void Setup(Func<IHttpRequests, ICompletedSetup> setup)` | Sets up the response to one request. |
+| `void Verify(Func<IHttpRequests, ICall> request, Times times)` | Checks how many times a request was sent. |
+| `void VerifyNoOtherCalls()` | Checks that every request was matched by an earlier `Verify`. |
+
+A loose mock answers requests without a setup with `404 Not Found`. A strict mock throws a `MockException`.
+
+Disposing `Instance` does nothing, so a mocked `IHttpClientFactory` can return it more than once.
+
+## Requests
+
+| Method | Matches |
+|---|---|
+| `Get(string url)` | A `GET` to `url`. |
+| `Delete(string url)` | A `DELETE` to `url`. |
+| `Post<T>(string url, T body)` | A `POST` to `url` with a JSON body. |
+| `Put<T>(string url, T body)` | A `PUT` to `url` with a JSON body. |
+| `Patch<T>(string url, T body)` | A `PATCH` to `url` with a JSON body. |
+| `Send(HttpRequestMessage request)` | Any request. Takes a matcher: `Send(Any<HttpRequestMessage>(m => ...))`. |
+
+URLs are absolute, or relative to `http://localhost/`, and include the query string.
+
+A plain body matches when it serializes to the same JSON as the request's body, so anonymous objects work. A matcher
+such as `Any<CreateUser>(u => ...)` gets the body deserialized to its type. JSON uses the web defaults.
+
+## Responses
+
+| Method | Description |
+|---|---|
+| `Returns(HttpStatusCode status)` | Responds with `status` and an empty body. |
+| `Returns<T>(HttpStatusCode status, T content)` | Responds with `status` and `content` as JSON. |
+| `ReturnsUsing(...)` | Responds with the `HttpResponseMessage` a function creates. |
+| `Throws(Exception exception)`, `Throws<TException>()`, `ThrowsUsing(...)` | Returns a faulted task. |
+| `Callback(...)` | Runs before the response, which must follow. |
+
+`ReturnsUsing`, `ThrowsUsing` and `Callback` take either the request's parameters or the `HttpRequestMessage`:
+
+```csharp
+http.Setup(r => r.Post("users", Any<CreateUser>())
+    .Callback((url, body) => created = body)
+    .Returns(HttpStatusCode.Created));
+
+http.Setup(r => r.Get("report").ReturnsUsing((HttpRequestMessage request) =>
+    new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("a,b") }));
+```

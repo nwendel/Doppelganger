@@ -39,25 +39,25 @@ namespace Simulacra.Generated
 {{~ end ~}}
 
         private static readonly global::System.Reflection.MethodInfo[] __hooks = [{{ hooks }}];
+{{~ for constructor in constructors ~}}
+        private static readonly global::System.Reflection.ConstructorInfo __constructor{{ for.index }} = global::Simulacra.SimulacrumReflection.GetConstructor(typeof({{ bases }}), [{{ constructor.parameter_types }}]);
+{{~ end ~}}
 
+        // The instance is registered before its constructor runs, so the calls the constructor makes on its own hooked
+        // members go through the pipeline, as they do for a derived simulacrum
         internal static object Create(global::Simulacra.SimulacrumConstructor constructor, global::System.Collections.Generic.IEnumerable<global::Simulacra.ISimulacrumBehavior> behaviors)
         {
             global::Simulacra.Isolation.SimulacrumHooks.Hook(__hooks);
             var pipeline = new global::Simulacra.BehaviorPipeline(behaviors);
-            {{ bases }} instance;
             switch (constructor.Id)
             {
 {{~ for constructor in constructors ~}}
                 case {{ constructor.id }}:
-                    instance = new {{ bases }}({{ constructor.casts }});
-                    break;
+                    return global::Simulacra.Isolation.SimulacrumHooks.Construct(__constructor{{ for.index }}, [.. constructor.Arguments], pipeline);
 {{~ end ~}}
                 default:
                     throw new global::Simulacra.SimulacrumException($"{constructor.Id} is not a constructor of {{ bases }} that the simulacrum can call. The generated simulacrum is out of sync with the class.");
             }
-
-            global::Simulacra.Isolation.SimulacrumHooks.Register(instance, pipeline);
-            return instance;
         }
     }
 {{~ else ~}}

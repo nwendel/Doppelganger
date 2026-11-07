@@ -5,6 +5,26 @@
     <File Path="Directory.Packages.props" />
     <File Path="README.md" />
   </Folder>
+  <Folder Name="/docs/">
+    <File Path="docs/api.md" />
+    <File Path="docs/cheat-sheet.md" />
+    <File Path="docs/creating-mocks.md" />
+    <File Path="docs/diagnostics.md" />
+    <File Path="docs/getting-started.md" />
+    <File Path="docs/httpclient.md" />
+    <File Path="docs/isolation.md" />
+    <File Path="docs/parameter-matching.md" />
+    <File Path="docs/verify.md" />
+  </Folder>
+  <Folder Name="/docs/design/">
+    <File Path="docs/design/class-mocking.md" />
+  </Folder>
+  <Folder Name="/docs/setup/">
+    <File Path="docs/setup/events.md" />
+    <File Path="docs/setup/indexers.md" />
+    <File Path="docs/setup/methods.md" />
+    <File Path="docs/setup/properties.md" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/Doppelganger/Doppelganger.csproj" />
     <Project Path="src/Doppelganger.Analyzers/Doppelganger.Analyzers.csproj" />

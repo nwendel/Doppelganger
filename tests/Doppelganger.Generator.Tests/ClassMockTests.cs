@@ -385,10 +385,10 @@ public class ClassMockTests
         Assert.Contains("\"add_Changed\"", repository, StringComparison.Ordinal);
         Assert.DoesNotContain("ToString", repository, StringComparison.Ordinal);
 
-        // A sealed class is created as itself, and its instance registered with its pipeline
+        // A sealed class is created as itself: registered with its pipeline, then its constructor is run on it
         Assert.Contains("internal static class ClockSimulacrum", clock, StringComparison.Ordinal);
-        Assert.Contains("instance = new global::Tests.Clock();", clock, StringComparison.Ordinal);
-        Assert.Contains("SimulacrumHooks.Register(instance, pipeline);", clock, StringComparison.Ordinal);
+        Assert.Contains("__constructor0 = global::Simulacra.SimulacrumReflection.GetConstructor(typeof(global::Tests.Clock), []);", clock, StringComparison.Ordinal);
+        Assert.Contains("return global::Simulacra.Isolation.SimulacrumHooks.Construct(__constructor0, [.. constructor.Arguments], pipeline);", clock, StringComparison.Ordinal);
         Assert.DoesNotContain("GetHashCode", clock, StringComparison.Ordinal);
     }
 

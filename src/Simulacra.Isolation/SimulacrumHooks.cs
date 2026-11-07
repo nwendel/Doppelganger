@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using System.ComponentModel;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 
 namespace Simulacra.Isolation;
 
@@ -44,7 +45,7 @@ public static class SimulacrumHooks
 
     /// <summary>
     /// Called by the generated factory of a sealed class: makes calls of hooked members on <paramref name="instance"/>,
-    /// a real instance of the class, go through <paramref name="pipeline"/>. Returns the simulacrum that stands for it in
+    /// an instance of the class, go through <paramref name="pipeline"/>. Returns the simulacrum that stands for it in
     /// invocations.
     /// </summary>
     public static ISimulacrum Register(object instance, BehaviorPipeline pipeline)
@@ -55,6 +56,34 @@ public static class SimulacrumHooks
         var hooked = new HookedInstance(pipeline);
         _instances.AddOrUpdate(instance, hooked);
         return hooked;
+    }
+
+    /// <summary>
+    /// Called by the generated factory of a sealed class: creates an instance without running a constructor and
+    /// registers it with <paramref name="pipeline"/>, then runs <paramref name="constructor"/> on it. The calls the
+    /// constructor makes on the instance's hooked members then go through the pipeline too, as they do for a derived
+    /// simulacrum. An exception from the constructor is thrown as it is, not wrapped.
+    /// </summary>
+    public static object Construct(ConstructorInfo constructor, object?[] arguments, BehaviorPipeline pipeline)
+    {
+        ArgumentNullException.ThrowIfNull(constructor);
+        ArgumentNullException.ThrowIfNull(arguments);
+        ArgumentNullException.ThrowIfNull(pipeline);
+
+        var instance = RuntimeHelpers.GetUninitializedObject(constructor.DeclaringType!);
+        Register(instance, pipeline);
+        try
+        {
+            // Invoking a constructor on an existing object initializes it in place, field initializers included
+            constructor.Invoke(instance, arguments);
+        }
+        catch (TargetInvocationException exception) when (exception.InnerException is not null)
+        {
+            _instances.Remove(instance);
+            ExceptionDispatchInfo.Throw(exception.InnerException);
+        }
+
+        return instance;
     }
 
     internal static HookedMethod GetOrRewrite(MethodBase method)

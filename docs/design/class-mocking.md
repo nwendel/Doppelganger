@@ -488,6 +488,13 @@ the packaging and discoverability decisions in the next section. Not built: setu
 `ToString` (they keep the real implementation, but `IMockedMembers<T>` already has instance members with those names,
 which win over generated extension members, so they need another syntax), protected members, statics and constructors.
 
+**Constructor calls (2026-11-07):** a sealed class's factory creates the instance with
+`RuntimeHelpers.GetUninitializedObject`, registers it with its pipeline, and only then runs the chosen constructor on it
+(`ConstructorInfo.Invoke(instance, arguments)`, an exception from it rethrown unwrapped). The calls the constructor makes
+on its own members therefore go through the mock, as they already did for a derived mock, whose pipeline is set by a
+field initializer before the base constructor runs: a loose mock returns defaults, a strict one throws from the
+constructor, and `Verify` sees them. Before, the instance was registered after `new` returned, so they ran the real code.
+
 **No new API.** Non-overridable members get setup members on `IMockedMembers<T>` like virtual ones, and a mock is
 created, set up and verified the same way: `Mock<T>(x => x.New(...))`, `Setup`, `Verify`.
 

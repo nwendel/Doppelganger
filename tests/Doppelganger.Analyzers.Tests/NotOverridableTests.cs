@@ -1,8 +1,8 @@
 namespace Doppelganger.Analyzers.Tests;
 
 /// <summary>
-/// Setting up a member a class mock can't override is a compile error, as no setup member exists. Without
-/// Doppelganger.Isolation, DOPPEL003 says why, next to the compiler's error.
+/// Setting up a member a class mock can't override is a compile error, as no setup member exists without
+/// Doppelganger.Isolation.
 /// </summary>
 public class NotOverridableTests
 {
@@ -42,14 +42,13 @@ public class NotOverridableTests
     [InlineData("new Mock<Repository>(x => x.New()).Setup(b => b.Load(1).Returns(2));")]
     [InlineData("new Mock<Repository>(x => x.New()).Setup(b => b.Name.Returns(\"a\"));")]
     [InlineData("new Mock<Derived>(x => x.New()).Setup(b => b.Count().Returns(2));")]
-    public async Task Non_virtual_member_without_the_package_reports_why(string body)
+    public async Task Non_virtual_member_without_the_package_does_not_compile(string body)
     {
         var diagnostics = await AnalyzerRunner.RunSourceAsync(_types.Replace("{{BODY}}", body, StringComparison.Ordinal), isolated: false);
 
-        // The compiler's error, which depends on what else the receiver has, and DOPPEL003 saying why
-        Assert.Equal(2, diagnostics.Length);
-        Assert.StartsWith("CS", diagnostics[0], StringComparison.Ordinal);
-        Assert.Equal("DOPPEL003", diagnostics[1]);
+        // Only the compiler's error, which depends on what else the receiver has
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.StartsWith("CS", diagnostic, StringComparison.Ordinal);
     }
 
     [Fact]
