@@ -18,7 +18,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The spike's Interception API for statics and constructors, kept for its tests while those are on hold -->
+    <!-- The Interception API: Doppelganger.Isolation's StaticMock<T> intercepts statics with it, and the tests use the
+         spike's constructor replacement, which is on hold -->
+    <InternalsVisibleTo Include="Doppelganger.Isolation" />
     <InternalsVisibleTo Include="Doppelganger.Isolation.Tests" />
   </ItemGroup>
 

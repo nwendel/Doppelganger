@@ -31,7 +31,50 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
 
     public MockBehavior Behavior { get; } = behavior;
 
+    /// <summary>
+    /// Whether a <c>Setup</c> or <c>Verify</c> lambda is running against this mock.
+    /// </summary>
+    public bool IsRecording => _recordingCore == this;
+
+    /// <summary>
+    /// Whether a <c>Setup</c> or <c>Verify</c> lambda is running against any mock on this thread.
+    /// </summary>
+    public static bool IsRecordingAny => _recordingCore is not null;
+
     public bool AppliesTo(IMethodInvocation invocation) => true;
+
+    /// <summary>
+    /// Whether the mock has a setup for <paramref name="method"/>, whatever its arguments.
+    /// </summary>
+    public bool HasSetupFor(MethodInfo method)
+    {
+        lock (_lock)
+        {
+            return _setups.Exists(s => Accessors.IsSameOrDerivedMethod(s.Matcher.Method, method));
+        }
+    }
+
+    /// <summary>
+    /// Whether a setup of the mock responds to <paramref name="invocation"/>.
+    /// </summary>
+    public bool HasMatchingSetup(IMethodInvocation invocation)
+    {
+        lock (_lock)
+        {
+            return _setups.Exists(s => s.Applies(invocation));
+        }
+    }
+
+    /// <summary>
+    /// Records a call the mock doesn't respond to, which <see cref="Verify"/> still counts.
+    /// </summary>
+    public void AddCall(IMethodInvocation invocation)
+    {
+        lock (_lock)
+        {
+            _calls.Add(new Call(invocation, isEventAccessor: false));
+        }
+    }
 
     public IMethodReturn Execute(IMethodInvocation invocation, ExecuteNext next)
     {
@@ -178,12 +221,16 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
         }
     }
 
-    public void VerifyNoOtherCalls()
+    /// <summary>
+    /// Verifies that every call was matched by an earlier <see cref="Verify"/>. <paramref name="counts"/> limits the
+    /// calls checked, for a static mock that hears calls to members it never named.
+    /// </summary>
+    public void VerifyNoOtherCalls(Func<MethodInfo, bool>? counts = null)
     {
         Call[] unverified;
         lock (_lock)
         {
-            unverified = _calls.Where(static c => !c.Verified && !c.IsEventAccessor).ToArray();
+            unverified = _calls.Where(c => !c.Verified && !c.IsEventAccessor && (counts is null || counts(c.Invocation.Method))).ToArray();
         }
 
         if (unverified.Length > 0)

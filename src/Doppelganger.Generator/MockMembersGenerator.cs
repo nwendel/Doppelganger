@@ -14,6 +14,7 @@ namespace Doppelganger.Generator;
 public sealed class MockMembersGenerator : IIncrementalGenerator
 {
     private const string _mockName = "Doppelganger.Mock<T>";
+    private const string _staticMockName = "Doppelganger.StaticMock<T>";
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -47,11 +48,55 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
                 context.AddSource("DoppelgangerInterceptors.g.cs", InterceptorEmitter.Emit(interceptors!));
             }
         });
+
+        // The statics named in StaticMock lambdas, as s.Now or s.Parse(...), which a static mock records from its creation
+        var named = context.SyntaxProvider
+            .CreateSyntaxProvider(
+                predicate: static (node, _) => node is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax } && node.Ancestors().Any(static a => a is LambdaExpressionSyntax),
+                transform: static (context, cancellationToken) => GetNamedStatic(context, cancellationToken))
+            .Where(static n => n is not null)
+            .Collect();
+
+        context.RegisterSourceOutput(named, static (context, named) =>
+        {
+            if (!named.IsEmpty)
+            {
+                context.AddSource("DoppelgangerStaticMocks.g.cs", StaticMembersEmitter.EmitRegistration(named.Select(static n => n!.Value)));
+            }
+        });
+    }
+
+    // The type and member name of s.Name on IStaticMembers<T>, when T has a static of that name that gets a setup member
+    private static (string Type, string Name)? GetNamedStatic(GeneratorSyntaxContext context, CancellationToken cancellationToken)
+    {
+        var access = (MemberAccessExpressionSyntax)context.Node;
+        var model = context.SemanticModel;
+        if (model.GetTypeInfo(access.Expression, cancellationToken).Type is not INamedTypeSymbol { TypeArguments: [INamedTypeSymbol type] } receiver
+            || receiver.OriginalDefinition.ToDisplayString() != StaticMembersEmitter.ReceiverName
+            || ContainsTypeParameter(type))
+        {
+            return null;
+        }
+
+        var name = access.Name.Identifier.ValueText;
+        return StaticMembersEmitter.GetSupportedMembers(type, model.Compilation).Any(m => m.Name == name)
+            ? (type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), name)
+            : null;
     }
 
     private static ImmutableArray<GeneratedSource> GetSources(GeneratorSyntaxContext context, CancellationToken cancellationToken)
     {
-        var mocked = context.SemanticModel.GetSymbolInfo(context.Node, cancellationToken).Symbol switch
+        var symbol = context.SemanticModel.GetSymbolInfo(context.Node, cancellationToken).Symbol;
+
+        // StaticMock<T> gets T's static members on IStaticMembers<T>; a type with type parameters, as in generic code, none
+        if (symbol is INamedTypeSymbol { TypeArguments: [var staticType] } staticMock && staticMock.OriginalDefinition.ToDisplayString() == _staticMockName)
+        {
+            return staticType is INamedTypeSymbol named && !ContainsTypeParameter(named) && context.SemanticModel.Compilation.IsSymbolAccessibleWithin(named, context.SemanticModel.Compilation.Assembly)
+                ? [StaticMembersEmitter.Emit(named, context.SemanticModel.Compilation)]
+                : [];
+        }
+
+        var mocked = symbol switch
         {
             INamedTypeSymbol type when type.OriginalDefinition.ToDisplayString() == _mockName => type.TypeArguments[0],
 

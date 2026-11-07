@@ -36,6 +36,8 @@
     <InternalsVisibleTo Include="Doppelganger.Tests" />
     <!-- Doppelganger.HttpClient reads the matchers Arguments makes, and formats Times -->
     <InternalsVisibleTo Include="Doppelganger.HttpClient" />
+    <!-- Doppelganger.Isolation's StaticMock<T> runs on the same core, setups and matchers as Mock<T> -->
+    <InternalsVisibleTo Include="Doppelganger.Isolation" />
   </ItemGroup>
 
 </Project>

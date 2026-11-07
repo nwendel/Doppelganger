@@ -32,6 +32,12 @@ internal static class InterceptorEmitter
         var invocation = (InvocationExpressionSyntax)context.Node;
         var access = (MemberAccessExpressionSyntax)invocation.Expression;
         var model = context.SemanticModel;
+        if (model.GetTypeInfo(access.Expression, cancellationToken).Type is INamedTypeSymbol { TypeArguments: [INamedTypeSymbol staticType] } staticReceiver
+            && staticReceiver.OriginalDefinition.ToDisplayString() == StaticMembersEmitter.ReceiverName)
+        {
+            return GetStaticInterceptor(model, invocation, access, staticType, cancellationToken);
+        }
+
         if (model.GetTypeInfo(access.Expression, cancellationToken).Type is not INamedTypeSymbol { TypeArguments: [INamedTypeSymbol { TypeKind: TypeKind.Interface or TypeKind.Delegate or TypeKind.Class } mocked] } receiver
             || receiver.OriginalDefinition.ToDisplayString() != "Doppelganger.IMockedMembers<T>"
             || model.GetSymbolInfo(invocation, cancellationToken).Symbol is not null)
@@ -98,6 +104,35 @@ internal static class InterceptorEmitter
             ? $"global::Doppelganger.{MembersEmitter.GetClassName(receiverInterface)}.{name}{typeParameters}(__members{(arguments.Length > 0 ? ", " + arguments : string.Empty)})"
             : $"__members.{name}{callTypeArguments}({arguments})";
         return new InterceptorModel(location.GetInterceptsLocationAttributeSyntax(), signature, call, positions);
+    }
+
+    /// <summary>
+    /// The interceptor for a call on <c>IStaticMembers&lt;T&gt;</c>, bound as a call of the static on <c>T</c> itself.
+    /// </summary>
+    private static InterceptorModel? GetStaticInterceptor(SemanticModel model, InvocationExpressionSyntax invocation, MemberAccessExpressionSyntax access, INamedTypeSymbol type, CancellationToken cancellationToken)
+    {
+        if (ContainsTypeParameter(type) || model.GetSymbolInfo(invocation, cancellationToken).Symbol is not null)
+        {
+            return null;
+        }
+
+        var typeName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        var expression = SyntaxFactory.InvocationExpression(
+            SyntaxFactory.MemberAccessExpression(SyntaxKind.SimpleMemberAccessExpression, SyntaxFactory.ParseExpression(typeName), access.Name),
+            invocation.ArgumentList);
+
+        if (model.GetSpeculativeSymbolInfo(invocation.SpanStart, expression, SpeculativeBindingOption.BindAsExpression).Symbol is not IMethodSymbol { IsStatic: true, MethodKind: MethodKind.Ordinary } method
+            || StaticMembersEmitter.GetSetupType(type, method, model.Compilation) is not { } setupType
+            || model.GetInterceptableLocation(invocation, cancellationToken) is not { } location
+            || GetMatcherPositions(model, invocation, method.Parameters, cancellationToken) is not { } positions)
+        {
+            return null;
+        }
+
+        var declarations = string.Concat(method.Parameters.Select(static p => $", {(p.IsParams ? "params " : string.Empty)}{p.Type.ToDisplayString(_format)} {Escape(p.Name)}"));
+        var arguments = string.Join(", ", method.Parameters.Select(static p => Escape(p.Name)));
+        var signature = $"{setupType} {{0}}(this global::Doppelganger.IStaticMembers<{type.ToDisplayString(_format)}> __members{declarations})";
+        return new InterceptorModel(location.GetInterceptsLocationAttributeSyntax(), signature, $"__members.{Escape(method.Name)}({arguments})", positions);
     }
 
     /// <summary>

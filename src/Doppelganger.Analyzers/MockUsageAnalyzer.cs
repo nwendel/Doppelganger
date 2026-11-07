@@ -14,6 +14,7 @@ namespace Doppelganger.Analyzers;
 public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
 {
     private const string _mockName = "Doppelganger.Mock<T>";
+    private const string _staticMockName = "Doppelganger.StaticMock<T>";
     private const string _httpClientMockName = "Doppelganger.HttpClientMock";
     private const string _argumentsName = "Doppelganger.Arguments";
 
@@ -118,7 +119,7 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
     private static bool IsMemberReceiver(ITypeSymbol? type)
         => type is INamedTypeSymbol named
             && new[] { named }.Concat(named.AllInterfaces).Any(static t => t.ContainingNamespace?.ToDisplayString() == "Doppelganger"
-                && t.Name is "IMockedMembers" or "IHttpRequests" or "IPropertySetter" or "IIndexerSetter");
+                && t.Name is "IMockedMembers" or "IStaticMembers" or "IHttpRequests" or "IPropertySetter" or "IIndexerSetter");
 
     private static bool IsFailedSetupOrVerify(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation)
     {
@@ -143,7 +144,7 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
         return true;
     }
 
-    // Mock<T>, and HttpClientMock from Doppelganger.HttpClient, whose lambdas work the same way
+    // Mock<T>, StaticMock<T>, and HttpClientMock from Doppelganger.HttpClient, whose lambdas work the same way
     private static bool IsMock(INamedTypeSymbol? type)
-        => type?.OriginalDefinition.ToDisplayString() is _mockName or _httpClientMockName;
+        => type?.OriginalDefinition.ToDisplayString() is _mockName or _staticMockName or _httpClientMockName;
 }

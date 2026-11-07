@@ -134,23 +134,40 @@ public static class SimulacrumHooks
     internal static object? Intercept(int id, object? instance, object?[] arguments)
     {
         var method = _byId[id];
-        if (method.FindReplacement(instance) is { } replacement)
-        {
-            return replacement.Invoke(instance, arguments);
-        }
+        var replacements = method.FindReplacements(instance);
+        return replacements.Count > 0
+            ? Replace(method, instance, replacements, 0, arguments)
+            : CallSimulacrum(method, instance, arguments);
+    }
 
+    // The replacement at index runs, and can pass the call on to the one registered before it; after the last, a
+    // simulacrum's pipeline or the real method runs
+    private static object? Replace(HookedMethod method, object? instance, IReadOnlyList<Replacement> replacements, int index, object?[] arguments)
+        => index < replacements.Count
+            ? replacements[index].Invoke(instance, arguments, next => Replace(method, instance, replacements, index + 1, next))
+            : method.ForSimulacra && instance is not null && FindSimulacrum(instance) is not null
+                ? CallSimulacrum(method, instance, arguments)
+                : CallOriginal(instance, method, arguments);
+
+    private static object? CallSimulacrum(HookedMethod method, object? instance, object?[] arguments)
+    {
         var (simulacrum, pipeline) = FindSimulacrum(instance!) ?? throw new InvalidOperationException($"{method.Method.Name} was intercepted, but its instance is no longer a simulacrum.");
         var invocation = new MethodInvocation(simulacrum, (MethodInfo)method.Method, arguments, (_, originalArguments) => CallOriginal(instance!, method, originalArguments));
         return pipeline.Execute(invocation).ReturnValue;
     }
 
-    // Runs the hooked method itself, with the prologue letting this one call through
-    private static object? CallOriginal(object instance, HookedMethod method, object?[] arguments)
+    // Runs the hooked method itself, with the prologue letting this one call through. Its exception is thrown as it is
+    private static object? CallOriginal(object? instance, HookedMethod method, object?[] arguments)
     {
         _bypass = (instance, method.Id);
         try
         {
             return method.Method.Invoke(instance, arguments);
+        }
+        catch (TargetInvocationException exception) when (exception.InnerException is not null)
+        {
+            ExceptionDispatchInfo.Throw(exception.InnerException);
+            throw;
         }
         finally
         {
@@ -171,8 +188,8 @@ public static class SimulacrumHooks
     }
 
     /// <summary>
-    /// A rewritten method: whether generated simulacra hook it, and the spike's replacements for statics and
-    /// constructors, which are on hold.
+    /// A rewritten method: whether generated simulacra hook it, and its replacements: static mocks, and the spike's
+    /// replacements for constructors.
     /// </summary>
     internal sealed class HookedMethod(int id, MethodBase method)
     {
@@ -200,12 +217,34 @@ public static class SimulacrumHooks
             return null;
         }
 
+        /// <summary>
+        /// The replacements that apply to a call on <paramref name="instance"/>, or in the current flow, latest first.
+        /// </summary>
+        public IReadOnlyList<Replacement> FindReplacements(object? instance)
+        {
+            var replacements = _replacements;
+            List<Replacement>? matching = null;
+            for (var i = replacements.Count - 1; i >= 0; i--)
+            {
+                if (replacements[i].Matches(instance))
+                {
+                    (matching ??= []).Add(replacements[i]);
+                }
+            }
+
+            return matching ?? (IReadOnlyList<Replacement>)[];
+        }
+
         public void Add(Replacement replacement) => ImmutableInterlocked.Update(ref _replacements, static (list, item) => list.Add(item), replacement);
 
         public void Remove(Replacement replacement) => ImmutableInterlocked.Update(ref _replacements, static (list, item) => list.Remove(item), replacement);
     }
 
-    internal sealed record Replacement(object? Instance, AsyncLocal<bool>? Scope, Func<object?, object?[], object?> Invoke)
+    /// <summary>
+    /// Runs instead of a hooked method, for one instance or in one async flow. <see cref="Invoke"/> gets the instance,
+    /// the arguments, and a function that passes the call on to the replacement before it, or to the real method.
+    /// </summary>
+    internal sealed record Replacement(object? Instance, AsyncLocal<bool>? Scope, Func<object?, object?[], Func<object?[], object?>, object?> Invoke)
     {
         public bool Matches(object? instance) => Scope is not null ? Scope.Value : ReferenceEquals(Instance, instance);
     }

@@ -18,10 +18,11 @@
   </ItemGroup>
 
   <!-- What the Doppelganger and Doppelganger.Isolation packages bring a consumer: Doppelganger with its generators and
-       analyzer, and Simulacra.Isolation, which the Doppelganger.Isolation package packs. Analyzers do not flow through
-       project references, so they are referenced here directly -->
+       analyzer, Doppelganger.Isolation's own assembly, and Simulacra.Isolation, which the Doppelganger.Isolation package
+       packs. Analyzers do not flow through project references, so they are referenced here directly -->
   <ItemGroup>
     <ProjectReference Include="..\..\src\Doppelganger\Doppelganger.csproj" />
+    <ProjectReference Include="..\..\src\Doppelganger.Isolation\Doppelganger.Isolation.csproj" />
     <ProjectReference Include="..\..\src\Simulacra.Isolation\Simulacra.Isolation.csproj" />
     <ProjectReference Include="..\..\src\Simulacra.Generator\Simulacra.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\Doppelganger.Generator\Doppelganger.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />

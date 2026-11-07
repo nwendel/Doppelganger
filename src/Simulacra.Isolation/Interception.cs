@@ -3,8 +3,9 @@ using System.Reflection;
 namespace Simulacra.Isolation;
 
 /// <summary>
-/// The spike's API for replacing statics and constructors, which are on hold. Kept internal, for its tests, until a
-/// static setup API is decided; it shares the profiler hooks with <see cref="SimulacrumHooks"/>.
+/// Replaces statics and constructors through the profiler hooks it shares with <see cref="SimulacrumHooks"/>.
+/// Doppelganger.Isolation's StaticMock&lt;T&gt; uses <see cref="Intercept"/>; the rest is the spike's API for constructors,
+/// which are on hold, kept internal for its tests.
 /// </summary>
 internal static class Interception
 {
@@ -23,7 +24,7 @@ internal static class Interception
             throw new ArgumentException("Only instance methods of classes have an instance to replace them on.", nameof(method));
         }
 
-        return Add(method, new SimulacrumHooks.Replacement(instance, null, (_, arguments) => replacement(arguments)));
+        return Add(method, new SimulacrumHooks.Replacement(instance, null, (_, arguments, _) => replacement(arguments)));
     }
 
     /// <summary>
@@ -43,7 +44,26 @@ internal static class Interception
 
         // AsyncLocal changes made in a synchronous method stay visible to its caller, and flow into what it awaits
         var scope = new AsyncLocal<bool> { Value = true };
-        return Add(method, new SimulacrumHooks.Replacement(null, scope, replacement));
+        return Add(method, new SimulacrumHooks.Replacement(null, scope, (instance, arguments, _) => replacement(instance, arguments)));
+    }
+
+    /// <summary>
+    /// Makes calls to the static <paramref name="method"/> run <paramref name="handler"/> while <paramref name="scope"/>
+    /// is true in the calling flow, until the returned handle is disposed. The handler can pass a call on to the handler
+    /// added before it, or to the real method.
+    /// </summary>
+    public static IDisposable Intercept(MethodInfo method, AsyncLocal<bool> scope, Func<object?[], Func<object?[], object?>, object?> handler)
+    {
+        ArgumentNullException.ThrowIfNull(method);
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(handler);
+
+        if (!method.IsStatic)
+        {
+            throw new ArgumentException($"{method.DeclaringType}.{method.Name} is not static.", nameof(method));
+        }
+
+        return Add(method, new SimulacrumHooks.Replacement(null, scope, (_, arguments, next) => handler(arguments, next)));
     }
 
     private static Handle Add(MethodBase method, SimulacrumHooks.Replacement replacement)

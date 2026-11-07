@@ -14,6 +14,54 @@ public class MockMembersGeneratorTests
             """));
 
     [Fact]
+    public Task Static_mocks_get_setup_members_for_the_type_s_statics()
+        => Verify(GeneratorRunner.RunIsolated("""
+            using System;
+            using System.Threading.Tasks;
+            using Doppelganger;
+            using static Doppelganger.Arguments;
+
+            namespace Tests;
+
+            public class Rates
+            {
+                public static decimal Rate(string currency) => 0;
+                public static decimal Rate(string from, string to) => 0;
+                public static Task<decimal> RateAsync(string currency) => Task.FromResult(0m);
+                public static Task FlushAsync() => Task.CompletedTask;
+                public static void Log(string message, params object[] values) { }
+                public static string Currency { get; set; } = "EUR";
+                public static int Version => 1;
+                public static int Counter { set { } }
+                public static string Init { get; } = "";
+                internal static int Internal() => 0;
+
+                // None of these get a setup member
+                public int Instance() => 0;
+                public static T Generic<T>() => default!;
+                public static void ByRef(ref int value) { }
+                public static bool TryParse(string text, out int value) { value = 0; return false; }
+                public static int Span(ReadOnlySpan<char> text) => 0;
+                protected static int Protected() => 0;
+                private static int Private() => 0;
+                [Obsolete("Gone", true)] public static int Gone() => 0;
+                public static Rates operator +(Rates a, Rates b) => a;
+                public static readonly int Field = 1;
+            }
+
+            public static class Usage
+            {
+                public static void Run()
+                {
+                    using var rates = new StaticMock<Rates>();
+                    rates.Setup(s => s.Rate(Any<string>(), "EUR").Returns(2m));
+                    rates.Setup(s => s.Currency.Returns("SEK"));
+                    rates.Verify(s => s.Log("a", 1, Any<object>()), Times.Once);
+                }
+            }
+            """));
+
+    [Fact]
     public Task Methods()
         => Verify(GeneratorRunner.Run("""
             using System.Threading.Tasks;

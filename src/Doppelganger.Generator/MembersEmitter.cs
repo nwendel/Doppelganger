@@ -16,6 +16,11 @@ internal static class MembersEmitter
     private static readonly SymbolDisplayFormat _format = SymbolDisplayFormat.FullyQualifiedFormat
         .AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
 
+    /// <summary>
+    /// How generated code writes types: fully qualified, with nullable annotations.
+    /// </summary>
+    internal static SymbolDisplayFormat Format => _format;
+
     // Names of generated classes, which include type arguments when a generic interface is generated as constructed
     private static readonly SymbolDisplayFormat _nameFormat = SymbolDisplayFormat.FullyQualifiedFormat
         .WithGlobalNamespaceStyle(SymbolDisplayGlobalNamespaceStyle.Omitted)
@@ -218,7 +223,7 @@ internal static class MembersEmitter
     /// <c>ThrowsUsing</c>; for a method that returns nothing, the last two. Each is a Func or Action when the parameters
     /// allow it, otherwise one generated for the member.
     /// </summary>
-    private static string GetCallback(List<CallbackModel> callbacks, INamedTypeSymbol @interface, ImmutableArray<ITypeParameterSymbol> interfaceTypeParameters, IMethodSymbol method, string suffix, string? result)
+    internal static string GetCallback(List<CallbackModel> callbacks, INamedTypeSymbol @interface, ImmutableArray<ITypeParameterSymbol> interfaceTypeParameters, IMethodSymbol method, string suffix, string? result)
     {
         var types = method.Parameters.Select(static p => p.Type.ToDisplayString(_format)).ToList();
         if (method.Parameters.All(static p => p.RefKind == RefKind.None) && types.Count < 16)
@@ -247,7 +252,7 @@ internal static class MembersEmitter
     /// <c>MockSupport</c>: an <c>out</c> argument by reference, to find the value <c>Out</c> gave it, and the
     /// elements of a params argument one by one.
     /// </summary>
-    private static List<ParameterModel> GetParameters(ImmutableArray<IParameterSymbol> parameters)
+    internal static List<ParameterModel> GetParameters(ImmutableArray<IParameterSymbol> parameters)
     {
         var defaults = SourceGeneration.Parameters.GetDefaults(parameters);
         return [.. parameters.Select(p =>
@@ -278,7 +283,7 @@ internal static class MembersEmitter
     };
 
     // Members declared in a nullable-oblivious context are generated in one, so their types take null like the originals
-    private static bool IsOblivious(ImmutableArray<IParameterSymbol> parameters, ITypeSymbol? type)
+    internal static bool IsOblivious(ImmutableArray<IParameterSymbol> parameters, ITypeSymbol? type)
         => parameters.Any(static p => SourceGeneration.Parameters.IsOblivious(p.Type)) || (type is not null && SourceGeneration.Parameters.IsOblivious(type));
 
     // How the recording call passes an argument; ref readonly is passed like in
@@ -296,7 +301,7 @@ internal static class MembersEmitter
         return names.Length == 0 ? string.Empty : $"<{names}>";
     }
 
-    private static (string Kind, string? Result) GetResult(ITypeSymbol type, bool returnsVoid)
+    internal static (string Kind, string? Result) GetResult(ITypeSymbol type, bool returnsVoid)
     {
         if (returnsVoid)
         {
@@ -384,7 +389,7 @@ internal static class MembersEmitter
 
     private static string Sanitize(string name) => new([.. name.Select(static c => char.IsLetterOrDigit(c) ? c : '_')]);
 
-    private static string Escape(string name) => SyntaxFacts.GetKeywordKind(name) != Microsoft.CodeAnalysis.CSharp.SyntaxKind.None ? "@" + name : name;
+    internal static string Escape(string name) => SyntaxFacts.GetKeywordKind(name) != Microsoft.CodeAnalysis.CSharp.SyntaxKind.None ? "@" + name : name;
 
-    private static string EscapeXml(string text) => text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+    internal static string EscapeXml(string text) => text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
 }

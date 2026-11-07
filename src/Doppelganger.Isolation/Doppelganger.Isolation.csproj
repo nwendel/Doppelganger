@@ -1,17 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The package that lets Doppelganger mock non-virtual members and sealed classes. It has no code of its own: it packs
-       Simulacra.Isolation (the hooks and the profiler bridge), the native profiler for each runtime under
-       runtimes/<rid>/native, and the build targets that register the startup hook. Referencing it is the opt-in both
-       generators look for. See docs/design/class-mocking.md for why it is one package for now -->
+  <!-- The package that lets Doppelganger mock non-virtual members, sealed classes and statics. Its own assembly holds
+       StaticMock<T>, which only works with the profiler. It also packs Simulacra.Isolation (the hooks and the profiler
+       bridge), the native profiler for each runtime under runtimes/<rid>/native, and the build targets that register the
+       startup hook. Referencing it is the opt-in both generators look for. See docs/design/class-mocking.md for why it is
+       one package for now -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <PackageId>Doppelganger.Isolation</PackageId>
-    <Description>Doppelganger.Isolation - mock non-virtual members and sealed classes with Doppelganger, through a profiler that attaches itself to the test process</Description>
-    <IncludeBuildOutput>false</IncludeBuildOutput>
-    <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <!-- The package's lib folder holds Simulacra.Isolation.dll, added below, not this project's empty assembly -->
-    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <Description>Doppelganger.Isolation - mock non-virtual members, sealed classes and statics with Doppelganger, through a profiler that attaches itself to the test process</Description>
   </PropertyGroup>
 
   <ItemGroup>

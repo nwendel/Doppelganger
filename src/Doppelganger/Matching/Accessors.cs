@@ -8,8 +8,9 @@ namespace Doppelganger.Matching;
 /// </summary>
 internal static class Accessors
 {
-    // Internal members of a class are mocked too, when the class's assembly grants the test [InternalsVisibleTo]
-    private const BindingFlags _declared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+    // Internal members of a class are mocked too, when the class's assembly grants the test [InternalsVisibleTo]. Static
+    // properties are mocked by StaticMock<T>
+    private const BindingFlags _declared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
     private static readonly ConcurrentDictionary<MethodInfo, PropertyInfo?> _properties = new();
     private static readonly ConcurrentDictionary<MethodInfo, EventInfo?> _events = new();
