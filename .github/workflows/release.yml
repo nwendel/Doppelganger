@@ -1,0 +1,122 @@
+name: Release
+
+# Runs for tags like v0.13.0 or v0.14.0-preview.1. There is no version in the repository: MinVer gives the packages
+# built from a tagged commit the tag's version
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-*'
+  # Run it by hand to re-run a release: pick the tag (not a branch) under "Use workflow from"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Check version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - id: version
+        name: Read version from tag
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+          REF: ${{ github.ref }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          if [ "$REF_TYPE" != "tag" ]; then
+            echo "::error::Releases only run for a tag, not for $REF_TYPE $REF. To run one by hand, pick a vX.Y.Z tag under 'Use workflow from'"
+            exit 1
+          fi
+          if ! [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Tag $TAG is not v<major>.<minor>.<patch>[-<prerelease>]"
+            exit 1
+          fi
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          if [ -n "${BASH_REMATCH[2]}" ]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: version
+    uses: ./.github/workflows/build.yml
+
+  publish:
+    name: Publish
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    # Add required reviewers to this environment on GitHub to approve each release before it's pushed
+    environment: nuget
+    permissions:
+      contents: write
+      # Trusted Publishing: nuget.org trades the job's OIDC token for a short-lived API key
+      id-token: write
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: artifacts
+
+      # MinVer reads the latest tag on the commit; if this commit has another, newer tag the packages would get its version
+      - name: Check package versions match the tag
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          ls artifacts
+          mismatched=0
+          for package in artifacts/*.nupkg; do
+            case "$package" in
+              *."$VERSION".nupkg) ;;
+              *) echo "::error::$package doesn't have the tag's version $VERSION"; mismatched=1 ;;
+            esac
+          done
+          exit $mismatched
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # Needs a Trusted Publishing policy on nuget.org for this repository, release.yml and the nuget environment, and
+      # the NUGET_USER secret: the nuget.org account name (profile name, not email) that owns the policy
+      - name: Log in to nuget.org
+        id: nuget-login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      - name: Push to nuget.org
+        shell: bash
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "artifacts/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+      - name: Create GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+        run: |
+          # A re-run (e.g. by hand) replaces the packages on the existing release instead of failing
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" artifacts/*.nupkg --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            flags=(--repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes --verify-tag)
+            if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); fi
+            gh release create "$TAG" artifacts/*.nupkg "${flags[@]}"
+          fi

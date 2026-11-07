@@ -1,0 +1,128 @@
+name: Build
+
+# Shared by pr.yml, ci.yml and release.yml. Builds and tests on every platform the isolation profiler ships for (the
+# profiler is NativeAOT, which can't cross-compile between operating systems, so each RID is built on its own OS), then
+# packs one set of packages with every profiler under runtimes/<rid>/native in Doppelganger.Isolation.
+# MinVer versions everything from the latest vX.Y.Z tag, so every checkout fetches the full history with its tags.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  platform:
+    name: ${{ matrix.rid }}
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    strategy:
+      fail-fast: false
+      # Keep in step with the RIDS the pack job checks for
+      matrix:
+        include:
+          - { rid: win-x64,        os: windows-latest, container: '' }
+          - { rid: linux-x64,      os: ubuntu-latest,  container: '' }
+          - { rid: linux-musl-x64, os: ubuntu-latest,  container: 'mcr.microsoft.com/dotnet/sdk:10.0-alpine' }
+          - { rid: osx-arm64,      os: macos-latest,   container: '' }
+          - { rid: osx-x64,        os: macos-15-intel, container: '' }
+          # arm64 runners are free only for public repos; re-enable when the repo is public
+          # - { rid: win-arm64,    os: windows-11-arm,   container: '' }
+          # - { rid: linux-arm64,  os: ubuntu-24.04-arm, container: '' }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Alpine has no bash; everything after this step uses it
+      - name: Install Alpine prerequisites
+        if: matrix.container != ''
+        shell: sh
+        run: apk add --no-cache bash git clang build-base zlib-dev
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install NativeAOT prerequisites
+        if: runner.os == 'Linux' && matrix.container == ''
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang zlib1g-dev
+
+      - uses: actions/setup-dotnet@v4
+        if: matrix.container == ''
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build
+        run: dotnet build Doppelganger.slnx -c Release -p:IsolationProfilerRid=${{ matrix.rid }} -p:ContinuousIntegrationBuild=true
+
+      - name: Test
+        run: dotnet test Doppelganger.slnx -c Release --no-build
+
+      - name: Upload profiler
+        uses: actions/upload-artifact@v4
+        with:
+          name: profiler-${{ matrix.rid }}
+          if-no-files-found: error
+          path: |
+            src/Simulacra.Isolation.Profiler/bin/native/${{ matrix.rid }}/Simulacra.Isolation.Profiler.dll
+            src/Simulacra.Isolation.Profiler/bin/native/${{ matrix.rid }}/Simulacra.Isolation.Profiler.so
+            src/Simulacra.Isolation.Profiler/bin/native/${{ matrix.rid }}/Simulacra.Isolation.Profiler.dylib
+
+  pack:
+    name: Pack
+    needs: platform
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Download profilers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: profiler-*
+          path: src/Simulacra.Isolation.Profiler/bin/native
+
+      - name: Arrange profilers by RID
+        working-directory: src/Simulacra.Isolation.Profiler/bin/native
+        run: |
+          for dir in profiler-*; do mv "$dir" "${dir#profiler-}"; done
+          ls -lR
+
+      # SkipIsolationProfiler keeps the build from publishing this runner's profiler over the downloaded linux-x64 one
+      - name: Pack
+        run: |
+          dotnet pack Doppelganger.slnx -c Release -o artifacts -p:SkipIsolationProfiler=true -p:ContinuousIntegrationBuild=true
+          ls -l artifacts
+
+      - name: Check every profiler is packed
+        env:
+          # The platform matrix's RIDs; add win-arm64 and linux-arm64 back with their matrix entries
+          RIDS: win-x64 linux-x64 linux-musl-x64 osx-arm64 osx-x64
+        run: |
+          package=$(ls artifacts/Doppelganger.Isolation.*.nupkg)
+          contents=$(unzip -Z1 "$package")
+          echo "$contents" | grep '^runtimes/'
+          missing=0
+          for rid in $RIDS; do
+            if ! grep -q "^runtimes/$rid/native/Simulacra.Isolation.Profiler\." <<< "$contents"; then
+              echo "::error::$package has no profiler for $rid"
+              missing=1
+            fi
+          done
+          exit $missing
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          if-no-files-found: error
+          path: artifacts/*.nupkg

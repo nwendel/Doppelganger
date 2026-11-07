@@ -21,7 +21,9 @@
   <PropertyGroup>
     <Authors>Niklas Wendel</Authors>
     <Description>Doppelganger - an opinionated, source-generated mocking library for .NET, built on Simulacra</Description>
-    <VersionPrefix>0.12.0</VersionPrefix>
+    <!-- The version comes from the latest vX.Y.Z tag (MinVer): exactly the tag's version on a tagged commit, otherwise
+         a prerelease of the next patch, e.g. 0.13.1-alpha.0.3 -->
+    <MinVerTagPrefix>v</MinVerTagPrefix>
   </PropertyGroup>
 
 </Project>
