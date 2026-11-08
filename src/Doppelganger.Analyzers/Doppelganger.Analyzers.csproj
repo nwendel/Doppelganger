@@ -9,7 +9,7 @@
 
   <!-- How the generator reads the [assembly: StaticMock] declarations, which the analyzer checks -->
   <ItemGroup>
-    <Compile Include="..\Shared\StaticClassMocks.cs;..\Shared\StaticClassMock.cs" Link="Shared\%(Filename)%(Extension)" />
+    <Compile Include="..\Doppelganger.Shared\*.cs" Link="Doppelganger.Shared\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

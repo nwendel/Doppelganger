@@ -15,9 +15,11 @@
     <EmbeddedResource Include="Templates\*.scriban" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 
-  <!-- Formatting of signatures that both generators need -->
+  <!-- Simulacra's rules for what a proxy handles, which both generators must agree on, and the [assembly: StaticMock]
+       reading that the analyzer shares. See docs/design/simulacra-split.md -->
   <ItemGroup>
     <Compile Include="..\Shared\*.cs" Link="Shared\%(Filename)%(Extension)" />
+    <Compile Include="..\Doppelganger.Shared\*.cs" Link="Doppelganger.Shared\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

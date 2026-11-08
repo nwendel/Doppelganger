@@ -15,7 +15,8 @@
     <EmbeddedResource Include="Templates\*.scriban" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 
-  <!-- Formatting of signatures that both generators need -->
+  <!-- The rules for what a proxy handles, which the Doppelganger generator compiles in too so both agree. Only
+       Simulacra code belongs in src/Shared; see docs/design/simulacra-split.md -->
   <ItemGroup>
     <Compile Include="..\Shared\*.cs" Link="Shared\%(Filename)%(Extension)" />
   </ItemGroup>
