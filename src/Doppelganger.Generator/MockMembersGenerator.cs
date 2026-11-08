@@ -49,7 +49,23 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
             }
         });
 
-        // The statics named in StaticMock lambdas, as s.Now or s.Parse(...), which a static mock records from its creation
+        // The mock classes [assembly: StaticMock(typeof(File))] declares for static classes. The attributes are read from
+        // the compilation's assembly, which every change invalidates; rendering them is cheap
+        var mockClasses = context.CompilationProvider
+            .Select(static (compilation, _) => SourceGeneration.StaticClassMocks.GetAll(compilation)
+                .Where(static m => m.Problem is null)
+                .Select(m => StaticMembersEmitter.EmitMockClass(m.Type!, m.Name, compilation))
+                .ToImmutableArray());
+
+        context.RegisterSourceOutput(mockClasses, static (context, sources) =>
+        {
+            foreach (var source in sources)
+            {
+                context.AddSource(source.HintName, source.Text);
+            }
+        });
+
+        // The statics named in static mock lambdas, as s.Now or s.Parse(...), which a static mock records from its creation
         var named = context.SyntaxProvider
             .CreateSyntaxProvider(
                 predicate: static (node, _) => node is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax } && node.Ancestors().Any(static a => a is LambdaExpressionSyntax),
@@ -66,14 +82,24 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
         });
     }
 
-    // The type and member name of s.Name on IStaticMembers<T>, when T has a static of that name that gets a setup member
+    // The type and member name of s.Name on IStaticMembers<T>, or on the members of a mock class generated for a static
+    // class, when the type has a static of that name that gets a setup member
     private static (string Type, string Name)? GetNamedStatic(GeneratorSyntaxContext context, CancellationToken cancellationToken)
     {
         var access = (MemberAccessExpressionSyntax)context.Node;
         var model = context.SemanticModel;
-        if (model.GetTypeInfo(access.Expression, cancellationToken).Type is not INamedTypeSymbol { TypeArguments: [INamedTypeSymbol type] } receiver
-            || receiver.OriginalDefinition.ToDisplayString() != StaticMembersEmitter.ReceiverName
-            || ContainsTypeParameter(type))
+        INamedTypeSymbol type;
+        if (StaticMembersEmitter.FindMockClass(model, access.Expression, cancellationToken) is { Type: { } staticClass })
+        {
+            type = staticClass;
+        }
+        else if (model.GetTypeInfo(access.Expression, cancellationToken).Type is INamedTypeSymbol { TypeArguments: [INamedTypeSymbol typeArgument] } receiver
+            && receiver.OriginalDefinition.ToDisplayString() == StaticMembersEmitter.ReceiverName
+            && !ContainsTypeParameter(typeArgument))
+        {
+            type = typeArgument;
+        }
+        else
         {
             return null;
         }

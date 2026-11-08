@@ -408,28 +408,53 @@ repo.Setup(b => b.Load(42).Returns(invoice));    // Load is non-virtual
 repo.Verify(c => c.MarkSent(42), Times.Once);
 ```
 
-Statics, **open**. Static classes can't be type arguments (CS0718), so any `XMock<T>` shape breaks for `File`, `Path`
-or `Environment`.
-- `StaticMock<T>` (`new StaticMock<DateTime>()`, `Setup(s => s.Now.Returns(...))`): mirrors `Mock<T>`, but needs
-  generated stand-ins (`StaticMock<Statics.File>`), skipping static classes, or an untyped `typeof`. Niklas: not ideal.
-- `s.DateTime.Now` on one `StaticMock` with generated handle types: Niklas didn't like it.
-- **Proposed:** the real static call in the lambda, Moq 4 shape:
+### Static mocking (decided 2026-11-08)
 
-  ```csharp
-  using var statics = new StaticMock();
-  statics.Setup(() => DateTime.Now).Returns(new DateTime(2026, 11, 3));
-  statics.Setup(() => File.ReadAllText(Any<string>())).Returns("template");
-  statics.Setup(() => File.Delete("a.txt")).Throws(new IOException());
-  statics.Verify(() => File.ReadAllText("invoice.txt"), Times.Once);
-  ```
+Two kinds of disposable mock, both in the `Doppelganger.Isolation` assembly (they do nothing without the profiler), on
+one engine (`StaticMockEngine`): a mock is active in the async flow that created it until disposed, a static is taken
+over once it has a setup and otherwise runs its real code, calls to the statics the test project's lambdas name are
+recorded from the mock's creation (so `Verify` works without a setup), and the latest active mock with a matching setup
+answers. Static classes can't be type arguments (CS0718), hence the two kinds.
 
-  Works for every static (static classes, structs) with IntelliSense on the real members and nothing generated per
-  type. The generator intercepts the static call in the lambda for matcher positions, as today; while recording, the
-  profiler hook captures the call instead of running it. `Setup<TResult>(Func<TResult>)` keeps `Returns` type checked.
-  Costs: a forgotten `Returns` is no longer a compile error (needs an analyzer rule), and it's a second setup shape
-  next to `Mock<T>` (justified: a static has no instance to hand to the code under test).
-- `using` is needed in every variant: statics are process-wide, so the mock must end its scope; relying on each test
-  having its own ExecutionContext doesn't hold for synchronous tests.
+```csharp
+// Types that can be type arguments: setup members generated from T's statics, exactly like Mock<T>
+using var clock = new StaticMock<DateTime>();
+clock.Setup(s => s.Now.Returns(new DateTime(2026, 11, 7)));
+
+// Static classes: a mock class generated per declared class, with the same generated setup members
+[assembly: StaticMock(typeof(File))]
+
+using var file = new FileMock();
+file.Setup(s => s.ReadAllText(Any<string>()).ReturnsUsing(path => "template"));
+file.Setup(s => s.Delete("a.txt"));                              // void: does nothing
+file.Verify(s => s.ReadAllText("invoice.txt"), Times.Once);
+```
+
+Both are source-generated and typed like `Mock<T>`: completion on the statics, a missing `Returns` is a compile error,
+and callbacks get the static's parameter types. The generated class derives from `StaticClassMock<TMembers>`, whose
+nested `Members` class holds the setup members; `Name` on the attribute renames it when two static classes share a
+name. Extension methods are statics of their static class, receiver first:
+`settings.Setup(s => s.Shout(Any<string>()))`. Analyzer rules: `DOPPEL003` (the attribute names a type that
+`StaticMock<T>` takes) and `DOPPEL004` (no mock class can be generated: generic, inaccessible, invalid or duplicate
+name).
+
+The generated mock class isn't part of the compilation the generator sees, so its Setup and Verify lambdas are unbound
+there: the generator finds them by the name of the receiver's (error) type and binds each member call on the static
+class itself, for the matcher-position interceptors and the registration of named statics.
+
+Rejected for static classes (2026-11-05 to 2026-11-08):
+- **`StaticMock` with `s.Call(() => File.ReadAllText(...))`** (built, then replaced): compile-safe, since C# picks the
+  `Call` overload from the inner lambda alone, but callbacks took a plain `Delegate` (explicit parameter types, no
+  completion, an analyzer rule to check them).
+- **The Moq 4 shape, NSubstitute-style `Returns` on every value, and a response lambda**
+  (`Setup(() => X, r => r.Returns(...))`): each needs a void overload taking `Action`, which a value-returning call also
+  fits, so a forgotten response compiles.
+- **`new StaticMock(typeof(File))` with generated `s.File` handles:** typed, but `s` is the same for every mock, so
+  every declared class shows on every mock, and the `typeof` list mostly tells the generator what to generate.
+- **`s.File` handles found from usage, without a declaration:** the members of every used type on every mock, and no
+  completion until a type has been used once.
+`using` is needed in every variant: statics are process-wide, so the mock must end its scope; relying on each test
+having its own ExecutionContext doesn't hold for synchronous tests.
 
 ### Spike before committing
 
@@ -538,7 +563,8 @@ Member rules:
 - **private:** excluded (decided). The generator can't see private members of referenced assemblies, which it gets
   through reference assemblies and a public-only metadata import. Reading the real DLLs instead was rejected as too much
   machinery.
-- **Statics and constructor interception:** on hold.
+- **Statics:** built as `StaticMock<T>` and generated static class mocks, see "Static mocking" above. **Constructor interception:** on
+  hold.
 
 Suggested build order:
 
@@ -562,8 +588,8 @@ does with it.
   list of methods for the profiler to rewrite.
 - **Doppelganger:** setup members for the newly mockable members, from the same shared `ClassMembers` rule, so both
   generators agree. Mock semantics stay in `MockCore` (loose / strict, `Equals` / `GetHashCode` / `ToString` calling the
-  original unless set up). `Mock<T>` doesn't change. A future `StaticMock` would be Doppelganger API over Simulacra's
-  static interception.
+  original unless set up). `Mock<T>` doesn't change. `StaticMock<T>` and the generated static class mocks are Doppelganger API
+  over Simulacra's static interception, in the `Doppelganger.Isolation` assembly.
 - **First step from the spike:** its hook dispatches straight into Doppelganger. Move it into Simulacra's pipeline, so
   `MockCore` sees a hooked call like any other, which keeps "no new API" true.
 - **Opt-in marker:** both generators detect the package from one type in the Simulacra isolation assembly: Simulacra to

@@ -15,10 +15,11 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
 {
     private const string _mockName = "Doppelganger.Mock<T>";
     private const string _staticMockName = "Doppelganger.StaticMock<T>";
+    private const string _staticClassMockName = "Doppelganger.StaticClassMock<TMembers>";
     private const string _httpClientMockName = "Doppelganger.HttpClientMock";
     private const string _argumentsName = "Doppelganger.Arguments";
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [DoppelgangerDiagnostics.LambdaNotExpression, DoppelgangerDiagnostics.MatcherOutsideLambda];
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [DoppelgangerDiagnostics.LambdaNotExpression, DoppelgangerDiagnostics.MatcherOutsideLambda, DoppelgangerDiagnostics.UseGenericStaticMock, DoppelgangerDiagnostics.StaticMockNotGenerated];
 
     public override void Initialize(AnalysisContext context)
     {
@@ -27,6 +28,7 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
         context.RegisterSyntaxNodeAction(Analyze, SyntaxKind.InvocationExpression);
+        context.RegisterSyntaxNodeAction(AnalyzeStaticClassMock, SyntaxKind.Attribute);
     }
 
     private static void Analyze(SyntaxNodeAnalysisContext context)
@@ -61,6 +63,48 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
         }
     }
 
+    // [assembly: StaticMock(typeof(X))] declares a mock class for a static class; report the ones that aren't generated
+    private static void AnalyzeStaticClassMock(SyntaxNodeAnalysisContext context)
+    {
+        var attribute = (AttributeSyntax)context.Node;
+        if (attribute.Parent is not AttributeListSyntax { Target.Identifier.ValueText: "assembly" })
+        {
+            return;
+        }
+
+        foreach (var mock in SourceGeneration.StaticClassMocks.GetAll(context.SemanticModel.Compilation))
+        {
+            if (mock.Attribute.ApplicationSyntaxReference is not { } reference
+                || reference.SyntaxTree != attribute.SyntaxTree
+                || reference.Span != attribute.Span)
+            {
+                continue;
+            }
+
+            var location = attribute.GetLocation();
+            var type = mock.Type?.ToDisplayString() ?? "the type";
+            var reason = mock.Problem switch
+            {
+                SourceGeneration.StaticClassMockProblem.NotAType => "the attribute doesn't name a type",
+                SourceGeneration.StaticClassMockProblem.Generic => "generic static classes can't be mocked yet",
+                SourceGeneration.StaticClassMockProblem.Inaccessible => "the test project can't access it",
+                SourceGeneration.StaticClassMockProblem.InvalidName => $"'{mock.Name}' isn't a valid class name",
+                SourceGeneration.StaticClassMockProblem.DuplicateName => $"another [assembly: StaticMock] already generates {mock.Name}; set Name to tell them apart",
+                SourceGeneration.StaticClassMockProblem.DuplicateType => "another [assembly: StaticMock] already generates its mock under another name; a class gets one mock",
+                _ => null,
+            };
+
+            if (mock.Problem == SourceGeneration.StaticClassMockProblem.NotStatic)
+            {
+                context.ReportDiagnostic(Diagnostic.Create(DoppelgangerDiagnostics.UseGenericStaticMock, location, type));
+            }
+            else if (reason is not null)
+            {
+                context.ReportDiagnostic(Diagnostic.Create(DoppelgangerDiagnostics.StaticMockNotGenerated, location, type, reason));
+            }
+        }
+    }
+
     // A matcher belongs in an argument of a mock member called in a lambda passed to Setup or Verify, which takes it
     private static void AnalyzeMatcher(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation)
     {
@@ -73,6 +117,7 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
         var takenByMember = IsArgumentOfMember(context, invocation);
 
         var lambda = invocation.Ancestors().OfType<LambdaExpressionSyntax>().FirstOrDefault();
+
         var outer = lambda?.Parent is ArgumentSyntax { Parent: ArgumentListSyntax list } ? list.Parent as InvocationExpressionSyntax : null;
 
         // A Setup or Verify that does not compile already has an error, and its lambda may not have bound either
@@ -119,7 +164,7 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
     private static bool IsMemberReceiver(ITypeSymbol? type)
         => type is INamedTypeSymbol named
             && new[] { named }.Concat(named.AllInterfaces).Any(static t => t.ContainingNamespace?.ToDisplayString() == "Doppelganger"
-                && t.Name is "IMockedMembers" or "IStaticMembers" or "IHttpRequests" or "IPropertySetter" or "IIndexerSetter");
+                && t.Name is "IMockedMembers" or "IStaticMembers" or "IStaticClassMembers" or "IHttpRequests" or "IPropertySetter" or "IIndexerSetter");
 
     private static bool IsFailedSetupOrVerify(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation)
     {
@@ -144,7 +189,18 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
         return true;
     }
 
-    // Mock<T>, StaticMock<T>, and HttpClientMock from Doppelganger.HttpClient, whose lambdas work the same way
+    // Mock<T>, StaticMock<T>, the mock classes generated for static classes (derived from StaticClassMock), and
+    // HttpClientMock from Doppelganger.HttpClient, whose lambdas work the same way
     private static bool IsMock(INamedTypeSymbol? type)
-        => type?.OriginalDefinition.ToDisplayString() is _mockName or _staticMockName or _httpClientMockName;
+    {
+        for (var current = type; current is not null; current = current.BaseType)
+        {
+            if (current.OriginalDefinition.ToDisplayString() is _mockName or _staticMockName or _staticClassMockName or _httpClientMockName)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Doppelganger.Generator;
 
@@ -14,12 +15,28 @@ internal static class StaticMembersEmitter
     public const string ReceiverName = "Doppelganger.IStaticMembers<T>";
 
     public static GeneratedSource Emit(INamedTypeSymbol type, Compilation compilation)
+        => Emit(type, GetClassName(type), mockClass: false, compilation);
+
+    /// <summary>
+    /// Emits the mock class <paramref name="name"/> for the static class <paramref name="type"/>, declared with
+    /// <c>[assembly: StaticMock(typeof(...))]</c>: a <c>StaticClassMock</c> whose nested <c>Members</c> class holds the
+    /// setup members.
+    /// </summary>
+    public static GeneratedSource EmitMockClass(INamedTypeSymbol type, string name, Compilation compilation)
+        => Emit(type, name, mockClass: true, compilation);
+
+    private static GeneratedSource Emit(INamedTypeSymbol type, string className, bool mockClass, Compilation compilation)
     {
-        var className = GetClassName(type);
         var typeName = type.ToDisplayString(MembersEmitter.Format);
         var members = new List<object>();
         foreach (var member in GetSupportedMembers(type, compilation))
         {
+            // The members class can't have a member named like itself
+            if (mockClass && member.Name == "Members")
+            {
+                continue;
+            }
+
             members.Add(member switch
             {
                 IMethodSymbol method => GetMethod(type, method),
@@ -27,8 +44,38 @@ internal static class StaticMembersEmitter
             });
         }
 
-        var model = new StaticMembersModel(className, MembersEmitter.EscapeXml(type.ToDisplayString()), typeName, members);
+        var model = new StaticMembersModel(className, MembersEmitter.EscapeXml(type.ToDisplayString()), typeName, members, mockClass);
         return new GeneratedSource($"{className}.g.cs", Templates.Templates.Render("StaticMembers", model));
+    }
+
+    /// <summary>
+    /// The declaration of the generated mock class whose <c>Setup</c> or <c>Verify</c> lambda has
+    /// <paramref name="receiver"/> as its parameter, or null. The generated class isn't part of the compilation the
+    /// generator sees, so the lambda is unbound: the mock is found by the name of its (error) type, such as
+    /// <c>FileMock</c> in <c>var file = new FileMock(); file.Setup(s =&gt; s.ReadAllText(...))</c>.
+    /// </summary>
+    internal static SourceGeneration.StaticClassMock? FindMockClass(SemanticModel model, ExpressionSyntax receiver, CancellationToken cancellationToken)
+    {
+        if (receiver is not IdentifierNameSyntax identifier)
+        {
+            return null;
+        }
+
+        var name = identifier.Identifier.ValueText;
+        var lambda = identifier.Ancestors().OfType<LambdaExpressionSyntax>().FirstOrDefault(l => l switch
+        {
+            SimpleLambdaExpressionSyntax simple => simple.Parameter.Identifier.ValueText == name,
+            ParenthesizedLambdaExpressionSyntax parenthesized => parenthesized.ParameterList.Parameters.Count == 1 && parenthesized.ParameterList.Parameters[0].Identifier.ValueText == name,
+            _ => false,
+        });
+
+        if (lambda?.Parent is not ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Setup" or "Verify" } call } } }
+            || model.GetTypeInfo(call.Expression, cancellationToken).Type is not { TypeKind: TypeKind.Error } mock)
+        {
+            return null;
+        }
+
+        return SourceGeneration.StaticClassMocks.Find(model.Compilation, mock.Name);
     }
 
     /// <summary>

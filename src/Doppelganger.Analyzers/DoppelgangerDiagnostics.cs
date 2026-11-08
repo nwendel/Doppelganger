@@ -22,5 +22,23 @@ internal static class DoppelgangerDiagnostics
         isEnabledByDefault: true,
         description: "A matcher returns default and is paired with the argument it is passed as by the next setup member call. Outside a Setup or Verify lambda it is a plain default value, and it can be paired with the wrong call.");
 
+    public static readonly DiagnosticDescriptor UseGenericStaticMock = new(
+        id: "DOPPEL003",
+        title: "StaticMock attribute on a type that StaticMock<T> can mock",
+        messageFormat: "{0} isn't a static class, so mock its statics with StaticMock<{0}>; [assembly: StaticMock(...)] is for static classes",
+        category: _category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "Statics of a type that can be a type argument are mocked with StaticMock<T>. [assembly: StaticMock(typeof(...))] generates a mock class for a static class, such as File, which can't be a type argument.");
+
+    public static readonly DiagnosticDescriptor StaticMockNotGenerated = new(
+        id: "DOPPEL004",
+        title: "No mock class generated for a static class",
+        messageFormat: "No mock class is generated for {0}: {1}",
+        category: _category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "[assembly: StaticMock(typeof(...))] generates a mock class for a non-generic static class that the test project can access, named after the class unless Name says otherwise.");
+
     private const string _category = "Doppelganger";
 }

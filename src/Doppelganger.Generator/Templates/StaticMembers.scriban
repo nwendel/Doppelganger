@@ -33,11 +33,30 @@ end
 
 namespace Doppelganger
 {
+{{~ if mock_class ~}}
+    /// <summary>Mocks the statics of <see cref="{{ type_name }}"/>, declared with [assembly: StaticMock(typeof(...))].</summary>
+    internal sealed class {{ class_name }} : global::Doppelganger.StaticClassMock<{{ class_name }}.Members>
+    {
+        /// <summary>Creates the mock, active from now on in this async flow until it is disposed.</summary>
+        public {{ class_name }}(global::Doppelganger.MockBehavior behavior = global::Doppelganger.MockBehavior.Loose)
+            : base(typeof({{ type }}), behavior, static state => new Members(state))
+        {
+        }
+
+        /// <summary>The statics of <see cref="{{ type_name }}"/> for Setup and Verify lambdas.</summary>
+        public sealed class Members : global::Doppelganger.IStaticClassMembers
+        {
+            private readonly object __members;
+
+            internal Members(object state) => __members = state;
+
+{{~ else ~}}
     /// <summary>The static members of <see cref="{{ type_name }}"/> for StaticMock Setup and Verify lambdas.</summary>
     internal static class {{ class_name }}
     {
         extension(global::Doppelganger.IStaticMembers<{{ type }}> __members)
         {
+{{~ end ~}}
 {{~ for member in members ~}}
 {{~ if !for.first ~}}
 
@@ -49,10 +68,10 @@ namespace Doppelganger
 {{~
     if member.result
         setup = "global::Doppelganger.ISetup<" + member.result + ", " + member.callback + ">"
-        support = "Method<" + type + ", " + member.result + ", " + member.callback + ">"
+        support = "Method<" + member.result + ", " + member.callback + ">"
     else
         setup = "global::Doppelganger.IVoidSetup<" + member.callback + ">"
-        support = "VoidMethod<" + type + ", " + member.callback + ">"
+        support = "VoidMethod<" + member.callback + ">"
     end
 ~}}
             public {{ setup }} {{ member.name }}({{ declarations member.parameters }})
@@ -63,11 +82,11 @@ namespace Doppelganger
     set = "static () => " + type + "." + member.name + " = default!"
 ~}}
 {{~ if member.can_get && member.can_set ~}}
-            public global::Doppelganger.IPropertySetup<{{ member.type }}> {{ member.name }} => global::Doppelganger.Generated.StaticMockSupport.Property<{{ type }}, {{ member.type }}>(__members, {{ get }}, {{ set }}, "{{ member.member }}");
+            public global::Doppelganger.IPropertySetup<{{ member.type }}> {{ member.name }} => global::Doppelganger.Generated.StaticMockSupport.Property<{{ member.type }}>(__members, {{ get }}, {{ set }}, "{{ member.member }}");
 {{~ else if member.can_get ~}}
-            public global::Doppelganger.ISetup<{{ member.type }}, global::System.Func<{{ member.type }}>, global::System.Action, global::System.Func<global::System.Exception>> {{ member.name }} => global::Doppelganger.Generated.StaticMockSupport.PropertyGetter<{{ type }}, {{ member.type }}>(__members, {{ get }}, "{{ member.member }}");
+            public global::Doppelganger.ISetup<{{ member.type }}, global::System.Func<{{ member.type }}>, global::System.Action, global::System.Func<global::System.Exception>> {{ member.name }} => global::Doppelganger.Generated.StaticMockSupport.PropertyGetter<{{ member.type }}>(__members, {{ get }}, "{{ member.member }}");
 {{~ else ~}}
-            public global::Doppelganger.IPropertySetter<{{ member.type }}> {{ member.name }} => global::Doppelganger.Generated.StaticMockSupport.PropertySetter<{{ type }}, {{ member.type }}>(__members, {{ set }}, "{{ member.member }}");
+            public global::Doppelganger.IPropertySetter<{{ member.type }}> {{ member.name }} => global::Doppelganger.Generated.StaticMockSupport.PropertySetter<{{ member.type }}>(__members, {{ set }}, "{{ member.member }}");
 {{~ end ~}}
 {{~ end ~}}
 {{~ if member.oblivious ~}}

@@ -7,9 +7,9 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
+  <!-- How the generator reads the [assembly: StaticMock] declarations, which the analyzer checks -->
   <ItemGroup>
-    <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
-    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
+    <Compile Include="..\Shared\StaticClassMocks.cs;..\Shared\StaticClassMock.cs" Link="Shared\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

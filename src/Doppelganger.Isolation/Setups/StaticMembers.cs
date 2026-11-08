@@ -3,10 +3,11 @@ using System.Diagnostics.CodeAnalysis;
 namespace Doppelganger.Setups;
 
 /// <summary>
-/// What a <see cref="StaticMock{T}"/> <c>Setup</c> or <c>Verify</c> lambda receives. Generated members make sure the
-/// static they name is intercepted, then register the one call the lambda makes.
+/// The state of a static mock's <c>Setup</c> or <c>Verify</c> lambda: what <see cref="StaticMock{T}"/> lambdas receive,
+/// and what the members of a generated mock class hold. Generated members make sure the static they name is
+/// intercepted, then register the one call the lambda makes.
 /// </summary>
-internal abstract class StaticMembers(MockCore core, object owner, Action<string> intercept) : MockedMembers(core, owner)
+internal class StaticMembers(MockCore core, object owner, Action<string> intercept) : MockedMembers(core, owner)
 {
     /// <summary>
     /// Makes the mock intercept the members of its type with this name, before a call to one is recorded, so that

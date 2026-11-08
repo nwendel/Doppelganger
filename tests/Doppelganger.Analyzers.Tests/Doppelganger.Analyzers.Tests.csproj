@@ -22,6 +22,7 @@
     <ProjectReference Include="..\..\src\Doppelganger\Doppelganger.csproj" />
     <!-- Referenced into the test compilations that stand for a project with Doppelganger.Isolation -->
     <ProjectReference Include="..\..\src\Simulacra.Isolation\Simulacra.Isolation.csproj" />
+    <ProjectReference Include="..\..\src\Doppelganger.Isolation\Doppelganger.Isolation.csproj" />
     <ProjectReference Include="..\..\src\Doppelganger.HttpClient\Doppelganger.HttpClient.csproj" />
     <ProjectReference Include="..\..\src\Doppelganger.Analyzers\Doppelganger.Analyzers.csproj" />
     <ProjectReference Include="..\..\src\Doppelganger.Generator\Doppelganger.Generator.csproj" />

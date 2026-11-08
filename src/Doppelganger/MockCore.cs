@@ -134,6 +134,13 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
     /// parameter; without them, the call's own arguments are matched by equality.
     /// </summary>
     public CallMatcher Record(Action action, CallKind kind, IReadOnlyList<IArgumentMatcher>? matchers)
+        => CreateMatcher(RecordInvocation(action, kind), matchers);
+
+    /// <summary>
+    /// Runs <paramref name="action"/> against the mock, which must make exactly one call of the expected
+    /// <paramref name="kind"/>, and returns that call.
+    /// </summary>
+    public IMethodInvocation RecordInvocation(Action action, CallKind kind)
     {
         var (previousCore, previousRecorded) = (_recordingCore, _recorded);
         (_recordingCore, _recorded) = (this, []);
@@ -155,7 +162,15 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
 
         var invocation = recorded[0];
         CheckKind(invocation, kind);
+        return invocation;
+    }
 
+    /// <summary>
+    /// A matcher for <paramref name="invocation"/>. <paramref name="matchers"/> has one matcher per parameter; without
+    /// them, the call's own arguments are matched by equality.
+    /// </summary>
+    public static CallMatcher CreateMatcher(IMethodInvocation invocation, IReadOnlyList<IArgumentMatcher>? matchers)
+    {
         var parameters = invocation.Method.GetParameters();
         var arguments = new IArgumentMatcher[parameters.Length];
         for (var i = 0; i < parameters.Length; i++)

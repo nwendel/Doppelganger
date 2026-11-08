@@ -16,6 +16,7 @@ internal static class AnalyzerRunner
             .Select(static path => MetadataReference.CreateFromFile(path)),
         MetadataReference.CreateFromFile(typeof(Mock<>).Assembly.Location),
         MetadataReference.CreateFromFile(typeof(HttpClientMock).Assembly.Location),
+        MetadataReference.CreateFromFile(typeof(StaticMock<>).Assembly.Location),
         MetadataReference.CreateFromFile(typeof(Simulacra.Simulacrum).Assembly.Location),
     ];
 
@@ -23,9 +24,9 @@ internal static class AnalyzerRunner
     /// Compiles <paramref name="body"/> as the body of a test method, with a <c>Mock&lt;ICalculator&gt;</c> in scope as <c>mock</c>
     /// and its instance as <c>calculator</c>, and an <c>HttpClientMock</c> as <c>http</c>, and returns the IDs of the analyzer diagnostics.
     /// </summary>
-    public static async Task<string[]> RunAsync(string body, string usings = "")
+    public static async Task<string[]> RunAsync(string body, string usings = "", string declarations = "")
     {
-        var compilation = Compile(body, usings);
+        var compilation = Compile(body, usings, declarations);
         var errors = compilation.GetDiagnostics().Where(static d => d.Severity == DiagnosticSeverity.Error).ToArray();
         Assert.True(errors.Length == 0, string.Join(Environment.NewLine, errors.Select(static e => e.ToString())));
 
@@ -82,7 +83,7 @@ internal static class AnalyzerRunner
         return [.. generated.GetDiagnostics().Where(static d => d.Severity == DiagnosticSeverity.Error).Concat(analyzer).Select(static d => d.Id).Order()];
     }
 
-    private static CSharpCompilation Compile(string body, string usings)
+    private static CSharpCompilation Compile(string body, string usings, string declarations = "")
     {
         var source = $$"""
             using System;
@@ -103,6 +104,8 @@ internal static class AnalyzerRunner
                 int this[int index] { get; set; }
                 event EventHandler Changed;
             }
+
+            {{declarations}}
 
             public static class Usage
             {

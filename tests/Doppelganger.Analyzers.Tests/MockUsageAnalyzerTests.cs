@@ -75,6 +75,35 @@ public class MockUsageAnalyzerTests
         => Assert.Equal(["DOPPEL002"], await AnalyzerRunner.RunAsync(body));
 
     [Theory]
+    [InlineData("using var file = new FileMock(); file.Setup(s => s.ReadAllText(Any<string>()).Returns(\"t\"));")]
+    [InlineData("using var file = new FileMock(); file.Setup(s => s.WriteAllText(Any<string>(), \"a\").Callback((path, text) => { }));")]
+    [InlineData("using var file = new FileMock(); file.Setup(s => s.ReadAllTextAsync(Any<string>(), default).ReturnsUsing((path, token) => path));")]
+    [InlineData("using var file = new FileMock(); file.Verify(s => s.Delete(System.IO.Path.Combine(\"a\", \"b\")), Times.Once);")]
+    [InlineData("using var environment = new EnvironmentMock(); environment.Setup(s => s.ExitCode.Set(Any<int>()));")]
+    public async Task Generated_static_class_mocks_report_nothing(string body)
+        => Assert.Empty(await AnalyzerRunner.RunAsync(body, "[assembly: StaticMock(typeof(System.IO.File))]\n[assembly: StaticMock(typeof(Environment))]"));
+
+    [Theory]
+    [InlineData("[assembly: StaticMock(typeof(DateTime))]", "DOPPEL003")]
+    [InlineData("[assembly: StaticMock(typeof(System.IO.File), Name = \"class\")]", "DOPPEL004")]
+    [InlineData("[assembly: StaticMock(typeof(System.IO.File))]\n[assembly: StaticMock(typeof(System.IO.File), Name = \"OtherFileMock\")]", "DOPPEL004")]
+    [InlineData("[assembly: StaticMock(typeof(System.Collections.Generic.Comparer<int>))]", "DOPPEL003")]
+    public async Task Static_mock_declarations_that_generate_nothing(string usings, string diagnostic)
+        => Assert.Equal([diagnostic], await AnalyzerRunner.RunAsync(string.Empty, usings));
+
+    [Fact]
+    public async Task Static_classes_with_the_same_name_need_a_Name()
+        => Assert.Equal(["DOPPEL004"], await AnalyzerRunner.RunAsync(string.Empty, "[assembly: StaticMock(typeof(System.IO.Path))]\n[assembly: StaticMock(typeof(Tests.Path))]", "public static class Path { }"));
+
+    [Fact]
+    public async Task The_same_static_class_declared_twice_generates_one_mock()
+        => Assert.Empty(await AnalyzerRunner.RunAsync("using var file = new FileMock(); file.Setup(s => s.Delete(\"a\"));", "[assembly: StaticMock(typeof(System.IO.File))]\n[assembly: StaticMock(typeof(System.IO.File))]"));
+
+    [Fact]
+    public async Task Lambda_not_an_expression_on_a_generated_static_class_mock()
+        => Assert.Equal(["DOPPEL001"], await AnalyzerRunner.RunAsync("using var file = new FileMock(); file.Setup(s => { return s.ReadAllText(\"a\").Returns(\"t\"); });", "[assembly: StaticMock(typeof(System.IO.File))]"));
+
+    [Theory]
     [InlineData("mock.Setup(b => b.Add(Any<int>(), Any<int>()));")]
     [InlineData("mock.Setup(b => b.Add(Any<int>(), Any<int>()).Returns(\"3\"));")]
     [InlineData("mock.Verify(c => c.Add(Any<int>(), Any<int>(v => v > 1)).Returns(3), Times.Once);")]

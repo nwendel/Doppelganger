@@ -30,6 +30,18 @@ dotnet_diagnostic.CA1716.severity = none
 # CA2225: Operator overloads have named alternates
 dotnet_diagnostic.CA2225.severity = none
 
+# Analyzer release tracking (AnalyzerReleases.Shipped.md / Unshipped.md) is not used
+# RS2000-RS2008: Release tracking diagnostics
+dotnet_diagnostic.RS2000.severity = none
+dotnet_diagnostic.RS2001.severity = none
+dotnet_diagnostic.RS2002.severity = none
+dotnet_diagnostic.RS2003.severity = none
+dotnet_diagnostic.RS2004.severity = none
+dotnet_diagnostic.RS2005.severity = none
+dotnet_diagnostic.RS2006.severity = none
+dotnet_diagnostic.RS2007.severity = none
+dotnet_diagnostic.RS2008.severity = none
+
 # StyleCop
 
 # SA1101: Prefix local calls with this

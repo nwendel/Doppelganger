@@ -32,10 +32,15 @@ internal static class InterceptorEmitter
         var invocation = (InvocationExpressionSyntax)context.Node;
         var access = (MemberAccessExpressionSyntax)invocation.Expression;
         var model = context.SemanticModel;
+        if (StaticMembersEmitter.FindMockClass(model, access.Expression, cancellationToken) is { Type: { } staticClass } mockClass)
+        {
+            return GetStaticInterceptor(model, invocation, access, staticClass, $"global::Doppelganger.{mockClass.Name}.Members", cancellationToken);
+        }
+
         if (model.GetTypeInfo(access.Expression, cancellationToken).Type is INamedTypeSymbol { TypeArguments: [INamedTypeSymbol staticType] } staticReceiver
             && staticReceiver.OriginalDefinition.ToDisplayString() == StaticMembersEmitter.ReceiverName)
         {
-            return GetStaticInterceptor(model, invocation, access, staticType, cancellationToken);
+            return GetStaticInterceptor(model, invocation, access, staticType, $"global::Doppelganger.IStaticMembers<{staticType.ToDisplayString(_format)}>", cancellationToken);
         }
 
         if (model.GetTypeInfo(access.Expression, cancellationToken).Type is not INamedTypeSymbol { TypeArguments: [INamedTypeSymbol { TypeKind: TypeKind.Interface or TypeKind.Delegate or TypeKind.Class } mocked] } receiver
@@ -107,9 +112,10 @@ internal static class InterceptorEmitter
     }
 
     /// <summary>
-    /// The interceptor for a call on <c>IStaticMembers&lt;T&gt;</c>, bound as a call of the static on <c>T</c> itself.
+    /// The interceptor for a call on <c>IStaticMembers&lt;T&gt;</c>, or on the members of the mock class generated for a
+    /// static class, bound as a call of the static on the type itself. <paramref name="receiver"/> is the members' type.
     /// </summary>
-    private static InterceptorModel? GetStaticInterceptor(SemanticModel model, InvocationExpressionSyntax invocation, MemberAccessExpressionSyntax access, INamedTypeSymbol type, CancellationToken cancellationToken)
+    private static InterceptorModel? GetStaticInterceptor(SemanticModel model, InvocationExpressionSyntax invocation, MemberAccessExpressionSyntax access, INamedTypeSymbol type, string receiver, CancellationToken cancellationToken)
     {
         if (ContainsTypeParameter(type) || model.GetSymbolInfo(invocation, cancellationToken).Symbol is not null)
         {
@@ -131,7 +137,7 @@ internal static class InterceptorEmitter
 
         var declarations = string.Concat(method.Parameters.Select(static p => $", {(p.IsParams ? "params " : string.Empty)}{p.Type.ToDisplayString(_format)} {Escape(p.Name)}"));
         var arguments = string.Join(", ", method.Parameters.Select(static p => Escape(p.Name)));
-        var signature = $"{setupType} {{0}}(this global::Doppelganger.IStaticMembers<{type.ToDisplayString(_format)}> __members{declarations})";
+        var signature = $"{setupType} {{0}}(this {receiver} __members{declarations})";
         return new InterceptorModel(location.GetInterceptsLocationAttributeSyntax(), signature, $"__members.{Escape(method.Name)}({arguments})", positions);
     }
 

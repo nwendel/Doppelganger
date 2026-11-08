@@ -62,6 +62,52 @@ public class MockMembersGeneratorTests
             """));
 
     [Fact]
+    public Task Static_classes_declared_with_the_attribute_get_a_mock_class()
+        => Verify(GeneratorRunner.RunIsolated("""
+            using System;
+            using System.Threading.Tasks;
+            using Doppelganger;
+            using static Doppelganger.Arguments;
+
+            [assembly: StaticMock(typeof(Tests.Settings))]
+            [assembly: StaticMock(typeof(Tests.Other.Settings), Name = "OtherSettingsMock")]
+
+            namespace Tests
+            {
+                public static class Settings
+                {
+                    public static int Retries { get; set; }
+                    public static string Load(string key) => key;
+                    public static Task<string> LoadAsync(string key) => Task.FromResult(key);
+                    public static void Log(string message, params object[] values) { }
+                    public static string Shout(this string text, int times) => text;
+                    public static T Generic<T>() => default!;
+                    public static void ByRef(ref int value) { }
+                }
+
+                public static class Usage
+                {
+                    public static void Run()
+                    {
+                        using var settings = new SettingsMock();
+                        settings.Setup(s => s.Load(Any<string>()).ReturnsUsing(key => key + "!"));
+                        settings.Setup(s => s.Retries.Returns(3));
+                        settings.Setup(s => s.Shout(Any<string>(), 2).Returns("A"));
+                        settings.Verify(s => s.Log("a", 1, Any<object>()), Times.Once);
+                    }
+                }
+            }
+
+            namespace Tests.Other
+            {
+                public static class Settings
+                {
+                    public static int Version => 1;
+                }
+            }
+            """));
+
+    [Fact]
     public Task Methods()
         => Verify(GeneratorRunner.Run("""
             using System.Threading.Tasks;
