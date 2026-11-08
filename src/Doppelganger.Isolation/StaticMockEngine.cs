@@ -37,7 +37,7 @@ internal sealed class StaticMockEngine : IDisposable
     public StaticMockEngine(MockBehavior behavior, string name)
     {
         _name = name;
-        if (ProfilerBridge.Failure is { } failure)
+        if (Interception.Failure is { } failure)
         {
             throw new MockException($"{name} can't intercept statics. {failure}");
         }

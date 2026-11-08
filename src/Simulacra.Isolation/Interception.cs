@@ -3,17 +3,26 @@ using System.Reflection;
 namespace Simulacra.Isolation;
 
 /// <summary>
-/// Replaces statics and constructors through the profiler hooks it shares with <see cref="SimulacrumHooks"/>.
-/// Doppelganger.Isolation's StaticMock&lt;T&gt; uses <see cref="Intercept"/>; the rest is the spike's API for constructors,
-/// which are on hold, kept internal for its tests.
+/// Intercepts calls to static methods through the isolation profiler, which attaches itself at startup through the
+/// package's startup hook. Doppelganger.Isolation's StaticMock&lt;T&gt; is built on <see cref="Intercept"/>.
 /// </summary>
-internal static class Interception
+/// <remarks>
+/// The internal <c>Replace</c> overloads are the spike's API for constructors and single instances, which are on hold;
+/// they stay internal for its tests.
+/// </remarks>
+public static class Interception
 {
+    /// <summary>
+    /// Gets why the isolation profiler is not active, or <see langword="null"/> when it is and calls can be intercepted.
+    /// Check it before intercepting, to report the reason in your own terms: <see cref="Intercept"/> throws with it.
+    /// </summary>
+    public static string? Failure => ProfilerBridge.Failure;
+
     /// <summary>
     /// Makes calls to <paramref name="method"/> on <paramref name="instance"/> run <paramref name="replacement"/>
     /// instead, until the returned handle is disposed. Calls on other instances run the real method.
     /// </summary>
-    public static IDisposable Replace(object instance, MethodInfo method, Func<object?[], object?> replacement)
+    internal static IDisposable Replace(object instance, MethodInfo method, Func<object?[], object?> replacement)
     {
         ArgumentNullException.ThrowIfNull(instance);
         ArgumentNullException.ThrowIfNull(method);
@@ -32,7 +41,7 @@ internal static class Interception
     /// <paramref name="replacement"/> instead, for code running in the current async flow, until the returned handle is
     /// disposed. A replaced constructor does not run its body.
     /// </summary>
-    public static IDisposable Replace(MethodBase method, Func<object?, object?[], object?> replacement)
+    internal static IDisposable Replace(MethodBase method, Func<object?, object?[], object?> replacement)
     {
         ArgumentNullException.ThrowIfNull(method);
         ArgumentNullException.ThrowIfNull(replacement);
@@ -52,6 +61,19 @@ internal static class Interception
     /// is true in the calling flow, until the returned handle is disposed. The handler can pass a call on to the handler
     /// added before it, or to the real method.
     /// </summary>
+    /// <param name="method">A static method or property accessor. The first interception of a method rewrites it.</param>
+    /// <param name="scope">
+    /// Which code is intercepted: calls made where its value is <see langword="true"/>. Set it in a test, and the code the
+    /// test runs and awaits sees it, while other tests running in parallel call the real method.
+    /// </param>
+    /// <param name="handler">
+    /// Runs instead of the method, with the call's arguments and a <c>next</c> function that passes the call on (with
+    /// the same or other arguments) to the handler added before it, or to the real method. Returns the method's result,
+    /// boxed, or <see langword="null"/> for a void method.
+    /// </param>
+    /// <returns>A handle that removes the handler when disposed.</returns>
+    /// <exception cref="ArgumentException"><paramref name="method"/> is not static.</exception>
+    /// <exception cref="InvalidOperationException">The profiler is not active (see <see cref="Failure"/>), or could not rewrite the method.</exception>
     public static IDisposable Intercept(MethodInfo method, AsyncLocal<bool> scope, Func<object?[], Func<object?[], object?>, object?> handler)
     {
         ArgumentNullException.ThrowIfNull(method);

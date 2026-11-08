@@ -17,7 +17,7 @@ internal static unsafe class ProfilerBridge
     /// <summary>
     /// Why the profiler is not active, or <see langword="null"/> when it is.
     /// </summary>
-    public static string? Failure { get; private set; } = "The isolation startup hook did not run, so non-virtual members and sealed classes can't be mocked. Doppelganger.Isolation's build targets register it in runtimeconfig.json.";
+    public static string? Failure { get; private set; } = "The isolation startup hook did not run, so non-virtual members and sealed classes can't be mocked. Simulacra.Isolation's build targets (which Doppelganger.Isolation brings along) register it in runtimeconfig.json.";
 
     public static void Attach()
     {

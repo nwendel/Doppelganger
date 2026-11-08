@@ -19,7 +19,7 @@
 
   <!-- What the Doppelganger and Doppelganger.Isolation packages bring a consumer: Doppelganger with its generators and
        analyzer, Doppelganger.Isolation's own assembly, and Simulacra.Isolation, which the Doppelganger.Isolation package
-       packs. Analyzers do not flow through project references, so they are referenced here directly -->
+       depends on. Analyzers do not flow through project references, so they are referenced here directly -->
   <ItemGroup>
     <ProjectReference Include="..\..\src\Doppelganger\Doppelganger.csproj" />
     <ProjectReference Include="..\..\src\Doppelganger.Isolation\Doppelganger.Isolation.csproj" />
@@ -33,6 +33,6 @@
   <!-- The packages' build targets, as the project references do not bring them. This is the only setup: no runsettings,
        no environment variables -->
   <Import Project="..\..\src\Doppelganger\buildTransitive\Doppelganger.targets" />
-  <Import Project="..\..\src\Doppelganger.Isolation\buildTransitive\Doppelganger.Isolation.targets" />
+  <Import Project="..\..\src\Simulacra.Isolation\buildTransitive\Simulacra.Isolation.targets" />
 
 </Project>

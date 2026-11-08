@@ -1,12 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Routes calls of members a simulacrum can't override (non-virtual members, sealed classes) into its pipeline,
-       through a native profiler that attaches itself at startup. Shipped inside the Doppelganger.Isolation package for
-       now, whose build targets register the startup hook in the test project's runtimeconfig.json -->
+       through a native profiler that attaches itself at startup. The package holds the assembly, the native profiler for
+       each runtime under runtimes/<rid>/native, and the build targets that register the startup hook in the test
+       project's runtimeconfig.json. Doppelganger.Isolation depends on it, so Doppelganger users get it transitively -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <IsPackable>false</IsPackable>
+    <PackageId>Simulacra.Isolation</PackageId>
+    <Description>Simulacra.Isolation - simulate non-virtual members, sealed classes and statics with Simulacra, through a profiler that attaches itself to the test process</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -18,9 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The Interception API: Doppelganger.Isolation's StaticMock<T> intercepts statics with it, and the tests use the
-         spike's constructor replacement, which is on hold -->
-    <InternalsVisibleTo Include="Doppelganger.Isolation" />
+    <!-- The tests use the spike's constructor and instance replacement, which is on hold and kept internal -->
     <InternalsVisibleTo Include="Doppelganger.Isolation.Tests" />
   </ItemGroup>
 
@@ -45,6 +45,21 @@
           CopyToOutputDirectory="PreserveNewest"
           Visible="false" />
   </ItemGroup>
+
+  <!-- buildTransitive, so the startup hook also reaches a project that only references Doppelganger.Isolation -->
+  <ItemGroup>
+    <None Include="buildTransitive\Simulacra.Isolation.targets" Pack="true" PackagePath="build;buildTransitive" />
+  </ItemGroup>
+
+  <!-- Added when packing rather than at evaluation, so the profilers published while building are found. A CI pack step
+       that collects the profilers of several runtimes drops them in the same folder,
+       Simulacra.Isolation.Profiler/bin/native/<rid>/ -->
+  <Target Name="AddIsolationProfilers" BeforeTargets="_GetPackageFiles">
+    <ItemGroup>
+      <_IsolationProfiler Include="..\Simulacra.Isolation.Profiler\bin\native\**\Simulacra.Isolation.Profiler.dll;..\Simulacra.Isolation.Profiler\bin\native\**\Simulacra.Isolation.Profiler.so;..\Simulacra.Isolation.Profiler\bin\native\**\Simulacra.Isolation.Profiler.dylib" />
+      <None Include="@(_IsolationProfiler)" Pack="true" PackagePath="runtimes\%(_IsolationProfiler.RecursiveDir)native\%(_IsolationProfiler.Filename)%(_IsolationProfiler.Extension)" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <IsolationProfilerSource Include="..\Simulacra.Isolation.Profiler\**\*.cs;$(IsolationProfilerProject)" Exclude="..\Simulacra.Isolation.Profiler\bin\**;..\Simulacra.Isolation.Profiler\obj\**" />

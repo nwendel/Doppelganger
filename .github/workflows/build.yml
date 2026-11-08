@@ -2,7 +2,7 @@ name: Build
 
 # Shared by pr.yml, ci.yml and release.yml. Builds and tests on every platform the isolation profiler ships for (the
 # profiler is NativeAOT, which can't cross-compile between operating systems, so each RID is built on its own OS), then
-# packs one set of packages with every profiler under runtimes/<rid>/native in Doppelganger.Isolation.
+# packs one set of packages with every profiler under runtimes/<rid>/native in Simulacra.Isolation.
 # MinVer versions everything from the latest vX.Y.Z tag, so every checkout fetches the full history with its tags.
 on:
   workflow_call:
@@ -108,7 +108,7 @@ jobs:
           # The platform matrix's RIDs; add win-arm64 and linux-arm64 back with their matrix entries
           RIDS: win-x64 linux-x64 linux-musl-x64 osx-arm64 osx-x64
         run: |
-          package=$(ls artifacts/Doppelganger.Isolation.*.nupkg)
+          package=$(ls artifacts/Simulacra.Isolation.*.nupkg)
           contents=$(unzip -Z1 "$package")
           echo "$contents" | grep '^runtimes/'
           missing=0

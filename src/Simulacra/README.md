@@ -43,7 +43,7 @@ var calculator = Stub.Of<ICalculator>();   // ICalculatorSimulacrum is generated
 - A behavior can run a class member's own implementation with `invocation.CallOriginal()`, when
   `invocation.CanCallOriginal` is true: the generator writes a base call for each override, so it allocates nothing.
   Abstract members, generic methods and members with `ref` or `out` parameters have none, nor do interface members.
-- With `Simulacra.Isolation` referenced (shipped in the Doppelganger.Isolation package), a class simulacrum also routes
+- With the `Simulacra.Isolation` package referenced (directly, or through Doppelganger.Isolation), a class simulacrum also routes
   the members it can't override into its pipeline: non-virtual and sealed instance members, through a profiler that
   attaches itself at startup and rewrites them when the simulacrum is first created. A sealed class can then be
   simulated too: its factory creates the class itself and registers the instance with its pipeline. Both generators look

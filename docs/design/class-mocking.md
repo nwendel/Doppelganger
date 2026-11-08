@@ -601,15 +601,18 @@ does with it.
   a non-virtual member is set up ("'Load' is not virtual. Reference Doppelganger.Isolation to set up non-virtual
   members."), and the same for a sealed class instead of `SIMULACRA003`.
 
-**Packaging: one package, `Doppelganger.Isolation`, for now.** Its name tells users it is what mocks non-virtual members
-and sealed classes; adding a `Simulacra.Isolation` wouldn't say that. It packs the Simulacra isolation assembly and the
-native profiler inside it (as `Doppelganger` packs its generator), plus the build targets (startup hook in
-runtimeconfig.json), the docs, and the error messages that name it ("reference Doppelganger.Isolation to mock
-non-virtual members"). The code stays split by project, so the packages can be split later without moving code.
+**Packaging: split into `Simulacra.Isolation` and `Doppelganger.Isolation` (2026-11-08).** `Simulacra.Isolation` holds
+the assembly, the native profilers under `runtimes/<rid>/native` and the startup-hook build targets (in `build` and
+`buildTransitive`). `Doppelganger.Isolation` holds `StaticMock<T>` and depends on it with `PrivateAssets="none"`, so the
+build targets flow on (a project reference's default leaves out build assets, `buildTransitive` included). Users still
+add only `Doppelganger.Isolation`, and the docs and error messages keep naming it. `Doppelganger.Isolation` builds only
+on `Simulacra.Isolation`'s public API, `Interception.Intercept` and `Interception.Failure`, which others can build on
+too; the spike's constructor and instance replacement stays internal.
 
-What splitting would look like, for deciding later:
+Until then it was one package, `Doppelganger.Isolation`, packing the Simulacra isolation assembly and the profilers
+inside it. The comparison the split was decided from:
 
-| | Together (now) | Split |
+| | Together (before) | Split (now) |
 |---|---|---|
 | Packages | `Doppelganger.Isolation`, containing `Simulacra.Isolation.dll`, the native profilers under `runtimes/<rid>/native` and the build targets | `Simulacra.Isolation` (assembly, native profilers, startup-hook targets, marker) and a thin `Doppelganger.Isolation` that depends on it and adds the Doppelganger docs and messages |
 | What users add | `Doppelganger.Isolation` | Still `Doppelganger.Isolation`; `Simulacra.Isolation` comes transitively |
@@ -620,8 +623,7 @@ What splitting would look like, for deciding later:
 | CI pack step | The per-RID profiler artifacts are packed into one package | The same artifacts go into `Simulacra.Isolation`; `Doppelganger.Isolation` is packed without native files |
 | Cost | Nothing extra | A second package to publish and keep in sync; the opt-in marker must be in `Simulacra.Isolation` (already planned) |
 
-The code layout is the same in both, so splitting later is only a packaging change. Split when someone wants isolation
-without Doppelganger; until then the single package is simpler to install and explain.
+The code layout is the same in both, so the split was only a packaging change.
 
 ---
 
