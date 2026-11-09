@@ -27,4 +27,16 @@
     <MinVerSkip Condition="'$(GITHUB_ACTIONS)' != 'true'">true</MinVerSkip>
   </PropertyGroup>
 
+  <!-- The readme nuget.org shows on the package page. Every package gets the repository README unless its project points
+       PackageReadmePath at its own (the Simulacra packages do). Items are evaluated after every property, so the
+       project's value is the one packed -->
+  <PropertyGroup>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageReadmePath>$(MSBuildThisFileDirectory)README.md</PackageReadmePath>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(IsPackable)' != 'false'">
+    <None Include="$(PackageReadmePath)" Pack="true" PackagePath="README.md" Visible="false" />
+  </ItemGroup>
+
 </Project>

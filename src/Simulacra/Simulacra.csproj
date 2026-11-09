@@ -4,6 +4,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <PackageId>Simulacra</PackageId>
     <Description>Simulacra - source-generated proxies for .NET</Description>
+    <!-- Simulacra's own readme on nuget.org, not the repository's Doppelganger one -->
+    <PackageReadmePath>$(MSBuildThisFileDirectory)README.md</PackageReadmePath>
   </PropertyGroup>
 
   <!-- The generator is not referenced at runtime; it ships inside the Simulacra package as an analyzer -->

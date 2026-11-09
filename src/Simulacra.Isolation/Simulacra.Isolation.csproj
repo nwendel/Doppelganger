@@ -9,6 +9,8 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <PackageId>Simulacra.Isolation</PackageId>
     <Description>Simulacra.Isolation - simulate non-virtual members, sealed classes and statics with Simulacra, through a profiler that attaches itself to the test process</Description>
+    <!-- Simulacra's readme on nuget.org, not the repository's Doppelganger one -->
+    <PackageReadmePath>$(MSBuildThisFileDirectory)..\Simulacra\README.md</PackageReadmePath>
   </PropertyGroup>
 
   <ItemGroup>
