@@ -55,7 +55,7 @@ public class ClassMockTests
 
         var tree = result.Output.SyntaxTrees.First();
         var model = result.Output.GetSemanticModel(tree);
-        var constructors = tree.GetRoot().DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>()
+        var constructors = tree.GetRoot(cancellationToken: TestContext.Current.CancellationToken).DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>()
             .Select(c => (IMethodSymbol)model.GetSymbolInfo(c).Symbol!)
             .Select(static c => c.Parameters.FirstOrDefault()?.Type.ToDisplayString())
             .ToList();

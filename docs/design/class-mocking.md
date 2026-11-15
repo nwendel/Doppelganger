@@ -438,6 +438,11 @@ name. Extension methods are statics of their static class, receiver first:
 `StaticMock<T>` takes) and `DOPPEL004` (no mock class can be generated: generic, inaccessible, invalid or duplicate
 name).
 
+Created in test setup (checked 2026-11-15 on xUnit v3, the only framework tested): a mock created in the test class
+constructor, or in an `InitializeAsync` that doesn't await, is active in the test. One created after an `await` in
+`InitializeAsync` isn't: an async method's `AsyncLocal` changes end when it returns, and `Setup` then throws.
+`DOPPEL005` warns about a static mock that isn't disposed.
+
 The generated mock class isn't part of the compilation the generator sees, so its Setup and Verify lambdas are unbound
 there: the generator finds them by the name of the receiver's (error) type and binds each member call on the static
 class itself, for the matcher-position interceptors and the registration of named statics.

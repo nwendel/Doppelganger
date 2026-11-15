@@ -9,7 +9,7 @@ public class BehaviorTests
     {
         var http = new HttpClientMock();
 
-        var response = await http.Instance.GetAsync(new Uri("users", UriKind.Relative));
+        var response = await http.Instance.GetAsync(new Uri("users", UriKind.Relative), cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
@@ -20,7 +20,7 @@ public class BehaviorTests
         HttpClientMock http = new();
         http.Setup(r => r.Get("users").Returns(HttpStatusCode.OK));
 
-        var response = await http.Instance.GetAsync(new Uri("users", UriKind.Relative));
+        var response = await http.Instance.GetAsync(new Uri("users", UriKind.Relative), cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
@@ -31,7 +31,7 @@ public class BehaviorTests
         var http = new HttpClientMock(MockBehavior.Strict);
         http.Setup(r => r.Get("users/1").Returns(HttpStatusCode.OK));
 
-        var exception = await Assert.ThrowsAsync<MockException>(() => http.Instance.GetAsync(new Uri("users/2", UriKind.Relative)));
+        var exception = await Assert.ThrowsAsync<MockException>(() => http.Instance.GetAsync(new Uri("users/2", UriKind.Relative), cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Contains("GET http://localhost/users/2 was sent to a strict HttpClient mock", exception.Message, StringComparison.Ordinal);
         Assert.Contains("GET users/1", exception.Message, StringComparison.Ordinal);
@@ -48,7 +48,7 @@ public class BehaviorTests
         for (var i = 0; i < 2; i++)
         {
             using var client = factory.Instance.CreateClient("api");
-            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(new Uri("ping", UriKind.Relative))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(new Uri("ping", UriKind.Relative), cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
         }
     }
 }

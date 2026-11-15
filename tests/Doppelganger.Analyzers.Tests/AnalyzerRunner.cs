@@ -31,7 +31,7 @@ internal static class AnalyzerRunner
         Assert.True(errors.Length == 0, string.Join(Environment.NewLine, errors.Select(static e => e.ToString())));
 
         var diagnostics = await compilation
-            .WithAnalyzers([new MockUsageAnalyzer()])
+            .WithAnalyzers([new MockUsageAnalyzer(), new StaticMockDisposeAnalyzer()])
             .GetAnalyzerDiagnosticsAsync()
             .ConfigureAwait(false);
 
@@ -44,7 +44,7 @@ internal static class AnalyzerRunner
     public static async Task<string[]> RunWithErrorsAsync(string body)
     {
         var diagnostics = await Compile(body, string.Empty)
-            .WithAnalyzers([new MockUsageAnalyzer()])
+            .WithAnalyzers([new MockUsageAnalyzer(), new StaticMockDisposeAnalyzer()])
             .GetAnalyzerDiagnosticsAsync()
             .ConfigureAwait(false);
 
@@ -76,7 +76,7 @@ internal static class AnalyzerRunner
             .RunGeneratorsAndUpdateCompilation(compilation, out var generated, out _);
 
         var analyzer = await generated
-            .WithAnalyzers([new MockUsageAnalyzer()])
+            .WithAnalyzers([new MockUsageAnalyzer(), new StaticMockDisposeAnalyzer()])
             .GetAnalyzerDiagnosticsAsync()
             .ConfigureAwait(false);
 

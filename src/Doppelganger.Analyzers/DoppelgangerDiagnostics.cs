@@ -40,5 +40,23 @@ internal static class DoppelgangerDiagnostics
         isEnabledByDefault: true,
         description: "[assembly: StaticMock(typeof(...))] generates a mock class for a non-generic static class that the test project can access, named after the class unless Name says otherwise.");
 
+    public static readonly DiagnosticDescriptor StaticMockNotDisposed = new(
+        id: "DOPPEL005",
+        title: "Static mock is not disposed",
+        messageFormat: "{0} stays active until it is disposed, and can leak into the next test; create it with using, or dispose it",
+        category: _category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "A static mock replaces statics for its whole async flow until it is disposed. A synchronous test that doesn't dispose it leaves it active for the next test on the same thread.");
+
+    public static readonly DiagnosticDescriptor StaticMockInAsyncMethod = new(
+        id: "DOPPEL006",
+        title: "Static mock created in an async method and kept beyond it",
+        messageFormat: "{0} is created in an async method, so it is only active until that method returns; create it in the test class constructor, in the test itself, or in a method that isn't async",
+        category: _category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "A static mock is active in the async flow that created it. An async method's flow ends when it returns, so a mock created in one, such as an async IAsyncLifetime.InitializeAsync, and kept in a field or returned is no longer active where it is used: statics run their real code there.");
+
     private const string _category = "Doppelganger";
 }

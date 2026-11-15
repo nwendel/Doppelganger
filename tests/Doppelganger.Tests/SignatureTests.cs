@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Doppelganger.Tests.Contracts;
 
 namespace Doppelganger.Tests;
@@ -110,6 +111,7 @@ public class SignatureTests
     }
 
     [Fact]
+    [SuppressMessage("Usage", "xUnit1051:Calls to methods which accept CancellationToken should use TestContext.Current.CancellationToken", Justification = "The test omits the optional cancellation token on purpose")]
     public async Task Optional_parameters_can_be_omitted_in_setups()
     {
         var mock = new Mock<IAccountService>();
@@ -135,7 +137,7 @@ public class SignatureTests
         var service = mock.Instance;
         mock.Setup(b => b.FindAsync(null, Any<CancellationToken>()).ReturnsUsing((string? name, CancellationToken _) => name ?? "none"));
 
-        Assert.Equal("none", await service.FindAsync(null));
+        Assert.Equal("none", await service.FindAsync(null, cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]

@@ -11,7 +11,7 @@ public class SetupTests
         var http = new HttpClientMock();
         http.Setup(r => r.Get("https://api.example.com/users/1").Returns(HttpStatusCode.OK, new User(1, "Ada")));
 
-        var user = await http.Instance.GetFromJsonAsync<User>(new Uri("https://api.example.com/users/1"));
+        var user = await http.Instance.GetFromJsonAsync<User>(new Uri("https://api.example.com/users/1"), cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(new User(1, "Ada"), user);
     }
@@ -22,7 +22,7 @@ public class SetupTests
         var http = new HttpClientMock();
         http.Setup(r => r.Get("users/1").Returns(HttpStatusCode.NoContent));
 
-        var response = await http.Instance.GetAsync(new Uri("users/1", UriKind.Relative));
+        var response = await http.Instance.GetAsync(new Uri("users/1", UriKind.Relative), cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
@@ -34,7 +34,7 @@ public class SetupTests
         http.Instance.BaseAddress = new Uri("https://api.example.com/v2/");
         http.Setup(r => r.Get("users").Returns(HttpStatusCode.Accepted));
 
-        var response = await http.Instance.GetAsync(new Uri("https://api.example.com/v2/users"));
+        var response = await http.Instance.GetAsync(new Uri("https://api.example.com/v2/users"), cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
     }
@@ -45,8 +45,8 @@ public class SetupTests
         var http = new HttpClientMock();
         http.Setup(r => r.Get("users?page=2").Returns(HttpStatusCode.OK));
 
-        Assert.Equal(HttpStatusCode.OK, (await http.Instance.GetAsync(new Uri("users?page=2", UriKind.Relative))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await http.Instance.GetAsync(new Uri("users?page=3", UriKind.Relative))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.Instance.GetAsync(new Uri("users?page=2", UriKind.Relative), cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.Instance.GetAsync(new Uri("users?page=3", UriKind.Relative), cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public class SetupTests
         var http = new HttpClientMock();
         http.Setup(r => r.Get(Any<string>(u => u.StartsWith("http://localhost/users/", StringComparison.Ordinal))).Returns(HttpStatusCode.OK));
 
-        var response = await http.Instance.GetAsync(new Uri("users/42", UriKind.Relative));
+        var response = await http.Instance.GetAsync(new Uri("users/42", UriKind.Relative), cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
@@ -67,10 +67,10 @@ public class SetupTests
         http.Instance.BaseAddress = new Uri("https://api.example.com/v2/");
         http.Setup(r => r.Get(Not("health")).Returns(HttpStatusCode.OK));
 
-        Assert.Equal(HttpStatusCode.OK, (await http.Instance.GetAsync(new Uri("users", UriKind.Relative))).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await http.Instance.GetAsync(new Uri("https://other.example.com/health"))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await http.Instance.GetAsync(new Uri("health", UriKind.Relative))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await http.Instance.GetAsync(new Uri("https://api.example.com/v2/health"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.Instance.GetAsync(new Uri("users", UriKind.Relative), cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.Instance.GetAsync(new Uri("https://other.example.com/health"), cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.Instance.GetAsync(new Uri("health", UriKind.Relative), cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.Instance.GetAsync(new Uri("https://api.example.com/v2/health"), cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
@@ -79,8 +79,8 @@ public class SetupTests
         var http = new HttpClientMock();
         http.Setup(r => r.Delete("users/1").Returns(HttpStatusCode.NoContent));
 
-        Assert.Equal(HttpStatusCode.NotFound, (await http.Instance.GetAsync(new Uri("users/1", UriKind.Relative))).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await http.Instance.DeleteAsync(new Uri("users/1", UriKind.Relative))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.Instance.GetAsync(new Uri("users/1", UriKind.Relative), cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await http.Instance.DeleteAsync(new Uri("users/1", UriKind.Relative), cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
@@ -89,11 +89,11 @@ public class SetupTests
         var http = new HttpClientMock();
         http.Setup(r => r.Post("users", new CreateUser("Bob")).Returns(HttpStatusCode.Created, new User(2, "Bob")));
 
-        var created = await http.Instance.PostAsJsonAsync(new Uri("users", UriKind.Relative), new CreateUser("Bob"));
-        var other = await http.Instance.PostAsJsonAsync(new Uri("users", UriKind.Relative), new CreateUser("Eve"));
+        var created = await http.Instance.PostAsJsonAsync(new Uri("users", UriKind.Relative), new CreateUser("Bob"), cancellationToken: TestContext.Current.CancellationToken);
+        var other = await http.Instance.PostAsJsonAsync(new Uri("users", UriKind.Relative), new CreateUser("Eve"), cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        Assert.Equal(new User(2, "Bob"), await created.Content.ReadFromJsonAsync<User>());
+        Assert.Equal(new User(2, "Bob"), await created.Content.ReadFromJsonAsync<User>(cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.NotFound, other.StatusCode);
     }
 
@@ -103,7 +103,7 @@ public class SetupTests
         var http = new HttpClientMock();
         http.Setup(r => r.Put("users/1", new { name = "Ada L" }).Returns(HttpStatusCode.NoContent));
 
-        var response = await http.Instance.PutAsJsonAsync(new Uri("users/1", UriKind.Relative), new CreateUser("Ada L"));
+        var response = await http.Instance.PutAsJsonAsync(new Uri("users/1", UriKind.Relative), new CreateUser("Ada L"), cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
@@ -114,8 +114,8 @@ public class SetupTests
         var http = new HttpClientMock();
         http.Setup(r => r.Patch("users/1", Any<CreateUser>(u => u.Name.StartsWith('A'))).Returns(HttpStatusCode.OK));
 
-        Assert.Equal(HttpStatusCode.OK, (await http.Instance.PatchAsJsonAsync(new Uri("users/1", UriKind.Relative), new CreateUser("Ann"))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await http.Instance.PatchAsJsonAsync(new Uri("users/1", UriKind.Relative), new CreateUser("Bob"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.Instance.PatchAsJsonAsync(new Uri("users/1", UriKind.Relative), new CreateUser("Ann"), cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.Instance.PatchAsJsonAsync(new Uri("users/1", UriKind.Relative), new CreateUser("Bob"), cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
@@ -124,10 +124,10 @@ public class SetupTests
         var http = new HttpClientMock();
         http.Setup(r => r.Post("users", Any<CreateUser>()).Returns(HttpStatusCode.Created));
 
-        Assert.Equal(HttpStatusCode.Created, (await http.Instance.PostAsJsonAsync(new Uri("users", UriKind.Relative), new CreateUser("x"))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await http.Instance.PostAsync(new Uri("users", UriKind.Relative), null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await http.Instance.PostAsJsonAsync(new Uri("users", UriKind.Relative), new CreateUser("x"), cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.Instance.PostAsync(new Uri("users", UriKind.Relative), null, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
         using var text = new StringContent("not json");
-        Assert.Equal(HttpStatusCode.NotFound, (await http.Instance.PostAsync(new Uri("users", UriKind.Relative), text)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.Instance.PostAsync(new Uri("users", UriKind.Relative), text, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
@@ -136,7 +136,7 @@ public class SetupTests
         var http = new HttpClientMock();
         http.Setup(r => r.Post(Any<string>(), Any<CreateUser>(u => u.Name == "Bob")).Returns(HttpStatusCode.Created));
 
-        var response = await http.Instance.PostAsJsonAsync(new Uri("anything", UriKind.Relative), new CreateUser("Bob"));
+        var response = await http.Instance.PostAsJsonAsync(new Uri("anything", UriKind.Relative), new CreateUser("Bob"), cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
@@ -148,10 +148,10 @@ public class SetupTests
         http.Setup(r => r.Get("users").Returns(HttpStatusCode.OK));
         http.Setup(r => r.Send(Any<HttpRequestMessage>(m => m.Headers.Authorization == null)).Returns(HttpStatusCode.Unauthorized));
 
-        var anonymous = await http.Instance.GetAsync(new Uri("users", UriKind.Relative));
+        var anonymous = await http.Instance.GetAsync(new Uri("users", UriKind.Relative), cancellationToken: TestContext.Current.CancellationToken);
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri("users", UriKind.Relative));
         request.Headers.Authorization = new("Bearer", "token");
-        var authorized = await http.Instance.SendAsync(request);
+        var authorized = await http.Instance.SendAsync(request, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
         Assert.Equal(HttpStatusCode.OK, authorized.StatusCode);
@@ -173,8 +173,8 @@ public class SetupTests
         http.Setup(r => r.Get(Any<string>()).Returns(HttpStatusCode.OK));
         http.Setup(r => r.Get("users/1").Returns(HttpStatusCode.Gone));
 
-        Assert.Equal(HttpStatusCode.Gone, (await http.Instance.GetAsync(new Uri("users/1", UriKind.Relative))).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await http.Instance.GetAsync(new Uri("users/2", UriKind.Relative))).StatusCode);
+        Assert.Equal(HttpStatusCode.Gone, (await http.Instance.GetAsync(new Uri("users/1", UriKind.Relative), cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.Instance.GetAsync(new Uri("users/2", UriKind.Relative), cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
@@ -183,8 +183,8 @@ public class SetupTests
         var http = new HttpClientMock();
         http.Setup(r => r.Get("users").Returns(HttpStatusCode.OK, new[] { new User(1, "Ada") }));
 
-        var first = await http.Instance.GetFromJsonAsync<User[]>(new Uri("users", UriKind.Relative));
-        var second = await http.Instance.GetFromJsonAsync<User[]>(new Uri("users", UriKind.Relative));
+        var first = await http.Instance.GetFromJsonAsync<User[]>(new Uri("users", UriKind.Relative), cancellationToken: TestContext.Current.CancellationToken);
+        var second = await http.Instance.GetFromJsonAsync<User[]>(new Uri("users", UriKind.Relative), cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(first, second);
     }
@@ -197,7 +197,7 @@ public class SetupTests
 
         http.Instance.Dispose();
 
-        Assert.Equal(HttpStatusCode.OK, (await http.Instance.GetAsync(new Uri("users", UriKind.Relative))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.Instance.GetAsync(new Uri("users", UriKind.Relative), cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]

@@ -29,9 +29,32 @@ repository.Verify(c => c.MarkSent(42), Times.Once);
 Without the package, no setup members are generated for non-virtual members, so setting one up doesn't compile.
 Mocking a sealed class doesn't compile either (`SIMULACRA003`).
 
+## Static members
+
+`StaticMock<T>` mocks the statics of a type, and `[assembly: StaticMock(typeof(...))]` generates a mock class for a
+static class, which can't be a type argument. Both have the same typed `Setup` and `Verify` as `Mock<T>`.
+
+```csharp
+[assembly: StaticMock(typeof(File))]
+
+using var clock = new StaticMock<DateTime>();
+clock.Setup(s => s.Now.Returns(new DateTime(2026, 11, 15)));
+
+using var file = new FileMock();
+file.Setup(s => s.ReadAllText(Any<string>()).ReturnsUsing(path => $"template {path}"));
+```
+
+- A static mock is active in the async flow that created it, until it is disposed: in the test, and in awaits and
+  `Task.Run` started from it, but not in other tests running in parallel. Always dispose it, usually with `using`
+  (`DOPPEL005`).
+- A static is taken over once it has a setup. Statics without one run their real code, and `Verify` still counts them.
+- Create a static mock in the test, or in the test class constructor (tested with xUnit v3). Don't create it in an
+  `async` method such as an async `InitializeAsync`: the mock is only active until that method returns
+  (`DOPPEL006`). An `InitializeAsync` that isn't `async` is fine.
 ## Not supported
 
-- Static members and constructors
+- Constructors (`new Mailer()`)
+- Static fields, and generic statics
 - Private members
 - Generic methods, and members of generic classes
 - Members with `ref`, `out` or `in` parameters

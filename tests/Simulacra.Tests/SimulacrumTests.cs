@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Simulacra.Behaviors;
 using Simulacra.Tests.Contracts;
 
@@ -249,7 +250,7 @@ public class SimulacrumTests
     {
         var repository = Simulacrum.Create<IRepository<string>>(new DefaultValueBehavior());
 
-        await repository.SaveAsync();
+        await repository.SaveAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(0, await repository.CountAsync());
         Assert.Null(await repository.FindAsync(1));
     }
@@ -302,6 +303,7 @@ public class SimulacrumTests
     }
 
     [Fact]
+    [SuppressMessage("Usage", "xUnit1051:Calls to methods which accept CancellationToken should use TestContext.Current.CancellationToken", Justification = "The test omits the optional parameter on purpose")]
     public void Invoke_EdgeCases_Compile()
     {
         var simulacrum = Simulacrum.Create<IDisposableEdgeCases>(new DefaultValueBehavior());
