@@ -47,12 +47,16 @@ public sealed class StaticMockInATestSpanTests
 
     [Fact]
     public Task Is_only_active_in_its_async_flow_outside_a_test_span()
-        => Task.Run(async () =>
+    {
+        return Task.Run(CreateAndCheckAsync, TestContext.Current.CancellationToken);
+
+        static async Task CreateAndCheckAsync()
         {
             using var clock = await CreateClockAsync().ConfigureAwait(true);
 
             Assert.NotEqual(LifetimeClock.FixedNow, LifetimeClock.Stamp());
-        }, TestContext.Current.CancellationToken);
+        }
+    }
 
     // An async method's AsyncLocal changes end when it returns: only the test span keeps the mock active after it
     [SuppressMessage("Doppelganger", "DOPPEL006:Static mock created in an async method and kept beyond it", Justification = "What these tests show")]
@@ -66,10 +70,14 @@ public sealed class StaticMockInATestSpanTests
 
     // A test of its own: its activity is current in a flow of its own, as for parallel tests
     private static Task InTest(string name, Func<Task> test)
-        => Task.Run(async () =>
+    {
+        return Task.Run(RunAsync, TestContext.Current.CancellationToken);
+
+        async Task RunAsync()
         {
             using var activity = _platform.StartActivity(name, ActivityKind.Internal, default(ActivityContext), [new("test.case.name", name)]);
             Assert.NotNull(activity);
             await test().ConfigureAwait(true);
-        }, TestContext.Current.CancellationToken);
+        }
+    }
 }
