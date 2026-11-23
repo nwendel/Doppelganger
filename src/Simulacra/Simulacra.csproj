@@ -10,11 +10,11 @@
 
   <!-- The generator is not referenced at runtime; it ships inside the Simulacra package as an analyzer -->
   <ItemGroup>
-    <ProjectReference Include="..\Simulacra.Generator\Simulacra.Generator.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="..\Simulacra.Generators\Simulacra.Generators.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="..\Simulacra.Generator\bin\$(Configuration)\netstandard2.0\Simulacra.Generator.dll"
+    <None Include="..\Simulacra.Generators\bin\$(Configuration)\netstandard2.0\Simulacra.Generators.dll"
           Pack="true"
           PackagePath="analyzers/dotnet/cs"
           Visible="false" />

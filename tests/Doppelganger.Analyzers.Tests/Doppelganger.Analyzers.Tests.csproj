@@ -27,7 +27,7 @@
     <ProjectReference Include="..\..\src\Doppelganger.Isolation\Doppelganger.Isolation.csproj" />
     <ProjectReference Include="..\..\src\Doppelganger.HttpClient\Doppelganger.HttpClient.csproj" />
     <ProjectReference Include="..\..\src\Doppelganger.Analyzers\Doppelganger.Analyzers.csproj" />
-    <ProjectReference Include="..\..\src\Doppelganger.Generator\Doppelganger.Generator.csproj" />
+    <ProjectReference Include="..\..\src\Doppelganger.Generators\Doppelganger.Generators.csproj" />
   </ItemGroup>
 
 </Project>

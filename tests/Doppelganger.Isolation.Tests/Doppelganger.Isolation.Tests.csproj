@@ -26,8 +26,8 @@
     <ProjectReference Include="..\..\src\Doppelganger\Doppelganger.csproj" />
     <ProjectReference Include="..\..\src\Doppelganger.Isolation\Doppelganger.Isolation.csproj" />
     <ProjectReference Include="..\..\src\Simulacra.Isolation\Simulacra.Isolation.csproj" />
-    <ProjectReference Include="..\..\src\Simulacra.Generator\Simulacra.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="..\..\src\Doppelganger.Generator\Doppelganger.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\src\Simulacra.Generators\Simulacra.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\src\Doppelganger.Generators\Doppelganger.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\Doppelganger.Analyzers\Doppelganger.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\Doppelganger.Isolation.Target\Doppelganger.Isolation.Target.csproj" />
   </ItemGroup>

@@ -12,12 +12,12 @@
 
   <!-- The generator and the analyzer are not referenced at runtime; they ship inside the Doppelganger package -->
   <ItemGroup>
-    <ProjectReference Include="..\Doppelganger.Generator\Doppelganger.Generator.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="..\Doppelganger.Generators\Doppelganger.Generators.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <ProjectReference Include="..\Doppelganger.Analyzers\Doppelganger.Analyzers.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="..\Doppelganger.Generator\bin\$(Configuration)\netstandard2.0\Doppelganger.Generator.dll"
+    <None Include="..\Doppelganger.Generators\bin\$(Configuration)\netstandard2.0\Doppelganger.Generators.dll"
           Pack="true"
           PackagePath="analyzers/dotnet/cs"
           Visible="false" />

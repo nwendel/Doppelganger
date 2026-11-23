@@ -23,8 +23,8 @@
        HttpClientMock, and for the analyzer's view of HttpClientMock lambdas -->
   <ItemGroup>
     <ProjectReference Include="..\..\src\Doppelganger.HttpClient\Doppelganger.HttpClient.csproj" />
-    <ProjectReference Include="..\..\src\Simulacra.Generator\Simulacra.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="..\..\src\Doppelganger.Generator\Doppelganger.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\src\Simulacra.Generators\Simulacra.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\src\Doppelganger.Generators\Doppelganger.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\Doppelganger.Analyzers\Doppelganger.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 

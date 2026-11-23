@@ -11,11 +11,11 @@ preparation listed at the end.
 | Project | Package | Goes to |
 |---|---|---|
 | `Simulacra` | `Simulacra` | Simulacra repo |
-| `Simulacra.Generator` | inside `Simulacra` (analyzer) | Simulacra repo |
+| `Simulacra.Generators` | inside `Simulacra` (analyzer) | Simulacra repo |
 | `Simulacra.Isolation` | `Simulacra.Isolation` | Simulacra repo |
 | `Simulacra.Isolation.Profiler` | inside `Simulacra.Isolation` (`runtimes/<rid>/native`) | Simulacra repo |
 | `src/Shared` | none yet, see below | Simulacra repo |
-| `Simulacra.Tests`, `Simulacra.Generator.Tests` | | Simulacra repo |
+| `Simulacra.Tests`, `Simulacra.Generators.Tests` | | Simulacra repo |
 
 Doppelganger then references `Simulacra` and `Simulacra.Isolation` as packages instead of projects. The platform matrix
 that builds the NativeAOT profiler per OS, and the "every profiler is packed" check in `.github/workflows/build.yml`,
@@ -30,7 +30,7 @@ so its startup-hook build targets flow on), and `Doppelganger.Isolation` uses on
 ### Why it exists
 
 `src/Shared` is not part of any runtime library or package. Its files are compiled into the two source generators,
-`Simulacra.Generator` and `Doppelganger.Generator` (each csproj links them with `<Compile Include="..\Shared\*.cs" />`),
+`Simulacra.Generators` and `Doppelganger.Generators` (each csproj links them with `<Compile Include="..\Shared\*.cs" />`),
 and run inside the C# compiler while it builds the test project. No test process ever loads them.
 
 The Simulacra generator decides which members a simulacrum overrides or hooks, which constructors it gets, and which
@@ -63,8 +63,8 @@ In detail: these types are not runtime code. They run inside the C# compiler, ag
   generator targets netstandard2.0 and runs in the compiler (which in Visual Studio can be .NET Framework), can't
   reference net10.0 assemblies, and never sees the test project's references as loadable code. Moving the rules there
   would also make the runtime packages depend on Roslyn.
-- **From `Simulacra.Generator.dll`:** a generator can only load assemblies shipped in its own package's analyzer folder.
-  Doppelganger would have to ship a copy of `Simulacra.Generator.dll` next to its generator, and the compiler would then
+- **From `Simulacra.Generators.dll`:** a generator can only load assemblies shipped in its own package's analyzer folder.
+  Doppelganger would have to ship a copy of `Simulacra.Generators.dll` next to its generator, and the compiler would then
   find and run the Simulacra generator twice. And where the compiler runs on .NET Framework (Visual Studio), analyzer
   assemblies share one AppDomain, so when a project has a different Simulacra version than the one Doppelganger
   shipped, the first copy loaded wins and the other generator runs against rules it wasn't built with.
@@ -83,7 +83,7 @@ The Simulacra repo publishes the files as a source-only package, for example `Si
   assembly.
 - Versioned and released together with `Simulacra`.
 
-`Doppelganger.Generator` references it with `PrivateAssets="all"`, at exactly the same version as the `Simulacra` package
+`Doppelganger.Generators` references it with `PrivateAssets="all"`, at exactly the same version as the `Simulacra` package
 `Doppelganger` depends on (one property in `Directory.Packages.props` for both). Doppelganger then always compiles the
 rules of the Simulacra version it ships with.
 
@@ -110,7 +110,7 @@ When Simulacra moves, it can't name Doppelganger. Options:
 
 ## Doppelganger-only code
 
-`src/Doppelganger.Shared` holds generator code shared by `Doppelganger.Generator` and `Doppelganger.Analyzers` only
+`src/Doppelganger.Shared` holds generator code shared by `Doppelganger.Generators` and `Doppelganger.Analyzers` only
 (the `[assembly: StaticMock]` reading). It stays in this repository. Keep `src/Shared` free of Doppelganger code, so the
 move is a plain cut.
 
@@ -122,7 +122,7 @@ move is a plain cut.
 3. Release Simulacra.
 4. In Doppelganger: replace the project references with package references (`Simulacra`, `Simulacra.Isolation`,
    `Simulacra.SourceGeneration.Sources`), with one shared version; drop the profiler build, the platform matrix's
-   NativeAOT steps and the profiler check; point the test projects that reference `Simulacra.Generator` as an analyzer
+   NativeAOT steps and the profiler check; point the test projects that reference `Simulacra.Generators` as an analyzer
    at the package instead.
 5. `InternalsVisibleTo` entries in Simulacra projects that name Doppelganger assemblies go away (today:
    `Simulacra.Isolation` grants `Doppelganger.Isolation.Tests`, for the spike's constructor replacement, whose tests
