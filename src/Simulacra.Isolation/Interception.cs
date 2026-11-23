@@ -51,20 +51,18 @@ public static class Interception
             throw new ArgumentException("Only constructors of classes can be replaced.", nameof(method));
         }
 
-        // AsyncLocal changes made in a synchronous method stay visible to its caller, and flow into what it awaits
-        var scope = new AsyncLocal<bool> { Value = true };
-        return Add(method, new SimulacrumHooks.Replacement(null, scope, (instance, arguments, _) => replacement(instance, arguments)));
+        return Add(method, new SimulacrumHooks.Replacement(null, new InterceptionScope(), (instance, arguments, _) => replacement(instance, arguments)));
     }
 
     /// <summary>
-    /// Makes calls to the static <paramref name="method"/> run <paramref name="handler"/> while <paramref name="scope"/>
-    /// is true in the calling flow, until the returned handle is disposed. The handler can pass a call on to the handler
+    /// Makes calls to the static <paramref name="method"/> run <paramref name="handler"/> where <paramref name="scope"/>
+    /// is active, until the returned handle is disposed. The handler can pass a call on to the handler
     /// added before it, or to the real method.
     /// </summary>
     /// <param name="method">A static method or property accessor. The first interception of a method rewrites it.</param>
     /// <param name="scope">
-    /// Which code is intercepted: calls made where its value is <see langword="true"/>. Set it in a test, and the code the
-    /// test runs and awaits sees it, while other tests running in parallel call the real method.
+    /// Which code is intercepted: calls made where it is active (see <see cref="InterceptionScope"/>). Create it in a test,
+    /// and the code the test runs and awaits is intercepted, while other tests running in parallel call the real method.
     /// </param>
     /// <param name="handler">
     /// Runs instead of the method, with the call's arguments and a <c>next</c> function that passes the call on (with
@@ -74,7 +72,7 @@ public static class Interception
     /// <returns>A handle that removes the handler when disposed.</returns>
     /// <exception cref="ArgumentException"><paramref name="method"/> is not static.</exception>
     /// <exception cref="InvalidOperationException">The profiler is not active (see <see cref="Failure"/>), or could not rewrite the method.</exception>
-    public static IDisposable Intercept(MethodInfo method, AsyncLocal<bool> scope, Func<object?[], Func<object?[], object?>, object?> handler)
+    public static IDisposable Intercept(MethodInfo method, InterceptionScope scope, Func<object?[], Func<object?[], object?>, object?> handler)
     {
         ArgumentNullException.ThrowIfNull(method);
         ArgumentNullException.ThrowIfNull(scope);

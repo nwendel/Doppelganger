@@ -7,4 +7,25 @@
     <RuntimeHostConfigurationOption Include="STARTUP_HOOKS" Value="Simulacra.Isolation" />
   </ItemGroup>
 
+  <!-- Turns on Microsoft.Testing.Platform's diagnostics when the test project references
+       Microsoft.Testing.Extensions.OpenTelemetry, so the platform runs each test in a span of its own (MSTest 4.5 and
+       later) and static mocks are scoped to the test that created them. Adding the package isn't enough on its own: its
+       builder hook has to be registered, which this does unless the project already registers it. Registering it twice
+       is harmless, as the platform keeps the first. Set SimulacraIsolationTestingPlatformDiagnostics to false to opt out -->
+  <Target Name="_SimulacraIsolationRegisterTestingPlatformDiagnostics"
+          BeforeTargets="_GenerateSelfRegisteredExtensionsFileInputCache"
+          DependsOnTargets="ResolveAssemblyReferences"
+          Condition=" '$(SimulacraIsolationTestingPlatformDiagnostics)' != 'false' ">
+    <ItemGroup>
+      <_SimulacraIsolationOpenTelemetryReference Include="@(ReferencePath)" Condition=" '%(Filename)' == 'Microsoft.Testing.Extensions.OpenTelemetry' " />
+      <_SimulacraIsolationDiagnosticsHook Include="@(TestingPlatformBuilderHook)" Condition=" '%(TypeFullName)' == 'Microsoft.Testing.Extensions.OpenTelemetry.TestingPlatformBuilderHook' " />
+    </ItemGroup>
+    <ItemGroup Condition=" '@(_SimulacraIsolationOpenTelemetryReference)' != '' And '@(_SimulacraIsolationDiagnosticsHook)' == '' ">
+      <TestingPlatformBuilderHook Include="0B7F1D52-8E44-4F0A-9C64-2D5A1E3B7C11">
+        <DisplayName>Microsoft Testing Platform diagnostics, for Simulacra.Isolation</DisplayName>
+        <TypeFullName>Microsoft.Testing.Extensions.OpenTelemetry.TestingPlatformBuilderHook</TypeFullName>
+      </TestingPlatformBuilderHook>
+    </ItemGroup>
+  </Target>
+
 </Project>

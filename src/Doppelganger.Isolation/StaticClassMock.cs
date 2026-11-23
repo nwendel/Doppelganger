@@ -6,8 +6,8 @@ namespace Doppelganger;
 
 /// <summary>
 /// The base of the mock classes generated for static classes with <see cref="StaticMockAttribute"/>, such as
-/// <c>FileMock</c>: mocks the statics of one static class for code running in the async flow that created it, until it
-/// is disposed. <typeparamref name="TMembers"/> is the class's statics with their own signatures, as the
+/// <c>FileMock</c>: mocks the statics of one static class for code running in the test, or the async flow, that created
+/// it, until it is disposed. <typeparamref name="TMembers"/> is the class's statics with their own signatures, as the
 /// <c>Setup</c> and <c>Verify</c> lambdas see them.
 /// </summary>
 /// <remarks>
@@ -24,7 +24,7 @@ public abstract class StaticClassMock<TMembers> : IDisposable
 
     /// <summary>
     /// Initializes a new instance of the <see cref="StaticClassMock{TMembers}"/> class, active from now on in this
-    /// async flow. Called by the generated constructor, with the mocked <paramref name="type"/> and a function that
+    /// test or async flow. Called by the generated constructor, with the mocked <paramref name="type"/> and a function that
     /// wraps a lambda's state in the generated members.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]

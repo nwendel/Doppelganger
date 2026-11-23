@@ -6,8 +6,8 @@ using Doppelganger.Setups;
 namespace Doppelganger;
 
 /// <summary>
-/// Mocks the static members of <typeparamref name="T"/>, such as <c>DateTime.Now</c>, for code running in the async flow
-/// that created it, until it is disposed: <c>using var clock = new StaticMock&lt;DateTime&gt;();</c>. The package's
+/// Mocks the static members of <typeparamref name="T"/>, such as <c>DateTime.Now</c>, for code running in the test, or
+/// the async flow, that created it, until it is disposed: <c>using var clock = new StaticMock&lt;DateTime&gt;();</c>. The package's
 /// profiler intercepts the statics. Static classes, which can't be type arguments, get a generated mock class instead, declared
 /// with <see cref="StaticMockAttribute"/>.
 /// </summary>
@@ -19,8 +19,10 @@ namespace Doppelganger;
 /// </para>
 /// <para>
 /// The mock is active in the flow that created it and in work started from it, such as awaits and <c>Task.Run</c>, but
-/// not in other tests running in parallel. When several mocks of one static are active, the one created last with a
-/// matching setup responds.
+/// not in other tests running in parallel. When Microsoft.Testing.Platform identifies the running test (MSTest with the
+/// platform's diagnostics on), it is also active anywhere in the test that created it, such as in the test after an
+/// <see langword="async"/> initialize method that created it. When several mocks of one static are active, the one
+/// created last with a matching setup responds.
 /// </para>
 /// </remarks>
 public sealed class StaticMock<T> : IDisposable
@@ -28,7 +30,7 @@ public sealed class StaticMock<T> : IDisposable
     private readonly StaticMockEngine _engine;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="StaticMock{T}"/> class, active from now on in this async flow.
+    /// Initializes a new instance of the <see cref="StaticMock{T}"/> class, active from now on in this test or async flow.
     /// Dispose it, usually with <c>using</c>, to give the statics back their real code.
     /// </summary>
     public StaticMock(MockBehavior behavior = MockBehavior.Loose)

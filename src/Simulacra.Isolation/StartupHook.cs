@@ -6,5 +6,10 @@
 /// </summary>
 internal static class StartupHook
 {
-    public static void Initialize() => Simulacra.Isolation.ProfilerBridge.Attach();
+    public static void Initialize()
+    {
+        // Before the tests start, so the test platform creates the span of each test that scopes static mocks
+        Simulacra.Isolation.TestSpan.Listen();
+        Simulacra.Isolation.ProfilerBridge.Attach();
+    }
 }

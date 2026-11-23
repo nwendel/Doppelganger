@@ -241,12 +241,12 @@ public static class SimulacrumHooks
     }
 
     /// <summary>
-    /// Runs instead of a hooked method, for one instance or in one async flow. <see cref="Invoke"/> gets the instance,
+    /// Runs instead of a hooked method, for one instance or in one scope (a test, or an async flow). <see cref="Invoke"/> gets the instance,
     /// the arguments, and a function that passes the call on to the replacement before it, or to the real method.
     /// </summary>
-    internal sealed record Replacement(object? Instance, AsyncLocal<bool>? Scope, Func<object?, object?[], Func<object?[], object?>, object?> Invoke)
+    internal sealed record Replacement(object? Instance, InterceptionScope? Scope, Func<object?, object?[], Func<object?[], object?>, object?> Invoke)
     {
-        public bool Matches(object? instance) => Scope is not null ? Scope.Value : ReferenceEquals(Instance, instance);
+        public bool Matches(object? instance) => Scope is not null ? Scope.IsActive : ReferenceEquals(Instance, instance);
     }
 
     /// <summary>

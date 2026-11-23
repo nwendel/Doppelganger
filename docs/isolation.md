@@ -50,7 +50,29 @@ file.Setup(s => s.ReadAllText(Any<string>()).ReturnsUsing(path => $"template {pa
 - A static is taken over once it has a setup. Statics without one run their real code, and `Verify` still counts them.
 - Create a static mock in the test, or in the test class constructor (tested with xUnit v3). Don't create it in an
   `async` method such as an async `InitializeAsync`: the mock is only active until that method returns
-  (`DOPPEL006`). An `InitializeAsync` that isn't `async` is fine.
+  (`DOPPEL006`). An `InitializeAsync` that isn't `async` is fine. With MSTest and the test platform's diagnostics on
+  (below), an async `TestInitialize` is fine too.
+
+### Scoped to the test
+
+When Microsoft.Testing.Platform identifies the running test, a static mock is active anywhere in the test that created
+it, not only in its async flow: in the test class constructor, `TestInitialize`, the test and `TestCleanup`, including
+after an `async` `TestInitialize` that created it has returned. Other tests running in parallel still see the real
+statics. It falls back to the async flow when the platform doesn't identify the test.
+
+The platform identifies the test for frameworks that use its `TestExecution` API, which today is MSTest 4.5 and
+later, and only with its diagnostics on. Add the `Microsoft.Testing.Extensions.OpenTelemetry` package to the test
+project:
+
+```xml
+<PackageReference Include="Microsoft.Testing.Extensions.OpenTelemetry" Version="2.5.3" />
+```
+
+The isolation package's build targets turn the diagnostics on when the package is referenced (set
+`SimulacraIsolationTestingPlatformDiagnostics` to `false` to opt out). No exporter or OpenTelemetry setup is needed:
+the isolation package listens to the platform's test spans itself and doesn't record them. xUnit v3, NUnit and TUnit don't use the API yet, so their static mocks follow the async flow.
+Neither scope reaches work that doesn't flow the `ExecutionContext`, such as `ThreadPool.UnsafeQueueUserWorkItem`.
+
 ## Not supported
 
 - Constructors (`new Mailer()`)
@@ -72,7 +94,7 @@ file.Setup(s => s.ReadAllText(Any<string>()).ReturnsUsing(path => $"template {pa
 | `osx-arm64` | ✓ |
 | `win-arm64`, `linux-arm64` | Not yet |
 
-Tested with VSTest.
+Tested with VSTest, and with Microsoft.Testing.Platform and MSTest 4.5.
 
 ## How it works
 

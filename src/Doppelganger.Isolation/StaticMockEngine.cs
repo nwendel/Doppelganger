@@ -9,8 +9,9 @@ using Simulacra.Isolation;
 namespace Doppelganger;
 
 /// <summary>
-/// What <see cref="StaticMock{T}"/> and the generated <see cref="StaticClassMock{TMembers}"/> classes share: a mock core, the async flow the mock is active
-/// in, and the statics it intercepts through the profiler.
+/// What <see cref="StaticMock{T}"/> and the generated <see cref="StaticClassMock{TMembers}"/> classes share: a mock core, the scope the mock is active
+/// in (the test that created it, when the test platform identifies it, or else its async flow), and the statics it
+/// intercepts through the profiler.
 /// </summary>
 internal sealed class StaticMockEngine : IDisposable
 {
@@ -28,7 +29,7 @@ internal sealed class StaticMockEngine : IDisposable
     private readonly long _id = Interlocked.Increment(ref _created);
     private readonly string _name;
     private readonly StaticTarget _target;
-    private readonly AsyncLocal<bool> _scope = new();
+    private readonly InterceptionScope _scope;
     private readonly Lock _lock = new();
     private readonly Dictionary<MethodInfo, IDisposable> _intercepted = [];
     private readonly HashSet<MethodInfo> _named = [];
@@ -45,8 +46,8 @@ internal sealed class StaticMockEngine : IDisposable
         Core = new MockCore(behavior);
         _target = new StaticTarget(Core);
 
-        // AsyncLocal changes made in a synchronous constructor stay visible to its caller, and flow into what it awaits
-        _scope.Value = true;
+        // Created in this synchronous constructor, so that the flow it marks is the caller's
+        _scope = new InterceptionScope();
     }
 
     public MockCore Core { get; }
@@ -101,7 +102,7 @@ internal sealed class StaticMockEngine : IDisposable
     }
 
     /// <summary>
-    /// Throws unless the mock can record calls in this flow: it isn't disposed, and it's active here.
+    /// Throws unless the mock can record calls here: it isn't disposed, and it's active in the calling test or flow.
     /// </summary>
     public void CheckActive(string method)
     {
@@ -110,10 +111,12 @@ internal sealed class StaticMockEngine : IDisposable
             ObjectDisposedException.ThrowIf(_disposed, this);
         }
 
-        // Recording a call in a flow where the mock isn't active would run the real static
-        if (!_scope.Value)
+        // Recording a call where the mock isn't active would run the real static
+        if (!_scope.IsActive)
         {
-            throw new MockException($"{_name}.{method} was called from another async flow than the one that created the mock, where the mock isn't active. Create the mock in the test method, or in code that runs in its flow.");
+            throw new MockException(_scope.TestName is { } test
+                ? $"{_name}.{method} was called outside the test that created the mock ({test}), where the mock isn't active."
+                : $"{_name}.{method} was called from another async flow than the one that created the mock, where the mock isn't active. Create the mock in the test method, or in code that runs in its flow.");
         }
     }
 
@@ -198,8 +201,8 @@ internal sealed class StaticMockEngine : IDisposable
     }
 
     /// <summary>
-    /// Handles a call to an intercepted static in this mock's flow. While a lambda of this mock runs, the call is recorded.
-    /// Otherwise the latest mock of the static active in the flow decides for all of them, and the others pass the call
+    /// Handles a call to an intercepted static in this mock's scope. While a lambda of this mock runs, the call is recorded.
+    /// Otherwise the latest mock of the static active here decides for all of them, and the others pass the call
     /// on: every one of them counts it, the latest with a matching setup answers it, or else the latest with any setup
     /// for the member gives its default value or, when strict, throws. A static none has a setup for runs its real code.
     /// </summary>
@@ -234,7 +237,7 @@ internal sealed class StaticMockEngine : IDisposable
                 return (null, true);
             }
 
-            StaticMockEngine[] mocks = _active.TryGetValue(method, out var registered) ? [.. registered.Where(static m => m._scope.Value).OrderByDescending(static m => m._id)] : [];
+            StaticMockEngine[] mocks = _active.TryGetValue(method, out var registered) ? [.. registered.Where(static m => m._scope.IsActive).OrderByDescending(static m => m._id)] : [];
             if (mocks.Length == 0 || mocks[0] != this)
             {
                 return (null, true);
