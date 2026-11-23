@@ -10,9 +10,9 @@ namespace Doppelganger.Isolation.Tests;
 public class StaticClassMockTests
 {
     // A folder that doesn't exist, so a file call that isn't mocked fails
-    private static readonly string _folder = Path.Combine(Path.GetTempPath(), "doppelganger-" + Guid.NewGuid().ToString("N"));
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "doppelganger-" + Guid.NewGuid().ToString("N"));
 
-    private static string InFolder(string name) => Path.Combine(_folder, name);
+    private string InFolder(string name) => Path.Combine(_folder, name);
 
     [Fact]
     public void Mocks_a_static_method_of_a_static_class_until_disposed()
