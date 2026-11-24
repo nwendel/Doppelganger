@@ -39,7 +39,7 @@ internal static class SimulacraDiagnostics
         category: _category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "A simulacrum of a class runs one of the class's constructors, which is always named explicitly, so that creating one reads as creating a class. Only [SimulacrumGenerator] methods marked with ConstructorArguments = true, which pass a constructor and its arguments, create classes.");
+        description: "A simulacrum of a class runs one of the class's constructors, which is always named explicitly, so that creating one reads as creating a class. Only [SimulacrumGenerator] methods marked with ConstructorArguments = true, which pass a constructor and its arguments, create classes. With the isolation package, any [SimulacrumGenerator] method creates a class, without running a constructor.");
 
     public static readonly DiagnosticDescriptor UnmarkedTypeParameter = new(
         id: "SIMULACRA004",

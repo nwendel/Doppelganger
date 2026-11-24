@@ -1,13 +1,14 @@
 # Isolation
 
-Reference the `Doppelganger.Isolation` package to set up non-virtual members and mock sealed classes. The API is the
-same as for any [class mock](creating-mocks.md#classes).
+Reference the `Doppelganger.Isolation` package to set up non-virtual members and mock sealed classes. A class mock is
+then created like any other mock, with `new Mock<T>()`, and none of the class's constructors runs, so a class with
+many dependencies needs no arguments.
 
 ```csharp
-var repository = new Mock<InvoiceRepository>(x => x.New(connectionString));
+var repository = new Mock<InvoiceRepository>();
 repository.Setup(b => b.Load(42).Returns(invoice));     // Load is not virtual
 
-var taxes = new Mock<TaxTable>(x => x.New("SE"));        // TaxTable is sealed
+var taxes = new Mock<TaxTable>();                         // TaxTable is sealed
 taxes.Setup(b => b.Rate("standard").Returns(0.25m));
 
 new BillingService(repository.Instance, taxes.Instance).Bill(42);
@@ -21,10 +22,16 @@ repository.Verify(c => c.MarkSent(42), Times.Once);
   including those of base classes.
 - Members without a setup behave as on any mock: a loose mock returns defaults, a strict mock throws. Non-virtual
   members no longer run the class's code.
-- A sealed class's `Instance` is a real instance, so its constructor runs.
 - Only the mock's `Instance` is affected. Other instances of the class run the real code.
-- Calls the constructor makes on the class's own members go through the mock too: a loose mock returns defaults, a
-  strict mock throws from the constructor, and `Verify` counts them.
+- No constructor runs, and neither do field initializers: `Instance`'s fields hold their defaults. A sealed class's
+  `Instance` is an instance of the class itself, created the same way.
+- `x => x.New(...)` isn't generated, so passing a constructor lambda doesn't compile.
+- `[SimulacrumGenerator]` helpers that call `new Mock<T>()` can create class mocks too.
+
+The members that still run the class's own code see those default fields. They are the ones listed under
+[Not supported](#not-supported) below, such as generic methods and the members of generic classes, and `Equals`,
+`GetHashCode` and `ToString`, which keep their implementation so a mock works as a dictionary key. An override that
+reads a field, such as `GetHashCode() => _name.GetHashCode()`, throws a `NullReferenceException` on a mock.
 
 Without the package, no setup members are generated for non-virtual members, so setting one up doesn't compile.
 Mocking a sealed class doesn't compile either (`SIMULACRA003`).

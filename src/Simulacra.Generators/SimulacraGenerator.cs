@@ -96,7 +96,7 @@ public sealed class SimulacraGenerator : IIncrementalGenerator
             .Select(u => new DiagnosticInfo(SimulacraDiagnostics.UnsupportedMember, location, new[] { string.Join(", ", interfaces.Select(static t => t.ToDisplayString())), u[0], u[1] }.ToEquatableArray()))
             .ToEquatableArray();
 
-        return new SimulacrumModel(key, nameParts, typeOfs, source, diagnostics, interfaces is [{ TypeKind: TypeKind.Class }]);
+        return new SimulacrumModel(key, nameParts, typeOfs, source, diagnostics, interfaces is [{ TypeKind: TypeKind.Class }], SourceGeneration.Isolation.IsReferenced(context.SemanticModel.Compilation));
     }
 
     [SuppressMessage("StyleCop.CSharp.ReadabilityRules", "SA1118:ParameterMustNotSpanMultipleLines", Justification = "Generated source is clearer as a raw string literal")]
@@ -131,7 +131,7 @@ public sealed class SimulacraGenerator : IIncrementalGenerator
             }
 
             context.AddSource($"{name}.g.cs", simulacrum.ClassSource!.Replace(SimulacrumEmitter.ClassNamePlaceholder, name));
-            registrations.Add(new RegisteredSimulacrumModel(name, string.Join(", ", simulacrum.TypeOfExpressions), simulacrum.IsClass));
+            registrations.Add(new RegisteredSimulacrumModel(name, string.Join(", ", simulacrum.TypeOfExpressions), simulacrum.IsClass, simulacrum.IsIsolated));
         }
 
         context.AddSource("SimulacraRegistration.g.cs", Templates.Templates.Render("Registration", new RegistrationModel(registrations)));
@@ -190,14 +190,18 @@ public sealed class SimulacraGenerator : IIncrementalGenerator
 
     /// <summary>
     /// Why a class can't be created where the [SimulacrumGenerator] method is called, or null when it can: it needs a
-    /// constructor a derived class can call, and a method that passes the constructor and its arguments.
+    /// constructor a derived class can call, and a method that passes the constructor and its arguments. With the
+    /// isolation package, any [SimulacrumGenerator] method creates a class, without running a constructor; a derived
+    /// simulacrum still needs one to declare its own, but a sealed class, created as itself, doesn't.
     /// </summary>
     private static DiagnosticInfo? GetConstructorDiagnostic(GeneratorSyntaxContext context, INamedTypeSymbol @class, AttributeData attribute)
     {
         var compilation = context.SemanticModel.Compilation;
         var constructors = SourceGeneration.Constructors.GetCallable(@class, compilation.Assembly);
         var location = context.Node.GetLocation();
-        if (constructors.IsEmpty)
+        var isolated = SourceGeneration.Isolation.IsReferenced(compilation);
+        var passesConstructor = attribute.NamedArguments.Any(static a => a is { Key: "ConstructorArguments", Value.Value: true });
+        if (constructors.IsEmpty && (passesConstructor || !isolated || !@class.IsSealed))
         {
             var @interface = @class.AllInterfaces.FirstOrDefault(i => compilation.IsSymbolAccessibleWithin(i, compilation.Assembly));
             var hint = @interface is null
@@ -208,8 +212,9 @@ public sealed class SimulacraGenerator : IIncrementalGenerator
             return new DiagnosticInfo(SimulacraDiagnostics.NoCallableConstructor, location, new[] { @class.ToDisplayString(), hint }.ToEquatableArray());
         }
 
-        // A class is always created with a constructor named explicitly, its parameterless one included
-        if (!attribute.NamedArguments.Any(static a => a is { Key: "ConstructorArguments", Value.Value: true }))
+        // Without the isolation package, a class is always created with a constructor named explicitly, its parameterless
+        // one included
+        if (!passesConstructor && !isolated)
         {
             return new DiagnosticInfo(SimulacraDiagnostics.NoConstructorArguments, location, new[] { @class.ToDisplayString(), context.Node.ToString(), @class.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat) }.ToEquatableArray());
         }

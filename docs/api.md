@@ -14,8 +14,8 @@ public sealed class Mock<T> where T : class
 
 | Member | Description |
 |---|---|
-| `Mock(MockBehavior behavior = Loose)` | Creates a mock of an interface or delegate type. |
-| `Mock(Func<IMockConstructors<T>, IConstructorCall<T>> constructor, MockBehavior behavior = Loose)` | Creates a mock of a class, running the constructor the lambda names: `x => x.New(...)`. |
+| `Mock(MockBehavior behavior = Loose)` | Creates a mock of an interface or delegate type, or with Isolation, of a class, without running a constructor. |
+| `Mock(Func<IMockConstructors<T>, IConstructorCall<T>> constructor, MockBehavior behavior = Loose)` | Creates a mock of a class, running the constructor the lambda names: `x => x.New(...)`. Not with Isolation. |
 | `T Instance` | The mocked object to pass to the code under test. |
 | `void Setup(Func<IMockedMembers<T>, ICompletedSetup> setup)` | Sets up one call. |
 | `void Verify(Func<IMockedMembers<T>, ICall> call, Times times)` | Checks how many times a call was made. |
@@ -45,7 +45,7 @@ What the `Setup` and `Verify` lambdas get. It has the members of `T`, with the s
 ## IMockConstructors&lt;T&gt;
 
 What the constructor lambda of a class mock gets: one `New` method per accessible constructor of `T`, with that
-constructor's parameters. `New` returns an `IConstructorCall<T>`.
+constructor's parameters. `New` returns an `IConstructorCall<T>`. With Isolation, no `New` methods are generated.
 
 ```csharp
 new Mock<Repository>(x => x.New("Server=."))

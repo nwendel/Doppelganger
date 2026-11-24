@@ -9,7 +9,8 @@ namespace Doppelganger;
 
 /// <summary>
 /// A mock of the interface, delegate type or class <typeparamref name="T"/>, created with <c>new Mock&lt;T&gt;()</c>, or
-/// <c>new Mock&lt;T&gt;(x =&gt; x.New(...))</c> for a class, which names one of its constructors. It only has the members that
+/// <c>new Mock&lt;T&gt;(x =&gt; x.New(...))</c> for a class, which names one of its constructors. With Doppelganger.Isolation, a
+/// class is created with <c>new Mock&lt;T&gt;()</c> too, without running a constructor. It only has the members that
 /// configure and check the mock; the mocked instance is <see cref="Instance"/>.
 /// </summary>
 /// <remarks>
@@ -24,8 +25,9 @@ public sealed class Mock<T>
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Mock{T}"/> class: a mock of the interface or delegate type
-    /// <typeparamref name="T"/>. A class is mocked with the constructor that chooses one of its constructors. Configure and
-    /// check it through this <see cref="Mock{T}"/>, and pass
+    /// <typeparamref name="T"/>. A class is mocked with the constructor that chooses one of its constructors, or with
+    /// Doppelganger.Isolation, with this one: no constructor of the class runs, as every member the test and the code
+    /// under test can call goes to the mock. Configure and check it through this <see cref="Mock{T}"/>, and pass
     /// <see cref="Instance"/> to the code under test. The class behind it is generated at compile time for every type
     /// this constructor is called with.
     /// </summary>
@@ -41,7 +43,7 @@ public sealed class Mock<T>
     /// with the constructor and arguments the lambda names, such as <c>new Mock&lt;Repository&gt;(x =&gt; x.New("orders"))</c>,
     /// or <c>x =&gt; x.New()</c> for its parameterless constructor, so a class mock always reads as one. The lambda gets
     /// one <c>New</c> member per accessible constructor of the class, with the constructor's parameters; interfaces and
-    /// delegates have none.
+    /// delegates have none, and with Doppelganger.Isolation, neither do classes: use <c>new Mock&lt;T&gt;()</c>.
     /// Calls the constructor makes on the class's overridable members go through the mock, which has no setups yet.
     /// </summary>
     [SimulacrumGenerator(ConstructorArguments = true)]

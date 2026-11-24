@@ -56,8 +56,8 @@ Reported at a `new Mock<T>(...)` when `T` can't be mocked.
 | `SIMULACRA002` | `T` is a `private` or `protected` nested type. The code that creates the mock can see it, but the generated mock class can't. |
 | `SIMULACRA003` | `T` is a sealed class (without Doppelganger.Isolation) or a record. |
 | `SIMULACRA004` | `new Mock<T>()` uses a type parameter, in a method without `[SimulacrumGenerator]`. |
-| `SIMULACRA005` | The class has no constructor the mock can call. |
-| `SIMULACRA006` | A class is mocked without `x => x.New(...)`. |
+| `SIMULACRA005` | The class has no constructor the mock can call. With Isolation, only a non-sealed class needs one, and it never runs. |
+| `SIMULACRA006` | A class is mocked without `x => x.New(...)`, and Isolation isn't referenced. |
 
 ```csharp
 new Mock<Repository>();                       // SIMULACRA006

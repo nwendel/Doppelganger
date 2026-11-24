@@ -11,7 +11,7 @@ namespace Simulacra.Generated
         {
 {{~ for simulacrum in simulacra ~}}
 {{~ if simulacrum.is_class ~}}
-            global::Simulacra.Simulacrum.Register([{{ simulacrum.type_ofs }}], {{ simulacrum.name }}.Create);
+            global::Simulacra.Simulacrum.Register{{ if simulacrum.is_isolated }}Isolated{{ end }}([{{ simulacrum.type_ofs }}], {{ simulacrum.name }}.Create);
 {{~ else ~}}
             global::Simulacra.Simulacrum.Register([{{ simulacrum.type_ofs }}], static behaviors => new {{ simulacrum.name }}(behaviors));
 {{~ end ~}}

@@ -56,10 +56,11 @@ public class NotOverridableTests
         => Assert.Empty(await AnalyzerRunner.RunSourceAsync(_types.Replace("{{BODY}}", "new Mock<Repository>(x => x.New()).Setup(b => b.Count().Returns(2));", StringComparison.Ordinal), isolated: false));
 
     [Theory]
-    [InlineData("new Mock<Repository>(x => x.New()).Setup(b => b.Load(1).Returns(2));")]
-    [InlineData("new Mock<Repository>(x => x.New()).Setup(b => b.Name.Returns(\"a\"));")]
-    [InlineData("new Mock<Derived>(x => x.New()).Setup(b => b.Count().Returns(2));")]
-    [InlineData("new Mock<Clock>(x => x.New()).Setup(b => b.Now().Returns(DateTime.MinValue));")]
+    [InlineData("new Mock<Repository>().Setup(b => b.Load(1).Returns(2));")]
+    [InlineData("new Mock<Repository>().Setup(b => b.Name.Returns(\"a\"));")]
+    [InlineData("new Mock<Derived>().Setup(b => b.Count().Returns(2));")]
+    [InlineData("new Mock<Clock>().Setup(b => b.Now().Returns(DateTime.MinValue));")]
+    [InlineData("Mock<Clock> clock = new(); clock.Setup(b => b.Now().Returns(DateTime.MinValue));")]
     public async Task With_the_package_non_virtual_members_and_sealed_classes_are_set_up(string body)
         => Assert.Empty(await AnalyzerRunner.RunSourceAsync(_types.Replace("{{BODY}}", body, StringComparison.Ordinal), isolated: true));
 }

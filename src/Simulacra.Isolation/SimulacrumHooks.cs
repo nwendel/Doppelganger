@@ -86,6 +86,21 @@ public static class SimulacrumHooks
         return instance;
     }
 
+    /// <summary>
+    /// Called by the generated factory of a sealed class: creates an instance of <paramref name="type"/> without running
+    /// a constructor or its field initializers, and registers it with <paramref name="pipeline"/>. Every member a caller
+    /// can reach that the profiler hooks goes through the pipeline, so its fields are never read by them.
+    /// </summary>
+    public static object CreateUninitialized(Type type, BehaviorPipeline pipeline)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        ArgumentNullException.ThrowIfNull(pipeline);
+
+        var instance = RuntimeHelpers.GetUninitializedObject(type);
+        Register(instance, pipeline);
+        return instance;
+    }
+
     internal static HookedMethod GetOrRewrite(MethodBase method)
     {
         if (_byMethod.TryGetValue(method, out var hooked))

@@ -359,13 +359,13 @@ public class ClassMockTests
             {
                 public static void Create()
                 {
-                    var repository = new Mock<Repository>(x => x.New("db"));
+                    var repository = new Mock<Repository>();
                     repository.Setup(b => b.Load(1).Returns(2));
                     repository.Setup(b => b.Count().Returns(3));
                     repository.Setup(b => b.Name.Returns("a"));
                     repository.Setup(b => b.Pending().Returns(4));
                     repository.Verify(c => c.Load(Arguments.Any<int>()), Times.Once);
-                    new Mock<Clock>(x => x.New()).Setup(b => b.Now().Returns(DateTime.MinValue));
+                    new Mock<Clock>().Setup(b => b.Now().Returns(DateTime.MinValue));
                 }
             }
             """,
@@ -385,11 +385,89 @@ public class ClassMockTests
         Assert.Contains("\"add_Changed\"", repository, StringComparison.Ordinal);
         Assert.DoesNotContain("ToString", repository, StringComparison.Ordinal);
 
-        // A sealed class is created as itself: registered with its pipeline, then its constructor is run on it
+        // Without a constructor, the derived simulacrum is created without running one
+        Assert.Contains("Create(global::Simulacra.SimulacrumConstructor? constructor,", repository, StringComparison.Ordinal);
+        Assert.Contains("GetUninitializedObject(typeof(RepositorySimulacrum))", repository, StringComparison.Ordinal);
+
+        // A sealed class is created as itself: without a constructor, uninitialized and registered with its pipeline;
+        // with one, registered, then its constructor is run on it
         Assert.Contains("internal static class ClockSimulacrum", clock, StringComparison.Ordinal);
+        Assert.Contains("return global::Simulacra.Isolation.SimulacrumHooks.CreateUninitialized(typeof(global::Tests.Clock), pipeline);", clock, StringComparison.Ordinal);
         Assert.Contains("__constructor0 = global::Simulacra.SimulacrumReflection.GetConstructor(typeof(global::Tests.Clock), []);", clock, StringComparison.Ordinal);
         Assert.Contains("return global::Simulacra.Isolation.SimulacrumHooks.Construct(__constructor0, [.. constructor.Arguments], pipeline);", clock, StringComparison.Ordinal);
         Assert.DoesNotContain("GetHashCode", clock, StringComparison.Ordinal);
+
+        var registration = result.Output.SyntaxTrees.Single(static t => t.FilePath.EndsWith("SimulacraRegistration.g.cs", StringComparison.Ordinal)).ToString();
+        Assert.Contains("global::Simulacra.Simulacrum.RegisterIsolated([typeof(global::Tests.Clock)], ClockSimulacrum.Create);", registration, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void With_isolation_classes_get_no_New_members()
+    {
+        var result = Run(
+            """
+            using Doppelganger;
+
+            namespace Tests;
+
+            public class Repository
+            {
+                public Repository(string connection) { }
+                public int Load(int id) => id;
+            }
+
+            public static class Usage
+            {
+                public static void Create() => _ = new Mock<Repository>(x => x.New("db"));
+            }
+            """,
+            IsolationReference);
+
+        Assert.Contains(result.Diagnostics, static d => d.Id == "CS1061");
+        Assert.DoesNotContain(result.Diagnostics, static d => d.Id.StartsWith("SIMULACRA", StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Output.SyntaxTrees, static t => t.ToString().Contains("IMockConstructors<global::Tests.Repository>", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void With_isolation_classes_are_created_without_naming_a_constructor()
+    {
+        var result = Run(
+            """
+            using Doppelganger;
+            using Simulacra;
+
+            namespace Tests;
+
+            public class Repository
+            {
+                public Repository(string connection) { }
+                public int Load(int id) => id;
+            }
+
+            public sealed class Clock
+            {
+                private Clock() { }
+                public int Now() => 0;
+            }
+
+            public static class Usage
+            {
+                [SimulacrumGenerator]
+                private static Mock<T> StrictMock<T>() where T : class => new(MockBehavior.Strict);
+
+                public static void Create()
+                {
+                    new Mock<Repository>().Setup(b => b.Load(1).Returns(2));
+                    StrictMock<Repository>().Setup(b => b.Load(1).Returns(2));
+                    Mock<Clock> clock = new();
+                    clock.Setup(b => b.Now().Returns(1));
+                    _ = Simulacrum.Create<Repository>();
+                }
+            }
+            """,
+            IsolationReference);
+
+        Assert.Empty(result.Diagnostics);
     }
 
     [Theory]
@@ -415,7 +493,7 @@ public class ClassMockTests
 
             public static class Usage
             {
-                public static void Create() => new Mock<Service>(x => x.New()).Setup(b => {{setup}});
+                public static void Create() => new Mock<Service>().Setup(b => {{setup}});
             }
             """,
             IsolationReference);

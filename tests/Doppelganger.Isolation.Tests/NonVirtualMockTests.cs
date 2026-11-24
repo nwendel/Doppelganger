@@ -14,8 +14,8 @@ public class NonVirtualMockTests
     [Fact]
     public void Non_virtual_methods_are_set_up_and_called_from_production_code()
     {
-        var repository = new Mock<InvoiceRepository>(x => x.New("Server=."));
-        var taxes = new Mock<TaxTable>(x => x.New("SE"));
+        var repository = new Mock<InvoiceRepository>();
+        var taxes = new Mock<TaxTable>();
         repository.Setup(b => b.Load(42).Returns(_invoice));
         taxes.Setup(b => b.Rate("standard").Returns(0.25m));
 
@@ -31,19 +31,19 @@ public class NonVirtualMockTests
     [Fact]
     public void Loose_non_virtual_members_without_setup_return_defaults()
     {
-        var repository = new Mock<InvoiceRepository>(x => x.New("Server=."));
+        var repository = new Mock<InvoiceRepository>();
 
         Assert.Null(repository.Instance.Load(1));
         Assert.Null(repository.Instance.Name);
 
-        // The constructor ran and set it, but its getter is mocked like every other member
+        // No constructor ran, and its getter is mocked like every other member
         Assert.Null(repository.Instance.ConnectionString);
     }
 
     [Fact]
     public void Strict_non_virtual_members_without_setup_throw()
     {
-        var taxes = new Mock<TaxTable>(x => x.New("SE"), MockBehavior.Strict);
+        var taxes = new Mock<TaxTable>(MockBehavior.Strict);
 
         var exception = Assert.Throws<MockException>(() => taxes.Instance.Rate("food"));
         Assert.Equal("TaxTable.Rate(\"food\") was called on a strict mock, but has no setup.", exception.Message);
@@ -52,7 +52,7 @@ public class NonVirtualMockTests
     [Fact]
     public void Non_virtual_properties_and_internal_members()
     {
-        var repository = new Mock<InvoiceRepository>(x => x.New("Server=."));
+        var repository = new Mock<InvoiceRepository>();
         repository.Setup(b => b.Pending().Returns(3));
 
         repository.Instance.Name = "invoices";
@@ -60,13 +60,13 @@ public class NonVirtualMockTests
         repository.Verify(c => c.Name.Set("invoices"), Times.Once);
 
         repository.Setup(b => b.Name.Returns("set up"));
-        Assert.Equal("set up: 3 pending", new BillingService(repository.Instance, new Mock<TaxTable>(x => x.New("SE")).Instance).Describe());
+        Assert.Equal("set up: 3 pending", new BillingService(repository.Instance, new Mock<TaxTable>().Instance).Describe());
     }
 
     [Fact]
     public void Real_instances_keep_running_the_real_code()
     {
-        var repository = new Mock<InvoiceRepository>(x => x.New("Server=."));
+        var repository = new Mock<InvoiceRepository>();
         repository.Setup(b => b.Load(42).Returns(_invoice));
 
         var real = new InvoiceRepository("Server=real");
@@ -75,24 +75,25 @@ public class NonVirtualMockTests
     }
 
     [Fact]
-    public void Sealed_class_mock_is_a_real_instance_created_with_its_constructor()
+    public void Sealed_class_mock_is_an_instance_of_the_class_created_without_a_constructor()
     {
-        var taxes = new Mock<TaxTable>(x => x.New("SE"));
+        var taxes = new Mock<TaxTable>();
 
         Assert.IsType<TaxTable>(taxes.Instance);
-        Assert.Equal(new TaxTable("SE"), taxes.Instance);
-        Assert.Equal("TaxTable(SE)", taxes.Instance.ToString());
+        Assert.NotEqual(new TaxTable("SE"), taxes.Instance);
+        Assert.Equal("TaxTable()", taxes.Instance.ToString());
     }
 
     [Fact]
     public void Equals_GetHashCode_and_ToString_keep_the_real_implementation()
     {
-        var repository = new Mock<InvoiceRepository>(x => x.New("Server=."));
-        var taxes = new Mock<TaxTable>(x => x.New("SE"));
+        var repository = new Mock<InvoiceRepository>();
+        var taxes = new Mock<TaxTable>();
 
-        Assert.Equal("InvoiceRepository(Server=.)", repository.Instance.ToString());
-        Assert.Equal(new TaxTable("SE").GetHashCode(), taxes.Instance.GetHashCode());
-        Assert.Contains(taxes.Instance, new HashSet<TaxTable> { taxes.Instance });
+        // The real implementations run on fields no constructor set: TaxTable's GetHashCode reads a null country
+        Assert.Equal("InvoiceRepository()", repository.Instance.ToString());
+        Assert.True(taxes.Instance.Equals(taxes.Instance));
+        Assert.Throws<NullReferenceException>(() => taxes.Instance.GetHashCode());
         repository.VerifyNoOtherCalls();
         taxes.VerifyNoOtherCalls();
     }
@@ -100,7 +101,7 @@ public class NonVirtualMockTests
     [Fact]
     public void Non_virtual_events_are_raised_through_the_mock()
     {
-        var taxes = new Mock<TaxTable>(x => x.New("SE"));
+        var taxes = new Mock<TaxTable>();
         decimal? changed = null;
         taxes.Instance.RateChanged += (_, rate) => changed = rate;
 
@@ -112,7 +113,7 @@ public class NonVirtualMockTests
     [Fact]
     public void Throws_and_callbacks_work_on_non_virtual_members()
     {
-        var repository = new Mock<InvoiceRepository>(x => x.New("Server=."));
+        var repository = new Mock<InvoiceRepository>();
         int? loaded = null;
         repository.Setup(b => b.Load(Any<int>()).Callback(id => loaded = id).Returns(_invoice));
         repository.Setup(b => b.Load(0).Throws<ArgumentOutOfRangeException>());
@@ -125,7 +126,7 @@ public class NonVirtualMockTests
     [Fact]
     public async Task Setups_hold_across_await_and_threads()
     {
-        var repository = new Mock<InvoiceRepository>(x => x.New("Server=."));
+        var repository = new Mock<InvoiceRepository>();
         repository.Setup(b => b.Load(42).Returns(_invoice));
 
         await Task.Yield();

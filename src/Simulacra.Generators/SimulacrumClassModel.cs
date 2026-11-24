@@ -12,6 +12,11 @@ internal sealed record SimulacrumClassModel(string Version, string ClassName, st
     public bool IsSealed { get; init; }
 
     /// <summary>
+    /// Whether the isolation package is referenced: the factory of a class also creates it without running a constructor.
+    /// </summary>
+    public bool IsIsolated { get; init; }
+
+    /// <summary>
     /// The fields of the methods the isolation profiler hooks, separated by commas, or empty.
     /// </summary>
     public string Hooks { get; init; } = string.Empty;

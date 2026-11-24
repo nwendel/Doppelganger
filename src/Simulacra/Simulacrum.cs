@@ -12,7 +12,9 @@ public static class Simulacrum
     /// <summary>
     /// Creates a simulacrum of the interface <typeparamref name="T"/>, or of the delegate type <typeparamref name="T"/>:
     /// a delegate whose calls go through the pipeline as calls of its <c>Invoke</c> method. A class is created with
-    /// <see cref="Create{T}(SimulacrumConstructor, IEnumerable{ISimulacrumBehavior})"/>, which names its constructor.
+    /// <see cref="Create{T}(SimulacrumConstructor, IEnumerable{ISimulacrumBehavior})"/>, which names its constructor,
+    /// or with the isolation package, with this method too: the profiler routes every member a caller can reach into
+    /// the pipeline, so the class is created without running any of its constructors or field initializers.
     /// </summary>
     [SimulacrumGenerator]
     public static T Create<T>(params IEnumerable<ISimulacrumBehavior> behaviors)
@@ -74,8 +76,8 @@ public static class Simulacrum
 
     /// <summary>
     /// Called by generated code to register the factory for a simulacrum of a class, which takes the constructor to run.
-    /// It returns the simulacrum: a class derived from the class, or for a sealed class hooked by the isolation profiler,
-    /// an instance of the class itself.
+    /// It returns the simulacrum: a class derived from the class. With the isolation package, generated code registers
+    /// its factories with <see cref="RegisterIsolated"/> instead.
     /// </summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public static void Register(Type[] types, Func<SimulacrumConstructor, IEnumerable<ISimulacrumBehavior>, object> factory)
@@ -86,6 +88,20 @@ public static class Simulacrum
         _factories.TryAdd(TypeSetKey.Create(types), (constructor, behaviors) => constructor is not null
             ? factory(constructor, behaviors)
             : throw new SimulacrumException($"{TypeSetKey.Create(types)} is a class, so it is created with one of its constructors, its parameterless one included: call Create<T>(SimulacrumConstructor, behaviors)."));
+    }
+
+    /// <summary>
+    /// Called by generated code to register the factory for a simulacrum of a class when the isolation package is
+    /// referenced. The factory takes the constructor to run, or null to create the simulacrum without running one. It
+    /// returns the simulacrum: a class derived from the class, or for a sealed class, an instance of the class itself.
+    /// </summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public static void RegisterIsolated(Type[] types, Func<SimulacrumConstructor?, IEnumerable<ISimulacrumBehavior>, object> factory)
+    {
+        ArgumentNullException.ThrowIfNull(types);
+        ArgumentNullException.ThrowIfNull(factory);
+
+        _factories.TryAdd(TypeSetKey.Create(types), factory);
     }
 
     private static object Create(IEnumerable<Type> types, SimulacrumConstructor? constructor, IEnumerable<ISimulacrumBehavior> behaviors)

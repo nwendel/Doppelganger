@@ -43,12 +43,18 @@ namespace Simulacra.Generated
         private static readonly global::System.Reflection.ConstructorInfo __constructor{{ for.index }} = global::Simulacra.SimulacrumReflection.GetConstructor(typeof({{ bases }}), [{{ constructor.parameter_types }}]);
 {{~ end ~}}
 
-        // The instance is registered before its constructor runs, so the calls the constructor makes on its own hooked
-        // members go through the pipeline, as they do for a derived simulacrum
-        internal static object Create(global::Simulacra.SimulacrumConstructor constructor, global::System.Collections.Generic.IEnumerable<global::Simulacra.ISimulacrumBehavior> behaviors)
+        // Without a constructor, the instance is created without running one: the profiler routes its members into the
+        // pipeline. With one, the instance is registered before its constructor runs, so the calls the constructor makes
+        // on its own hooked members go through the pipeline, as they do for a derived simulacrum
+        internal static object Create(global::Simulacra.SimulacrumConstructor? constructor, global::System.Collections.Generic.IEnumerable<global::Simulacra.ISimulacrumBehavior> behaviors)
         {
             global::Simulacra.Isolation.SimulacrumHooks.Hook(__hooks);
             var pipeline = new global::Simulacra.BehaviorPipeline(behaviors);
+            if (constructor is null)
+            {
+                return global::Simulacra.Isolation.SimulacrumHooks.CreateUninitialized(typeof({{ bases }}), pipeline);
+            }
+
             switch (constructor.Id)
             {
 {{~ for constructor in constructors ~}}
@@ -84,7 +90,7 @@ namespace Simulacra.Generated
         [global::System.ThreadStatic]
         private static global::Simulacra.BehaviorPipeline? __pipeline;
 
-        private readonly global::Simulacra.BehaviorPipeline _pipeline = __pipeline ?? throw new global::Simulacra.SimulacrumException("A simulacrum is created by Simulacrum.Create.");
+        private {{ if !is_isolated }}readonly {{ end }}global::Simulacra.BehaviorPipeline _pipeline = __pipeline ?? throw new global::Simulacra.SimulacrumException("A simulacrum is created by Simulacrum.Create.");
 {{~ for constructor in constructors ~}}
 
         private {{ class_name }}({{ constructor.parameters }})
@@ -93,10 +99,21 @@ namespace Simulacra.Generated
         }
 {{~ end ~}}
 
-        internal static global::Simulacra.ISimulacrum Create(global::Simulacra.SimulacrumConstructor constructor, global::System.Collections.Generic.IEnumerable<global::Simulacra.ISimulacrumBehavior> behaviors)
+        internal static global::Simulacra.ISimulacrum Create(global::Simulacra.SimulacrumConstructor{{ if is_isolated }}?{{ end }} constructor, global::System.Collections.Generic.IEnumerable<global::Simulacra.ISimulacrumBehavior> behaviors)
         {
 {{~ if hooks != "" ~}}
             global::Simulacra.Isolation.SimulacrumHooks.Hook(__hooks);
+{{~ end ~}}
+{{~ if is_isolated ~}}
+            // Without a constructor, the simulacrum is created without running one, field initializers included: the
+            // profiler routes the members it doesn't override into the pipeline
+            if (constructor is null)
+            {
+                var simulacrum = ({{ class_name }})global::System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof({{ class_name }}));
+                simulacrum._pipeline = new global::Simulacra.BehaviorPipeline(behaviors);
+                return simulacrum;
+            }
+
 {{~ end ~}}
             var previous = __pipeline;
             __pipeline = new global::Simulacra.BehaviorPipeline(behaviors);

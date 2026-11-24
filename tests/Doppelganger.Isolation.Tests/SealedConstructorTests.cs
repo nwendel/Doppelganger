@@ -3,45 +3,42 @@ using Doppelganger.Isolation.Target;
 namespace Doppelganger.Isolation.Tests;
 
 /// <summary>
-/// A sealed class's mock is registered before its constructor runs, so the calls the constructor makes on its own
-/// members go through the mock, as they do for a class mock that derives from the class.
+/// With Doppelganger.Isolation, a class mock is created with <c>new Mock&lt;T&gt;()</c> and none of the class's
+/// constructors runs: its validation, the calls it makes on the class's own members and its field initializers are
+/// all skipped, as every member a caller can reach goes to the mock.
 /// </summary>
 public class SealedConstructorTests
 {
     [Fact]
-    public void Loose_mock_returns_defaults_for_members_its_constructor_calls()
+    public void The_constructor_does_not_run()
     {
-        var thermostat = new Mock<Thermostat>(x => x.New("hall"));
+        // The real constructor throws for a missing room, and reads the sensor, whose real Read throws
+        var thermostat = new Mock<Thermostat>(MockBehavior.Strict);
 
-        // The real Read throws: the constructor got the mock's default instead
         Assert.Equal(0m, thermostat.Instance.InitialReading);
+        thermostat.VerifyNoOtherCalls();
     }
 
     [Fact]
-    public void Strict_mock_throws_from_its_constructor()
+    public void Setups_and_verification_work()
     {
-        var exception = Assert.Throws<MockException>(() => new Mock<Thermostat>(x => x.New("hall"), MockBehavior.Strict));
-
-        Assert.Equal("Thermostat.Read() was called on a strict mock, but has no setup.", exception.Message);
-    }
-
-    [Fact]
-    public void Constructor_exceptions_are_thrown_unwrapped()
-    {
-        var exception = Assert.Throws<ArgumentException>(() => new Mock<Thermostat>(x => x.New(string.Empty)));
-
-        Assert.Equal("room", exception.ParamName);
-    }
-
-    [Fact]
-    public void Setups_and_verification_work_after_construction()
-    {
-        var thermostat = new Mock<Thermostat>(x => x.New("hall"));
+        var thermostat = new Mock<Thermostat>();
         thermostat.Setup(b => b.Read().Returns(21.5m));
 
         Assert.Equal(21.5m, thermostat.Instance.Read());
 
-        // The constructor's call is recorded too
-        thermostat.Verify(c => c.Read(), Times.Exactly(2));
+        // Only the test's own call is recorded: no constructor called Read
+        thermostat.Verify(c => c.Read(), Times.Once);
+    }
+
+    [Fact]
+    public void Derived_class_mock_skips_the_constructor_too()
+    {
+        var repository = new Mock<InvoiceRepository>();
+
+        // ToString keeps the real implementation, which reads the field the constructor would have set
+        Assert.Equal("InvoiceRepository()", repository.Instance.ToString());
+        Assert.IsAssignableFrom<InvoiceRepository>(repository.Instance);
+        Assert.IsNotType<InvoiceRepository>(repository.Instance);
     }
 }

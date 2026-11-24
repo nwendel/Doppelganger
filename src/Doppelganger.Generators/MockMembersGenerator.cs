@@ -7,8 +7,8 @@ namespace Doppelganger.Generators;
 /// <summary>
 /// Finds every interface, delegate type or class used as <c>Mock&lt;T&gt;</c>, as in <c>new Mock&lt;T&gt;()</c> or a declaration
 /// such as <c>Mock&lt;T&gt; mock = new()</c>, or returned as one by a marked helper, and generates its members on
-/// <c>IMockedMembers&lt;T&gt;</c> for the lambdas passed to <c>Setup</c> and <c>Verify</c>, and a class's constructors on
-/// <c>IMockConstructors&lt;T&gt;</c>.
+/// <c>IMockedMembers&lt;T&gt;</c> for the lambdas passed to <c>Setup</c> and <c>Verify</c>, and without the isolation
+/// package, a class's constructors on <c>IMockConstructors&lt;T&gt;</c>.
 /// </summary>
 [Generator]
 public sealed class MockMembersGenerator : IIncrementalGenerator
@@ -142,14 +142,15 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
             return [];
         }
 
-        // A class has all its members, those of base classes included, on its own receiver, and its constructors. One that
-        // can't be mocked, or has no constructor to call, is reported by the Simulacra generator. A class with type
-        // parameters, as in a generic helper, gets nothing
+        // A class has all its members, those of base classes included, on its own receiver, and without the isolation
+        // package, its constructors. One that can't be mocked, or has no constructor to call, is reported by the Simulacra
+        // generator; with the isolation package, a sealed class needs none, as it is created without running one. A class
+        // with type parameters, as in a generic helper, gets nothing
         if (@interface.TypeKind == TypeKind.Class)
         {
             return ContainsTypeParameter(@interface)
                 || !compilation.IsSymbolAccessibleWithin(@interface, compilation.Assembly)
-                || SourceGeneration.Constructors.GetCallable(@interface, compilation.Assembly).IsEmpty
+                || (SourceGeneration.Constructors.GetCallable(@interface, compilation.Assembly).IsEmpty && !(@interface.IsSealed && SourceGeneration.Isolation.IsReferenced(compilation)))
                 ? []
                 : [MembersEmitter.Emit(@interface, compilation)];
         }

@@ -47,8 +47,9 @@ internal static class MembersEmitter
             });
         }
 
-        // A class gets a New member for each constructor its simulacrum can call
-        var constructors = @interface.TypeKind != TypeKind.Class
+        // A class gets a New member for each constructor its simulacrum can call. With the isolation package it gets none:
+        // a class mock is created with new Mock<T>(), like any other, without running a constructor
+        var constructors = @interface.TypeKind != TypeKind.Class || SourceGeneration.Isolation.IsReferenced(compilation)
             ? []
             : SourceGeneration.Constructors.GetCallable(@interface, within)
                 .Select(static c => new ConstructorModel(

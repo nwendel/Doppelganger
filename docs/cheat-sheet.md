@@ -22,6 +22,7 @@ var mock = new Mock<ICalculator>();                              // loose: unkno
 var strict = new Mock<ICalculator>(MockBehavior.Strict);         // strict: unknown calls throw
 var func = new Mock<Func<string, int>>();                        // delegate
 var repository = new Mock<Repository>(x => x.New("Server=."));  // class, with its constructor
+var isolated = new Mock<Repository>();                           // class, with Isolation: no constructor runs
 
 ICalculator calculator = mock.Instance;                          // what the code under test gets
 ```

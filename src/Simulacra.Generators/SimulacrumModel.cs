@@ -6,4 +6,5 @@ internal sealed record SimulacrumModel(
     EquatableArray<string> TypeOfExpressions,
     string? ClassSource,
     EquatableArray<DiagnosticInfo> Diagnostics,
-    bool IsClass = false);
+    bool IsClass = false,
+    bool IsIsolated = false);

@@ -71,7 +71,9 @@ repository.Setup(b => b.Load(1).Returns(customer));    // virtual: ✓
 repository.Setup(b => b.Connect());                    // not virtual: ✗ doesn't compile
 ```
 
-- `new Mock<Repository>()` doesn't compile: a class mock always names its constructor.
+- `new Mock<Repository>()` doesn't compile: a class mock always names its constructor. With
+  [Isolation](isolation.md) it is the other way round: a class mock is created with `new Mock<Repository>()`, and no
+  constructor runs.
 - Only `virtual`, `abstract` and `override` members can be set up. Other members run the class's own code.
 - Virtual calls made by the constructor go to the mock, before any setup exists.
 
@@ -91,7 +93,7 @@ dispenser.Setup(b => b.Dispense("Dark", 1).Returns(true));
 ```
 
 A helper like this, which calls `new Mock<T>()`, can't create class mocks: a class mock has to name its constructor
-(`SIMULACRA006`).
+(`SIMULACRA006`). With [Isolation](isolation.md) it can.
 
 ## What can't be mocked
 

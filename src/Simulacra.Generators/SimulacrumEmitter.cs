@@ -120,6 +120,7 @@ internal sealed class SimulacrumEmitter
             constructors)
         {
             IsSealed = @class.IsSealed,
+            IsIsolated = _isolated,
             Hooks = string.Join(", ", _hooks),
             Originals = _originals,
         };
