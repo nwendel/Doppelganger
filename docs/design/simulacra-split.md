@@ -110,9 +110,9 @@ When Simulacra moves, it can't name Doppelganger. Options:
 
 ## Doppelganger-only code
 
-`src/Doppelganger.Shared` holds generator code shared by `Doppelganger.Generators` and `Doppelganger.Analyzers` only
-(the `[assembly: StaticMock]` reading). It stays in this repository. Keep `src/Shared` free of Doppelganger code, so the
-move is a plain cut.
+Doppelganger's generator and analyzer share no source today. (`src/Doppelganger.Shared` held the
+`[assembly: StaticMock]` reading until that attribute was removed on 2026-11-27.) Keep `src/Shared` free of
+Doppelganger code, so the move is a plain cut.
 
 ## Steps when splitting
 
@@ -131,4 +131,5 @@ move is a plain cut.
 ## Done in preparation
 
 - `Simulacra.Isolation` is its own package, and Doppelganger.Isolation builds on its public API only.
-- The Doppelganger-only files moved from `src/Shared` to `src/Doppelganger.Shared`.
+- The Doppelganger-only files moved out of `src/Shared` (to `src/Doppelganger.Shared`, since removed with the
+  `[assembly: StaticMock]` attribute).

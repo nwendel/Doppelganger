@@ -8,7 +8,8 @@ namespace Doppelganger.Analyzers;
 
 /// <summary>
 /// Reports <c>Setup</c> and <c>Verify</c> lambdas that could make more than one call on the mock's members, and matchers
-/// from <c>Arguments</c> used outside those lambdas. Everything else about a setup is checked by its types.
+/// from <c>Arguments</c> used outside those lambdas, and <c>StaticMock&lt;T&gt;</c> of a static class, which has a generated
+/// mock class instead. Everything else about a setup is checked by its types.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
@@ -19,7 +20,7 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
     private const string _httpClientMockName = "Doppelganger.HttpClientMock";
     private const string _argumentsName = "Doppelganger.Arguments";
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [DoppelgangerDiagnostics.LambdaNotExpression, DoppelgangerDiagnostics.MatcherOutsideLambda, DoppelgangerDiagnostics.UseGenericStaticMock, DoppelgangerDiagnostics.StaticMockNotGenerated];
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [DoppelgangerDiagnostics.LambdaNotExpression, DoppelgangerDiagnostics.MatcherOutsideLambda, DoppelgangerDiagnostics.StaticClassAsTypeArgument];
 
     public override void Initialize(AnalysisContext context)
     {
@@ -28,7 +29,7 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
         context.RegisterSyntaxNodeAction(Analyze, SyntaxKind.InvocationExpression);
-        context.RegisterSyntaxNodeAction(AnalyzeStaticClassMock, SyntaxKind.Attribute);
+        context.RegisterSyntaxNodeAction(AnalyzeStaticMockOfStaticClass, SyntaxKind.GenericName);
     }
 
     private static void Analyze(SyntaxNodeAnalysisContext context)
@@ -63,46 +64,30 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    // [assembly: StaticMock(typeof(X))] declares a mock class for a static class; report the ones that aren't generated
-    private static void AnalyzeStaticClassMock(SyntaxNodeAnalysisContext context)
+    // StaticMock<File>: a static class can't be a type argument, which the compiler reports without saying what to use
+    // instead, the generated mock class
+    private static void AnalyzeStaticMockOfStaticClass(SyntaxNodeAnalysisContext context)
     {
-        var attribute = (AttributeSyntax)context.Node;
-        if (attribute.Parent is not AttributeListSyntax { Target.Identifier.ValueText: "assembly" })
+        var name = (GenericNameSyntax)context.Node;
+        if (name.Identifier.ValueText != "StaticMock" || name.TypeArgumentList.Arguments.Count != 1)
         {
             return;
         }
 
-        foreach (var mock in SourceGeneration.StaticClassMocks.GetAll(context.SemanticModel.Compilation))
+        var argument = name.TypeArgumentList.Arguments[0];
+        var model = context.SemanticModel;
+        if (model.GetSymbolInfo(argument, context.CancellationToken).Symbol is not INamedTypeSymbol { IsStatic: true, TypeKind: TypeKind.Class } type)
         {
-            if (mock.Attribute.ApplicationSyntaxReference is not { } reference
-                || reference.SyntaxTree != attribute.SyntaxTree
-                || reference.Span != attribute.Span)
-            {
-                continue;
-            }
-
-            var location = attribute.GetLocation();
-            var type = mock.Type?.ToDisplayString() ?? "the type";
-            var reason = mock.Problem switch
-            {
-                SourceGeneration.StaticClassMockProblem.NotAType => "the attribute doesn't name a type",
-                SourceGeneration.StaticClassMockProblem.Generic => "generic static classes can't be mocked yet",
-                SourceGeneration.StaticClassMockProblem.Inaccessible => "the test project can't access it",
-                SourceGeneration.StaticClassMockProblem.InvalidName => $"'{mock.Name}' isn't a valid class name",
-                SourceGeneration.StaticClassMockProblem.DuplicateName => $"another [assembly: StaticMock] already generates {mock.Name}; set Name to tell them apart",
-                SourceGeneration.StaticClassMockProblem.DuplicateType => "another [assembly: StaticMock] already generates its mock under another name; a class gets one mock",
-                _ => null,
-            };
-
-            if (mock.Problem == SourceGeneration.StaticClassMockProblem.NotStatic)
-            {
-                context.ReportDiagnostic(Diagnostic.Create(DoppelgangerDiagnostics.UseGenericStaticMock, location, type));
-            }
-            else if (reason is not null)
-            {
-                context.ReportDiagnostic(Diagnostic.Create(DoppelgangerDiagnostics.StaticMockNotGenerated, location, type, reason));
-            }
+            return;
         }
+
+        var info = model.GetSymbolInfo(name, context.CancellationToken);
+        if (!(info.Symbol is null ? info.CandidateSymbols : [info.Symbol]).Any(static s => s is INamedTypeSymbol mock && mock.OriginalDefinition.ToDisplayString() == _staticMockName))
+        {
+            return;
+        }
+
+        context.ReportDiagnostic(Diagnostic.Create(DoppelgangerDiagnostics.StaticClassAsTypeArgument, argument.GetLocation(), type.Name));
     }
 
     // A matcher belongs in an argument of a mock member called in a lambda passed to Setup or Verify, which takes it

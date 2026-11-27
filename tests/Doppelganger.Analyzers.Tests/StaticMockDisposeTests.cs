@@ -2,7 +2,8 @@ namespace Doppelganger.Analyzers.Tests;
 
 public class StaticMockDisposeTests
 {
-    private const string _file = "[assembly: StaticMock(typeof(System.IO.File))]";
+    // FileStaticMock is generated in System.IO
+    private const string _usings = "using System.IO;";
 
     [Theory]
     [InlineData("using var clock = new StaticMock<DateTime>();")]
@@ -13,19 +14,19 @@ public class StaticMockDisposeTests
     [InlineData("var clock = new StaticMock<DateTime>(); using (clock) { }")]
     [InlineData("var clock = new StaticMock<DateTime>(); Helpers.Keep(clock);")]
     [InlineData("Helpers.Keep(new StaticMock<DateTime>());")]
-    [InlineData("using var file = new FileMock();")]
-    [InlineData("var file = new FileMock(); file.Dispose();")]
+    [InlineData("using var file = new FileStaticMock();")]
+    [InlineData("var file = new FileStaticMock(); file.Dispose();")]
     public async Task Disposed_or_handed_on_reports_nothing(string body)
-        => Assert.Empty(await AnalyzerRunner.RunAsync(body, _file, "public static class Helpers { public static void Keep(IDisposable mock) { } }"));
+        => Assert.Empty(await AnalyzerRunner.RunAsync(body, _usings, "public static class Helpers { public static void Keep(IDisposable mock) { } }"));
 
     [Theory]
     [InlineData("var clock = new StaticMock<DateTime>();")]
     [InlineData("var clock = new StaticMock<DateTime>(); clock.Setup(s => s.Now.Returns(DateTime.MinValue));")]
     [InlineData("new StaticMock<DateTime>();")]
-    [InlineData("var file = new FileMock();")]
+    [InlineData("var file = new FileStaticMock();")]
     [InlineData("StaticMock<DateTime> clock = new(MockBehavior.Strict);")]
     public async Task Never_disposed(string body)
-        => Assert.Equal(["DOPPEL005"], await AnalyzerRunner.RunAsync(body, _file));
+        => Assert.Equal(["DOPPEL005"], await AnalyzerRunner.RunAsync(body, _usings));
 
     [Fact]
     public async Task A_field_of_a_disposable_test_class_reports_nothing()
@@ -34,9 +35,9 @@ public class StaticMockDisposeTests
             public sealed class ClockTests : IDisposable
             {
                 private readonly StaticMock<DateTime> _clock = new();
-                private readonly FileMock _file;
+                private readonly FileStaticMock _file;
 
-                public ClockTests() => _file = new FileMock();
+                public ClockTests() => _file = new FileStaticMock();
 
                 public void Dispose()
                 {
@@ -46,7 +47,7 @@ public class StaticMockDisposeTests
             }
             """;
 
-        Assert.Empty(await AnalyzerRunner.RunAsync(string.Empty, _file, declarations));
+        Assert.Empty(await AnalyzerRunner.RunAsync(string.Empty, _usings, declarations));
     }
 
     [Fact]
@@ -71,7 +72,7 @@ public class StaticMockDisposeTests
             }
             """;
 
-        Assert.Empty(await AnalyzerRunner.RunAsync(string.Empty, _file, declarations));
+        Assert.Empty(await AnalyzerRunner.RunAsync(string.Empty, _usings, declarations));
     }
 
     [Fact]
@@ -96,20 +97,20 @@ public class StaticMockDisposeTests
             }
             """;
 
-        Assert.Equal(["DOPPEL006"], await AnalyzerRunner.RunAsync(string.Empty, _file, declarations));
+        Assert.Equal(["DOPPEL006"], await AnalyzerRunner.RunAsync(string.Empty, _usings, declarations));
     }
 
     [Theory]
     [InlineData("static async System.Threading.Tasks.Task<StaticMock<DateTime>> Create() { await System.Threading.Tasks.Task.Yield(); return new StaticMock<DateTime>(); }")]
     [InlineData("static async System.Threading.Tasks.Task<StaticMock<DateTime>> Create() { var clock = new StaticMock<DateTime>(); await System.Threading.Tasks.Task.Yield(); return clock; }")]
     public async Task Created_in_an_async_method_and_returned(string body)
-        => Assert.Equal(["DOPPEL006"], await AnalyzerRunner.RunAsync(body, _file));
+        => Assert.Equal(["DOPPEL006"], await AnalyzerRunner.RunAsync(body, _usings));
 
     [Theory]
     [InlineData("static async System.Threading.Tasks.Task Test() { using var clock = new StaticMock<DateTime>(); await System.Threading.Tasks.Task.Yield(); }")]
-    [InlineData("System.Func<System.Threading.Tasks.Task> test = async () => { using var file = new FileMock(); await System.Threading.Tasks.Task.Yield(); };")]
+    [InlineData("System.Func<System.Threading.Tasks.Task> test = async () => { using var file = new FileStaticMock(); await System.Threading.Tasks.Task.Yield(); };")]
     public async Task Used_only_inside_the_async_method_reports_nothing(string body)
-        => Assert.Empty(await AnalyzerRunner.RunAsync(body, _file));
+        => Assert.Empty(await AnalyzerRunner.RunAsync(body, _usings));
 
     [Fact]
     public async Task A_field_of_a_class_that_is_not_disposable()
@@ -121,6 +122,6 @@ public class StaticMockDisposeTests
             }
             """;
 
-        Assert.Equal(["DOPPEL005"], await AnalyzerRunner.RunAsync(string.Empty, _file, declarations));
+        Assert.Equal(["DOPPEL005"], await AnalyzerRunner.RunAsync(string.Empty, _usings, declarations));
     }
 }

@@ -8,8 +8,8 @@ namespace Doppelganger;
 /// <summary>
 /// Mocks the static members of <typeparamref name="T"/>, such as <c>DateTime.Now</c>, for code running in the test, or
 /// the async flow, that created it, until it is disposed: <c>using var clock = new StaticMock&lt;DateTime&gt;();</c>. The package's
-/// profiler intercepts the statics. Static classes, which can't be type arguments, get a generated mock class instead, declared
-/// with <see cref="StaticMockAttribute"/>.
+/// profiler intercepts the statics. Static classes, which can't be type arguments, get a generated mock class instead, such
+/// as <c>new FileStaticMock()</c> for <c>File</c>, in the class's namespace.
 /// </summary>
 /// <remarks>
 /// <para>

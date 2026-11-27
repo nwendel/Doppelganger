@@ -1,7 +1,14 @@
+using Microsoft.CodeAnalysis;
+
 namespace Doppelganger.Generators.Tests;
 
 public class MockMembersGeneratorTests
 {
+    // The mock classes of every static class the references have depend on the SDK and are too many to keep as a
+    // snapshot; the runner still checks that they compile
+    private static SettingsTask VerifyIsolated(GeneratorDriver driver)
+        => Verify(driver).IgnoreGeneratedResult(static r => r.HintName == MockMembersGenerator.ReferencedStaticClassMocksHintName);
+
     [Fact]
     public Task No_mocks_generate_nothing()
         => Verify(GeneratorRunner.Run("""
@@ -15,7 +22,7 @@ public class MockMembersGeneratorTests
 
     [Fact]
     public Task Static_mocks_get_setup_members_for_the_type_s_statics()
-        => Verify(GeneratorRunner.RunIsolated("""
+        => VerifyIsolated(GeneratorRunner.RunIsolated("""
             using System;
             using System.Threading.Tasks;
             using Doppelganger;
@@ -62,15 +69,16 @@ public class MockMembersGeneratorTests
             """));
 
     [Fact]
-    public Task Static_classes_declared_with_the_attribute_get_a_mock_class()
-        => Verify(GeneratorRunner.RunIsolated("""
-            using System;
+    public Task Static_classes_get_a_mock_class_in_their_namespace_and_setup_members_when_used()
+    {
+        // The static classes are the code under test's, in a referenced library: the project's own get no mock class
+        var library = GeneratorRunner.CompileLibrary("""
             using System.Threading.Tasks;
-            using Doppelganger;
-            using static Doppelganger.Arguments;
 
-            [assembly: StaticMock(typeof(Tests.Settings))]
-            [assembly: StaticMock(typeof(Tests.Other.Settings), Name = "OtherSettingsMock")]
+            public static class GlobalSettings
+            {
+                public static int Level => 1;
+            }
 
             namespace Tests
             {
@@ -84,20 +92,9 @@ public class MockMembersGeneratorTests
                     public static T Generic<T>() => default!;
                     public static void ByRef(ref int value) { }
                 }
-
-                public static class Usage
-                {
-                    public static void Run()
-                    {
-                        using var settings = new SettingsMock();
-                        settings.Setup(s => s.Load(Any<string>()).ReturnsUsing(key => key + "!"));
-                        settings.Setup(s => s.Retries.Returns(3));
-                        settings.Setup(s => s.Shout(Any<string>(), 2).Returns("A"));
-                        settings.Verify(s => s.Log("a", 1, Any<object>()), Times.Once);
-                    }
-                }
             }
 
+            // Same name, other namespace: its own mock class, without setup members as nothing uses it
             namespace Tests.Other
             {
                 public static class Settings
@@ -105,11 +102,45 @@ public class MockMembersGeneratorTests
                     public static int Version => 1;
                 }
             }
-            """));
+            """);
+
+        var driver = GeneratorRunner.RunIsolated(
+            """
+            using Doppelganger;
+            using static Doppelganger.Arguments;
+
+            namespace Tests
+            {
+                public class Usage
+                {
+                    public void Run()
+                    {
+                        using var settings = new SettingsStaticMock();
+                        settings.Setup(s => s.Load(Any<string>()).ReturnsUsing(key => key + "!"));
+                        settings.Setup(s => s.Retries.Returns(3));
+                        settings.Setup(s => s.Shout(Any<string>(), 2).Returns("A"));
+                        settings.Verify(s => s.Log("a", 1, Any<object>()), Times.Once);
+
+                        using var global = new GlobalSettingsStaticMock();
+                        global.Setup(s => s.Level.Returns(2));
+                    }
+                }
+            }
+            """,
+            out var output,
+            library);
+
+        // The shells are in the ignored source with those of the framework, each in its class's namespace
+        Assert.All(
+            ["Tests.SettingsStaticMock", "Tests.Other.SettingsStaticMock", "GlobalSettingsStaticMock"],
+            name => Assert.Equal("Doppelganger.StaticClassMock<TMembers>", output.GetTypeByMetadataName(name)?.BaseType?.OriginalDefinition.ToDisplayString()));
+
+        return VerifyIsolated(driver);
+    }
 
     [Fact]
     public Task Mocked_extension_methods()
-        => Verify(GeneratorRunner.RunIsolated("""
+        => VerifyIsolated(GeneratorRunner.RunIsolated("""
             using System.Collections;
             using System.Collections.Generic;
             using System.Threading.Tasks;

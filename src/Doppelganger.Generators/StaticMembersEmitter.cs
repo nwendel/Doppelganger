@@ -7,25 +7,46 @@ namespace Doppelganger.Generators;
 /// <summary>
 /// Emits the static members of a type used as <c>StaticMock&lt;T&gt;</c>, as C# 14 extension members on
 /// <c>IStaticMembers&lt;T&gt;</c>, with the same parameters and setup types as <see cref="MembersEmitter"/> gives instance
-/// members. Also emits the registration of the statics that Setup and Verify lambdas name, which a static mock records
-/// from its creation. The text is in <c>Templates/StaticMembers.scriban</c>.
+/// members, and those of a static class on its generated mock class. Also emits the mock classes themselves, and the
+/// registration of the statics that Setup and Verify lambdas name, which a static mock records from its creation. The
+/// text is in <c>Templates/StaticMembers.scriban</c> and <c>Templates/StaticClassMocks.scriban</c>.
 /// </summary>
 internal static class StaticMembersEmitter
 {
     public const string ReceiverName = "Doppelganger.IStaticMembers<T>";
 
     public static GeneratedSource Emit(INamedTypeSymbol type, Compilation compilation)
-        => Emit(type, GetClassName(type), mockClass: false, compilation);
+    {
+        var className = GetClassName(type);
+        return new GeneratedSource($"{className}.g.cs", Emit(type, "Doppelganger", className, mockClass: false, compilation));
+    }
 
     /// <summary>
-    /// Emits the mock class <paramref name="name"/> for the static class <paramref name="type"/>, declared with
-    /// <c>[assembly: StaticMock(typeof(...))]</c>: a <c>StaticClassMock</c> whose nested <c>Members</c> class holds the
-    /// setup members.
+    /// Emits the mock classes of static classes, such as <c>FileStaticMock</c> for <c>File</c>, without their setup
+    /// members: a <c>StaticClassMock</c> in the class's namespace, with an empty nested <c>Members</c> class.
     /// </summary>
-    public static GeneratedSource EmitMockClass(INamedTypeSymbol type, string name, Compilation compilation)
-        => Emit(type, name, mockClass: true, compilation);
+    public static string EmitMockClasses(IReadOnlyList<StaticClassInfo> classes)
+        => Templates.Templates.Render("StaticClassMocks", new StaticClassMocksModel(classes));
 
-    private static GeneratedSource Emit(INamedTypeSymbol type, string className, bool mockClass, Compilation compilation)
+    /// <summary>
+    /// Emits the setup members of the static class <paramref name="type"/>'s mock class: the part of its nested
+    /// <c>Members</c> class that holds them.
+    /// </summary>
+    public static GeneratedSource EmitMockClassMembers(INamedTypeSymbol type, Compilation compilation)
+    {
+        var info = StaticClassInfo.From(type);
+
+        // The full name keeps its dots, so A_B.C and A.B_C don't share a hint name
+        return new GeneratedSource($"{info.FullMockName}.Members.g.cs", Emit(type, info.Namespace, info.MockName, mockClass: true, compilation));
+    }
+
+    /// <summary>
+    /// The fully qualified name of the static class <paramref name="type"/>'s mock class, such as
+    /// <c>global::System.IO.FileStaticMock</c>.
+    /// </summary>
+    public static string GetMockClassName(INamedTypeSymbol type) => "global::" + StaticClassInfo.From(type).FullMockName;
+
+    private static string Emit(INamedTypeSymbol type, string @namespace, string className, bool mockClass, Compilation compilation)
     {
         var typeName = type.ToDisplayString(MembersEmitter.Format);
         var members = new List<object>();
@@ -44,17 +65,18 @@ internal static class StaticMembersEmitter
             });
         }
 
-        var model = new StaticMembersModel(className, MembersEmitter.EscapeXml(type.ToDisplayString()), typeName, members, mockClass);
-        return new GeneratedSource($"{className}.g.cs", Templates.Templates.Render("StaticMembers", model));
+        var model = new StaticMembersModel(@namespace, className, MembersEmitter.EscapeXml(type.ToDisplayString()), typeName, members, mockClass);
+        return Templates.Templates.Render("StaticMembers", model);
     }
 
     /// <summary>
-    /// The declaration of the generated mock class whose <c>Setup</c> or <c>Verify</c> lambda has
+    /// The static class of the generated mock class whose <c>Setup</c> or <c>Verify</c> lambda has
     /// <paramref name="receiver"/> as its parameter, or null. The generated class isn't part of the compilation the
-    /// generator sees, so the lambda is unbound: the mock is found by the name of its (error) type, such as
-    /// <c>FileMock</c> in <c>var file = new FileMock(); file.Setup(s =&gt; s.ReadAllText(...))</c>.
+    /// generator sees, so the lambda is unbound: the class is found by the name of the mock's (error) type, such as
+    /// <c>FileStaticMock</c> in <c>var file = new FileStaticMock(); file.Setup(s =&gt; s.ReadAllText(...))</c>, as
+    /// written where the lambda is.
     /// </summary>
-    internal static SourceGeneration.StaticClassMock? FindMockClass(SemanticModel model, ExpressionSyntax receiver, CancellationToken cancellationToken)
+    internal static INamedTypeSymbol? FindMockClass(SemanticModel model, ExpressionSyntax receiver, CancellationToken cancellationToken)
     {
         if (receiver is not IdentifierNameSyntax identifier)
         {
@@ -75,7 +97,7 @@ internal static class StaticMembersEmitter
             return null;
         }
 
-        return SourceGeneration.StaticClassMocks.Find(model.Compilation, mock.Name);
+        return StaticClassMocks.Resolve(model, call.SpanStart, mock.Name, mock.ContainingNamespace);
     }
 
     /// <summary>

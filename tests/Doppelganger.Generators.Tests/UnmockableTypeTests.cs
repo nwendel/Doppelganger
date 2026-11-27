@@ -134,7 +134,9 @@ public class UnmockableTypeTests
             "Tests",
             [CSharpSyntaxTree.ParseText(source, parseOptions)],
             [
-                .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Where(static path => !path.EndsWith("Simulacra.Isolation.dll", StringComparison.OrdinalIgnoreCase)).Select(static path => MetadataReference.CreateFromFile(path)),
+                .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+                    .Where(static path => !path.EndsWith("Simulacra.Isolation.dll", StringComparison.OrdinalIgnoreCase) && !path.EndsWith("Doppelganger.Isolation.dll", StringComparison.OrdinalIgnoreCase))
+                    .Select(static path => MetadataReference.CreateFromFile(path)),
                 MetadataReference.CreateFromFile(typeof(Mock<>).Assembly.Location),
                 MetadataReference.CreateFromFile(typeof(Simulacra.Simulacrum).Assembly.Location),
             ],

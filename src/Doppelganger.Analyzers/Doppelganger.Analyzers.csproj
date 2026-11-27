@@ -7,11 +7,6 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
-  <!-- How the generator reads the [assembly: StaticMock] declarations, which the analyzer checks -->
-  <ItemGroup>
-    <Compile Include="..\Doppelganger.Shared\*.cs" Link="Doppelganger.Shared\%(Filename)%(Extension)" />
-  </ItemGroup>
-
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" PrivateAssets="all" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />

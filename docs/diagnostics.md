@@ -17,20 +17,24 @@ calculator.Add(Any<int>(), 1);                         // DOPPEL002
 
 ## Static mocks
 
-Reported at an `[assembly: StaticMock(typeof(...))]` (Doppelganger.Isolation), which declares a mock class for a static
-class, such as `FileMock` for `File`.
+A static class can't be a type argument, so Doppelganger.Isolation generates a mock class for it instead, such as
+`FileStaticMock` for `File`.
 
 | Rule | Severity | Description |
 |---|---|---|
-| `DOPPEL003` | Error | The type isn't a static class, so it can be a type argument: use `StaticMock<T>` instead. |
-| `DOPPEL004` | Error | No mock class is generated: the static class is generic or inaccessible, `Name` isn't a valid class name, another class's declaration already uses the name, or the class is already declared under another name. Declaring the same class again under the same name is fine and generates one mock. |
+| `DOPPEL003` | Warning | `StaticMock<T>` names a static class: use its generated mock class instead. |
 
 ```csharp
-[assembly: StaticMock(typeof(DateTime))]                              // DOPPEL003: use StaticMock<DateTime>
-[assembly: StaticMock(typeof(File))]
-[assembly: StaticMock(typeof(MyApp.IO.File))]                         // DOPPEL004: FileMock is taken
-[assembly: StaticMock(typeof(MyApp.IO.File), Name = "MyFileMock")]    // fine
+using var file = new StaticMock<File>();     // CS0718, and DOPPEL003: use new FileStaticMock()
+using var file = new FileStaticMock();       // fine
 ```
+
+The compiler reports `StaticMock<File>` as `CS0718` (static types can't be type arguments), which an analyzer can't
+suppress or reword. `DOPPEL003` appears beside it as a warning, so the build fails once, on the compiler's error, and
+the warning says what to write instead.
+
+`DOPPEL004` is no longer used: it reported mock class declarations that couldn't be generated, and mock classes aren't
+declared any more.
 
 Setups on the generated mocks are typed like `Mock<T>`'s, so the compiler catches the rest.
 

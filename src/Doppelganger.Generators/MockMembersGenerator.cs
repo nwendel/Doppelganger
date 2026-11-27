@@ -8,11 +8,23 @@ namespace Doppelganger.Generators;
 /// Finds every interface, delegate type or class used as <c>Mock&lt;T&gt;</c>, as in <c>new Mock&lt;T&gt;()</c> or a declaration
 /// such as <c>Mock&lt;T&gt; mock = new()</c>, or returned as one by a marked helper, and generates its members on
 /// <c>IMockedMembers&lt;T&gt;</c> for the lambdas passed to <c>Setup</c> and <c>Verify</c>, and without the isolation
-/// package, a class's constructors on <c>IMockConstructors&lt;T&gt;</c>.
+/// package, a class's constructors on <c>IMockConstructors&lt;T&gt;</c>. With the isolation package, also generates a
+/// mock class for every static class of the references, such as <c>System.IO.FileStaticMock</c>, and the setup members
+/// of those the project names.
 /// </summary>
 [Generator]
 public sealed class MockMembersGenerator : IIncrementalGenerator
 {
+    /// <summary>
+    /// The hint name of the source with the mock classes of the referenced static classes.
+    /// </summary>
+    public const string ReferencedStaticClassMocksHintName = "StaticClassMocks.g.cs";
+
+    /// <summary>
+    /// The tracking name of the step that finds the referenced static classes that get a mock class.
+    /// </summary>
+    public const string ReferencedStaticClassesStep = "ReferencedStaticClasses";
+
     private const string _mockName = "Doppelganger.Mock<T>";
     private const string _staticMockName = "Doppelganger.StaticMock<T>";
 
@@ -49,19 +61,38 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
             }
         });
 
-        // The mock classes [assembly: StaticMock(typeof(File))] declares for static classes. The attributes are read from
-        // the compilation's assembly, which every change invalidates; rendering them is cheap
-        var mockClasses = context.CompilationProvider
-            .Select(static (compilation, _) => SourceGeneration.StaticClassMocks.GetAll(compilation)
-                .Where(static m => m.Problem is null)
-                .Select(m => StaticMembersEmitter.EmitMockClass(m.Type!, m.Name, compilation))
-                .ToImmutableArray());
+        // The mock classes of the referenced static classes, such as System.IO.FileStaticMock for File, generated up front
+        // without their setup members for every static class that gets one; the project's own static classes get none.
+        // They are found once per referenced assembly (see StaticClassMocks); this step only gathers them for each
+        // compilation, and as its result is compared by value, the source is only rendered again when the set changes
+        var referencedMockClasses = context.CompilationProvider
+            .Select(static (compilation, cancellationToken) => StaticClassMocks.GetReferenced(compilation, cancellationToken))
+            .WithTrackingName(ReferencedStaticClassesStep);
 
-        context.RegisterSourceOutput(mockClasses, static (context, sources) =>
+        context.RegisterSourceOutput(referencedMockClasses, static (context, classes) =>
         {
-            foreach (var source in sources)
+            if (!classes.Items.IsEmpty)
             {
-                context.AddSource(source.HintName, source.Text);
+                context.AddSource(ReferencedStaticClassMocksHintName, StaticMembersEmitter.EmitMockClasses(classes.Items));
+            }
+        });
+
+        // The setup members of the mock classes the project names, as in new FileStaticMock() or a field of that type
+        var mockClassMembers = context.SyntaxProvider
+            .CreateSyntaxProvider(
+                predicate: static (node, _) => node is IdentifierNameSyntax { Identifier.ValueText: { Length: > 10 } name } && name.EndsWith(StaticClassMocks.Suffix, StringComparison.Ordinal),
+                transform: static (context, cancellationToken) => StaticClassMocks.Resolve(context.SemanticModel, (IdentifierNameSyntax)context.Node, cancellationToken) is { } type
+                    ? StaticMembersEmitter.EmitMockClassMembers(type, context.SemanticModel.Compilation)
+                    : null)
+            .Where(static s => s is not null)
+            .Collect();
+
+        context.RegisterSourceOutput(mockClassMembers, static (context, sources) =>
+        {
+            // Hint names are unique ignoring case
+            foreach (var source in sources.GroupBy(static s => s!.HintName, StringComparer.OrdinalIgnoreCase).Select(static g => g.First()))
+            {
+                context.AddSource(source!.HintName, source.Text);
             }
         });
 
@@ -117,7 +148,7 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
         var access = (MemberAccessExpressionSyntax)context.Node;
         var model = context.SemanticModel;
         INamedTypeSymbol type;
-        if (StaticMembersEmitter.FindMockClass(model, access.Expression, cancellationToken) is { Type: { } staticClass })
+        if (StaticMembersEmitter.FindMockClass(model, access.Expression, cancellationToken) is { } staticClass)
         {
             type = staticClass;
         }

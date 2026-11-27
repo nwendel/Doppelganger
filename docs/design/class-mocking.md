@@ -421,10 +421,8 @@ answers. Static classes can't be type arguments (CS0718), hence the two kinds.
 using var clock = new StaticMock<DateTime>();
 clock.Setup(s => s.Now.Returns(new DateTime(2026, 11, 7)));
 
-// Static classes: a mock class generated per declared class, with the same generated setup members
-[assembly: StaticMock(typeof(File))]
-
-using var file = new FileMock();
+// Static classes: a mock class generated for every referenced static class, in its namespace, with the same setup members
+using var file = new FileStaticMock();                           // System.IO.FileStaticMock
 file.Setup(s => s.ReadAllText(Any<string>()).ReturnsUsing(path => "template"));
 file.Setup(s => s.Delete("a.txt"));                              // void: does nothing
 file.Verify(s => s.ReadAllText("invoice.txt"), Times.Once);
@@ -432,11 +430,31 @@ file.Verify(s => s.ReadAllText("invoice.txt"), Times.Once);
 
 Both are source-generated and typed like `Mock<T>`: completion on the statics, a missing `Returns` is a compile error,
 and callbacks get the static's parameter types. The generated class derives from `StaticClassMock<TMembers>`, whose
-nested `Members` class holds the setup members; `Name` on the attribute renames it when two static classes share a
-name. Extension methods are statics of their static class, receiver first:
-`settings.Setup(s => s.Shout(Any<string>()))`. Analyzer rules: `DOPPEL003` (the attribute names a type that
-`StaticMock<T>` takes) and `DOPPEL004` (no mock class can be generated: generic, inaccessible, invalid or duplicate
-name).
+nested `Members` class holds the setup members. Extension methods are statics of their static class, receiver first:
+`settings.Setup(s => s.Shout(Any<string>()))`. Analyzer rule: `DOPPEL003` (`StaticMock<T>` names a static class;
+use its mock class).
+
+**Changed 2026-11-27:** the mock classes were first declared with `[assembly: StaticMock(typeof(File))]`, which
+generated a `FileMock` in the `Doppelganger` namespace. The attribute is gone: declarations are what this library exists
+to avoid. Mock classes are now generated up front, as shells (the class and its constructor, an empty `Members`), for
+every proper static class the test project references: top-level, not generic, accessible, with at least one static
+method or property of its own that gets a setup member (only extension methods, only constants or nothing: no shell). On a
+scratch xUnit v3 project that was 188 such classes among 189 references, about 75 ms to enumerate, with no measurable
+build-time difference. The setup members, the expensive part, are generated as a second part of `Members` once the
+project names the mock class, as `Mock<T>`'s members are once it names `Mock<T>`. The class is named `<Class>StaticMock`
+and lives in the class's namespace, so two classes with the same name don't clash and no `Name` is needed. The
+referenced classes are found once per referenced assembly and cached while the references don't change. Only static
+classes of referenced assemblies (the code under test and the framework) get one, not the test project's own helpers
+such as `TestData`, and not classes marked `[EditorBrowsable(EditorBrowsableState.Never)]`, which keeps plumbing such
+as `MockSupport` out of completion. `DOPPEL003` is a warning: the compiler's `CS0718` already fails the build at
+`StaticMock<File>`, so it only adds the line that says to use `FileStaticMock`.
+Rejected alternatives:
+- **Use-triggered `new FileMock()`:** generated only once written, so typed blind, without completion; the name is a
+  naming trick the generator has to recognize.
+- **A `File.StaticMock()` static extension stub:** works in C# 14, but adds nothing once the mock class exists up front.
+- **`s.Call(File.ReadAllText, args)` with method groups:** needs no generation, but optional parameters, `params`,
+  value types converted to `object` and `null` arguments all need workarounds.
+- **A generic `extension<T>(T)` for `DateTime.StaticMock()`:** ordinary types already have `StaticMock<T>`.
 
 Created in test setup (checked 2026-11-15 on xUnit v3, the only framework tested): a mock created in the test class
 constructor, or in an `InitializeAsync` that doesn't await, is active in the test. One created after an `await` in

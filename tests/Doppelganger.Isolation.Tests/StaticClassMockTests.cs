@@ -1,10 +1,6 @@
 using Doppelganger;
 using Doppelganger.Isolation.Target;
 
-[assembly: StaticMock(typeof(File))]
-[assembly: StaticMock(typeof(Path))]
-[assembly: StaticMock(typeof(AppSettings))]
-
 namespace Doppelganger.Isolation.Tests;
 
 public class StaticClassMockTests
@@ -19,7 +15,7 @@ public class StaticClassMockTests
     {
         var service = new TemplateService(_folder);
 
-        using (var file = new FileMock())
+        using (var file = new FileStaticMock())
         {
             file.Setup(s => s.ReadAllText(Any<string>()).Returns("Invoice {id}"));
 
@@ -34,8 +30,8 @@ public class StaticClassMockTests
     public void Void_statics_do_nothing_once_set_up_and_run_typed_callbacks()
     {
         var archived = new List<string>();
-        using var settings = new AppSettingsMock();
-        using var file = new FileMock();
+        using var settings = new AppSettingsStaticMock();
+        using var file = new FileStaticMock();
         settings.Setup(s => s.ArchiveInvoices.Returns(true));
         settings.Setup(s => s.LastInvoiceId.Set(Any<int>()));
         file.Setup(s => s.WriteAllText(Any<string>(), Any<string>()).Callback((path, _) => archived.Add(path)));
@@ -51,7 +47,7 @@ public class StaticClassMockTests
     [Fact]
     public void Throws_from_a_static()
     {
-        using var file = new FileMock();
+        using var file = new FileStaticMock();
         file.Setup(s => s.Delete(Any<string>()).Throws<IOException>());
 
         Assert.Throws<IOException>(() => new TemplateService(_folder).Remove("locked.txt"));
@@ -60,7 +56,7 @@ public class StaticClassMockTests
     [Fact]
     public async Task Returns_the_result_of_async_statics()
     {
-        using var file = new FileMock();
+        using var file = new FileStaticMock();
         file.Setup(s => s.ReadAllTextAsync(Any<string>(), Any<CancellationToken>()).Returns("{}"));
 
         Assert.Equal("{}", await new TemplateService(_folder).LoadAsync("settings.json"));
@@ -69,8 +65,8 @@ public class StaticClassMockTests
     [Fact]
     public void Computes_responses_from_the_arguments()
     {
-        using var path = new PathMock();
-        using var file = new FileMock();
+        using var path = new PathStaticMock();
+        using var file = new FileStaticMock();
         path.Setup(s => s.Combine(Any<string>(), Any<string>()).ReturnsUsing((folder, name) => $"{folder}|{name}"));
         file.Setup(s => s.ReadAllText(Any<string>()).ReturnsUsing(name => name));
 
@@ -80,7 +76,7 @@ public class StaticClassMockTests
     [Fact]
     public void Mocks_extension_methods_with_their_receiver_as_the_first_argument()
     {
-        using var settings = new AppSettingsMock();
+        using var settings = new AppSettingsStaticMock();
         settings.Setup(s => s.Shout(Any<string>()).Returns("LOUD"));
 
         Assert.Equal("LOUD", new TemplateService(_folder).Title("quiet"));
@@ -90,7 +86,7 @@ public class StaticClassMockTests
     [Fact]
     public void Verifies_a_static_without_a_setup_whose_real_code_runs()
     {
-        using var file = new FileMock();
+        using var file = new FileStaticMock();
 
         Assert.False(new TemplateService(_folder).Exists("missing.txt"));
 
@@ -101,7 +97,7 @@ public class StaticClassMockTests
     [Fact]
     public void Throws_for_unmatched_arguments_when_strict()
     {
-        using var file = new FileMock(MockBehavior.Strict);
+        using var file = new FileStaticMock(MockBehavior.Strict);
         file.Setup(s => s.ReadAllText(InFolder("a.txt")).Returns("a"));
 
         Assert.Equal("a", new TemplateService(_folder).Load("a.txt"));
@@ -111,7 +107,7 @@ public class StaticClassMockTests
     [Fact]
     public void Verify_no_other_calls_covers_the_statics_the_mock_named()
     {
-        using var file = new FileMock();
+        using var file = new FileStaticMock();
         file.Setup(s => s.ReadAllText(Any<string>()).Returns("t"));
 
         // Exists is named by another test's Verify, so this mock records it too, but its own lambdas never name it

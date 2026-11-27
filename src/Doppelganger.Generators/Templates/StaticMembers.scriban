@@ -31,25 +31,12 @@ end
 #pragma warning disable
 #nullable enable
 
-namespace Doppelganger
-{
+{{~ capture body ~}}
 {{~ if mock_class ~}}
-    /// <summary>Mocks the statics of <see cref="{{ type_name }}"/>, declared with [assembly: StaticMock(typeof(...))].</summary>
-    internal sealed class {{ class_name }} : global::Doppelganger.StaticClassMock<{{ class_name }}.Members>
+    partial class {{ class_name }}
     {
-        /// <summary>Creates the mock, active from now on in this async flow until it is disposed.</summary>
-        public {{ class_name }}(global::Doppelganger.MockBehavior behavior = global::Doppelganger.MockBehavior.Loose)
-            : base(typeof({{ type }}), behavior, static state => new Members(state))
+        partial class Members
         {
-        }
-
-        /// <summary>The statics of <see cref="{{ type_name }}"/> for Setup and Verify lambdas.</summary>
-        public sealed class Members : global::Doppelganger.IStaticClassMembers
-        {
-            private readonly object __members;
-
-            internal Members(object state) => __members = state;
-
 {{~ else ~}}
     /// <summary>The static members of <see cref="{{ type_name }}"/> for StaticMock Setup and Verify lambdas.</summary>
     internal static class {{ class_name }}
@@ -95,4 +82,12 @@ namespace Doppelganger
 {{~ end ~}}
         }
     }
+{{~ end ~}}
+{{~ if namespace == "" ~}}
+{{ body | regex.replace "^    " "" "m" | string.rstrip }}
+{{~ else ~}}
+namespace {{ namespace }}
+{
+{{ body | string.rstrip }}
 }
+{{~ end ~}}

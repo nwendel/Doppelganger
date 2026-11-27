@@ -5,10 +5,10 @@ using Doppelganger.Setups;
 namespace Doppelganger;
 
 /// <summary>
-/// The base of the mock classes generated for static classes with <see cref="StaticMockAttribute"/>, such as
-/// <c>FileMock</c>: mocks the statics of one static class for code running in the test, or the async flow, that created
-/// it, until it is disposed. <typeparamref name="TMembers"/> is the class's statics with their own signatures, as the
-/// <c>Setup</c> and <c>Verify</c> lambdas see them.
+/// The base of the mock classes generated for static classes, such as <c>FileStaticMock</c> for <c>File</c>, in the
+/// class's namespace: mocks the statics of one static class for code running in the test, or the async flow, that
+/// created it, until it is disposed. <typeparamref name="TMembers"/> is the class's statics with their own signatures,
+/// as the <c>Setup</c> and <c>Verify</c> lambdas see them.
 /// </summary>
 /// <remarks>
 /// Scope and rules are those of <see cref="StaticMock{T}"/>: a static is taken over once it has a setup, every other

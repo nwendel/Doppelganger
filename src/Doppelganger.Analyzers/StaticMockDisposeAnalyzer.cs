@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.Operations;
 namespace Doppelganger.Analyzers;
 
 /// <summary>
-/// Reports a static mock, <c>StaticMock&lt;T&gt;</c> or a generated static class mock such as <c>FileMock</c>, that is
+/// Reports a static mock, <c>StaticMock&lt;T&gt;</c> or a generated static class mock such as <c>FileStaticMock</c>, that is
 /// created without being disposed: not in a <c>using</c>, never disposed in the method that keeps it in a local, or
 /// stored in a field of a class that isn't disposable. A mock handed on, returned or passed as an argument, is left to
 /// the code it is handed to. Also reports a static mock created in an async method and kept beyond it, in a field or

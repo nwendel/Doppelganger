@@ -38,18 +38,24 @@ Mocking a sealed class doesn't compile either (`SIMULACRA003`).
 
 ## Static members
 
-`StaticMock<T>` mocks the statics of a type, and `[assembly: StaticMock(typeof(...))]` generates a mock class for a
-static class, which can't be a type argument. Both have the same typed `Setup` and `Verify` as `Mock<T>`.
+`StaticMock<T>` mocks the statics of a type. A static class can't be a type argument, so it gets a generated mock
+class instead, named after it: `FileStaticMock` for `File`. Both have the same typed `Setup` and `Verify` as `Mock<T>`.
 
 ```csharp
-[assembly: StaticMock(typeof(File))]
-
 using var clock = new StaticMock<DateTime>();
 clock.Setup(s => s.Now.Returns(new DateTime(2026, 11, 15)));
 
-using var file = new FileMock();
+using var file = new FileStaticMock();
 file.Setup(s => s.ReadAllText(Any<string>()).ReturnsUsing(path => $"template {path}"));
 ```
+
+There is nothing to declare. Every static class in the test project's references, the code under test and the
+framework, gets a mock class, if it has static methods or properties of its own: one with only extension methods or
+constants gets none, nor does one marked `[EditorBrowsable(EditorBrowsableState.Never)]`. The test project's own static
+classes, such as test data helpers, get none either. The mock class is in the static class's namespace, so
+`FileStaticMock` is in `System.IO`, and two classes with the same name don't clash. Its setup members are generated once
+the test project uses it. Nested and generic static classes get no mock class yet.
+`StaticMock<File>` doesn't compile and points to `FileStaticMock` (`DOPPEL003`).
 
 - A static mock is active in the async flow that created it, until it is disposed: in the test, and in awaits and
   `Task.Run` started from it, but not in other tests running in parallel. Always dispose it, usually with `using`

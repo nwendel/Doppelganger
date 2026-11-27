@@ -28,30 +28,76 @@ internal static class GeneratorRunner
     ];
 
     /// <summary>
-    /// Runs the generator like <see cref="Run"/>, for a project that references Doppelganger.Isolation.
+    /// Runs the generator like <see cref="Run(string)"/>, for a project that references Doppelganger.Isolation and any
+    /// further <paramref name="references"/>.
     /// </summary>
-    public static GeneratorDriver RunIsolated(string source) => RunWith(source, isolation: true);
+    public static GeneratorDriver RunIsolated(string source, params MetadataReference[] references)
+        => RunIsolated(source, out _, references);
+
+    /// <summary>
+    /// Runs the generator like <see cref="RunIsolated(string, MetadataReference[])"/>, and returns the compilation with
+    /// the generated sources as <paramref name="output"/>.
+    /// </summary>
+    public static GeneratorDriver RunIsolated(string source, out Compilation output, params MetadataReference[] references)
+        => Run(CreateCompilation(source, isolation: true, references), out output);
 
     /// <summary>
     /// Runs the generator over <paramref name="source"/>, asserts the output compiles, and returns the driver for snapshots.
     /// </summary>
-    public static GeneratorDriver Run(string source) => RunWith(source, isolation: false);
+    public static GeneratorDriver Run(string source) => Run(CreateCompilation(source, isolation: false), out _);
 
-    private static GeneratorDriver RunWith(string source, bool isolation)
+    /// <summary>
+    /// The test compilation of <paramref name="source"/>, with or without Doppelganger.Isolation, and any further
+    /// <paramref name="references"/>.
+    /// </summary>
+    public static CSharpCompilation CreateCompilation(string source, bool isolation, params MetadataReference[] references)
+        => CSharpCompilation.Create(
+            "Tests",
+            [Parse(source)],
+            (isolation ? _references.AddRange(_isolationReferences) : _references).AddRange(references),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+
+    /// <summary>
+    /// Parses <paramref name="source"/> as the test compilations do.
+    /// </summary>
+    public static SyntaxTree Parse(string source)
     {
         // The interceptors' InterceptsLocation data holds a checksum of the source text and a character offset, so the
         // snapshots depend on its line endings. A raw string literal takes them from the test file as checked out (CRLF
         // with core.autocrlf on Windows, LF elsewhere), so normalize them to keep the snapshots the same everywhere
-        source = source.ReplaceLineEndings("\n");
+        return CSharpSyntaxTree.ParseText(source.ReplaceLineEndings("\n"), _parseOptions);
+    }
 
+    /// <summary>
+    /// A driver for the generator, tracking its steps.
+    /// </summary>
+    public static GeneratorDriver CreateDriver()
+        => CSharpGeneratorDriver.Create([new MockMembersGenerator().AsSourceGenerator()], parseOptions: _parseOptions, driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
+
+    /// <summary>
+    /// A library of <paramref name="source"/>, compiled and referenced as the code under test would be.
+    /// </summary>
+    public static PortableExecutableReference CompileLibrary(string source, string name = "Library")
+    {
         var compilation = CSharpCompilation.Create(
-            "Tests",
-            [CSharpSyntaxTree.ParseText(source, _parseOptions)],
-            isolation ? _references.AddRange(_isolationReferences) : _references,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+            name,
+            [Parse(source)],
+            _references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var stream = new MemoryStream();
+        var emitted = compilation.Emit(stream, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        stream.Position = 0;
+        return MetadataReference.CreateFromStream(stream);
+    }
 
-        var driver = CSharpGeneratorDriver.Create([new MockMembersGenerator().AsSourceGenerator()], parseOptions: _parseOptions)
-            .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var generatorDiagnostics);
+    /// <summary>
+    /// Runs the generator over <paramref name="compilation"/>, asserts the output compiles, and returns the driver and,
+    /// as <paramref name="output"/>, the compilation with the generated sources.
+    /// </summary>
+    public static GeneratorDriver Run(Compilation compilation, out Compilation output)
+    {
+        var driver = CreateDriver().RunGeneratorsAndUpdateCompilation(compilation, out output, out var generatorDiagnostics);
 
         var problems = generatorDiagnostics
             .Concat(output.GetDiagnostics())
@@ -63,8 +109,19 @@ internal static class GeneratorRunner
     }
 
     /// <summary>
-    /// Runs the generator like <see cref="Run"/> and returns the generated sources by file name.
+    /// Runs the generator like <see cref="Run(string)"/> and returns the generated sources by file name.
     /// </summary>
-    public static IReadOnlyDictionary<string, string> RunSources(string source)
-        => Run(source).GetRunResult().GeneratedTrees.ToDictionary(static t => Path.GetFileName(t.FilePath), static t => t.ToString());
+    public static IReadOnlyDictionary<string, string> RunSources(string source) => GetSources(Run(source));
+
+    /// <summary>
+    /// Runs the generator like <see cref="RunIsolated(string, MetadataReference[])"/> and returns the generated sources by file name.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> RunIsolatedSources(string source, params MetadataReference[] references)
+        => GetSources(RunIsolated(source, references));
+
+    /// <summary>
+    /// The generated sources of a run by file name.
+    /// </summary>
+    public static Dictionary<string, string> GetSources(GeneratorDriver driver)
+        => driver.GetRunResult().GeneratedTrees.ToDictionary(static t => Path.GetFileName(t.FilePath), static t => t.ToString());
 }

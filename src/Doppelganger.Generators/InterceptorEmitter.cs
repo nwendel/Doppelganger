@@ -32,9 +32,9 @@ internal static class InterceptorEmitter
         var invocation = (InvocationExpressionSyntax)context.Node;
         var access = (MemberAccessExpressionSyntax)invocation.Expression;
         var model = context.SemanticModel;
-        if (StaticMembersEmitter.FindMockClass(model, access.Expression, cancellationToken) is { Type: { } staticClass } mockClass)
+        if (StaticMembersEmitter.FindMockClass(model, access.Expression, cancellationToken) is { } staticClass)
         {
-            return GetStaticInterceptor(model, invocation, access, staticClass, $"global::Doppelganger.{mockClass.Name}.Members", cancellationToken);
+            return GetStaticInterceptor(model, invocation, access, staticClass, $"{StaticMembersEmitter.GetMockClassName(staticClass)}.Members", cancellationToken);
         }
 
         if (model.GetTypeInfo(access.Expression, cancellationToken).Type is INamedTypeSymbol { TypeArguments: [INamedTypeSymbol staticType] } staticReceiver

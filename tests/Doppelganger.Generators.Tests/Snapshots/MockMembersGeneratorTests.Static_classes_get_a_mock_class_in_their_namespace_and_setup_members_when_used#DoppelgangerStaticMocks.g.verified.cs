@@ -11,6 +11,7 @@ namespace Doppelganger
         [global::System.Runtime.CompilerServices.ModuleInitializer]
         internal static void Register()
         {
+            global::Doppelganger.Generated.StaticMockSupport.Register(typeof(global::GlobalSettings), "Level");
             global::Doppelganger.Generated.StaticMockSupport.Register(typeof(global::Tests.Settings), "Load", "Log", "Retries", "Shout");
         }
     }
