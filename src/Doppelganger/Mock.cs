@@ -36,6 +36,7 @@ public sealed class Mock<T>
     {
         _core = new MockCore(behavior);
         Instance = Simulacrum.Create<T>([_core]);
+        Created?.Invoke(_core, Instance, typeof(T));
     }
 
     /// <summary>
@@ -57,6 +58,7 @@ public sealed class Mock<T>
         }
 
         Instance = Simulacrum.Create<T>(call.Constructor, [_core]);
+        Created?.Invoke(_core, Instance, typeof(T));
     }
 
     /// <summary>

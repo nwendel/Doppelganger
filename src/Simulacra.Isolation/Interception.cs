@@ -86,6 +86,39 @@ public static class Interception
         return Add(method, new SimulacrumHooks.Replacement(null, scope, (_, arguments, next) => handler(arguments, next)));
     }
 
+    /// <summary>
+    /// Makes calls to the static <paramref name="method"/> whose first argument <paramref name="firstArgument"/> accepts
+    /// run <paramref name="handler"/>, from any code, until the returned handle is disposed; every other call runs the real
+    /// method, without calling back into managed code beyond the check. Made for extension methods mocked for one
+    /// instance: the check is called on every call of the method in the process, so keep it cheap.
+    /// </summary>
+    /// <param name="method">
+    /// A static method whose first parameter is a reference type, other than a type parameter. A generic method is given
+    /// as an instantiation, such as <c>Enumerable.Any&lt;int&gt;</c>; its definition is rewritten once, for all instantiations,
+    /// and the real method runs as the instantiation given. A call of another instantiation with an accepted first argument
+    /// reaches the handler too, as the profiler can't tell instantiations apart.
+    /// </param>
+    /// <param name="firstArgument">Whether a call with this first argument, never <see langword="null"/>, is intercepted.</param>
+    /// <param name="handler">As for <see cref="Intercept"/>.</param>
+    /// <returns>A handle that removes the handler when disposed.</returns>
+    /// <exception cref="ArgumentException"><paramref name="method"/> is not static, or its first parameter does not take an object reference as it is.</exception>
+    /// <exception cref="InvalidOperationException">The profiler is not active (see <see cref="Failure"/>), or could not rewrite the method.</exception>
+    public static IDisposable InterceptFirstArgument(MethodInfo method, Func<object, bool> firstArgument, Func<object?[], Func<object?[], object?>, object?> handler)
+    {
+        ArgumentNullException.ThrowIfNull(method);
+        ArgumentNullException.ThrowIfNull(firstArgument);
+        ArgumentNullException.ThrowIfNull(handler);
+
+        if (!SimulacrumHooks.PassesFirstArgument(method) || method.ContainsGenericParameters)
+        {
+            throw new ArgumentException($"{method.DeclaringType}.{method.Name} is not a static method, without open type parameters, whose first parameter takes an object reference.", nameof(method));
+        }
+
+        return Add(
+            method.IsGenericMethod ? method.GetGenericMethodDefinition() : method,
+            new SimulacrumHooks.Replacement(null, null, (_, arguments, next) => handler(arguments, next)) { Filter = firstArgument, Original = method });
+    }
+
     private static Handle Add(MethodBase method, SimulacrumHooks.Replacement replacement)
     {
         var hooked = SimulacrumHooks.GetOrRewrite(method);

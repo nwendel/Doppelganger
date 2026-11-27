@@ -48,11 +48,15 @@ internal abstract class CallSetup(Func<CallMatcher> record, object? root, Result
         _response = response;
     }
 
-    protected static object? Invoke(Delegate function, object?[] arguments)
+    /// <summary>
+    /// Runs a delegate the setup was given with the call's arguments: those after the receiver, for an extension method
+    /// called on the mock, as the delegate has the setup member's parameters.
+    /// </summary>
+    protected object? Invoke(Delegate function, object?[] arguments)
     {
         try
         {
-            return function.DynamicInvoke(arguments);
+            return function.DynamicInvoke(Matcher.HasReceiver ? arguments[1..] : arguments);
         }
         catch (TargetInvocationException exception) when (exception.InnerException is not null)
         {

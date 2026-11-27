@@ -58,6 +58,42 @@ public class InterceptionTests
     }
 
     [Fact]
+    public void Intercepts_a_generic_extension_method_for_one_first_argument()
+    {
+        IEnumerable<int> intercepted = [1, 2, 3];
+        IEnumerable<int> other = [1, 2, 3];
+        var any = new Func<IEnumerable<int>, bool>(Enumerable.Any).Method;
+
+        using (Interception.InterceptFirstArgument(any, first => ReferenceEquals(first, intercepted), static (_, _) => false))
+        {
+            Assert.False(intercepted.Any());
+            Assert.True(other.Any());
+        }
+
+        Assert.True(intercepted.Any());
+    }
+
+    [Fact]
+    public void Intercepts_a_generic_extension_method_shared_by_reference_types_and_passes_calls_on()
+    {
+        List<string> intercepted = ["a"];
+        var first = new Func<IEnumerable<string>, string>(Enumerable.First).Method;
+        object?[]? arguments = null;
+
+        using (Interception.InterceptFirstArgument(first, f => ReferenceEquals(f, intercepted), (args, next) =>
+        {
+            arguments = args;
+            return "replaced " + next(args);
+        }))
+        {
+            Assert.Equal("replaced a", intercepted.First());
+            Assert.Equal("b", new List<string> { "b" }.First());
+        }
+
+        Assert.Same(intercepted, arguments![0]);
+    }
+
+    [Fact]
     public async Task Replacement_holds_across_await()
     {
         var calculator = new Calculator();

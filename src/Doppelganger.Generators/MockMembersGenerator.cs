@@ -80,6 +80,34 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
                 context.AddSource("DoppelgangerStaticMocks.g.cs", StaticMembersEmitter.EmitRegistration(named.Select(static n => n!.Value)));
             }
         });
+
+        // The extension methods [assembly: MockExtensions(typeof(Enumerable))] declares, for every mocked type they apply
+        // to, and the registration of those that lambdas name. Whether an extension clashes with a mocked type's own
+        // members depends on all mocked types, and the attributes on the compilation's assembly, so this runs on both
+        var mocked = context.SyntaxProvider
+            .CreateSyntaxProvider(
+                predicate: static (node, _) => node is GenericNameSyntax { TypeArgumentList.Arguments.Count: 1 },
+                transform: static (context, cancellationToken) => GetMocked(context.SemanticModel.GetSymbolInfo(context.Node, cancellationToken).Symbol) as INamedTypeSymbol)
+            .Where(static m => m is not null)
+            .Collect();
+
+        var namedExtensions = context.SyntaxProvider
+            .CreateSyntaxProvider(
+                predicate: static (node, _) => node is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax } && node.Ancestors().Any(static a => a is LambdaExpressionSyntax),
+                transform: static (context, cancellationToken) => GetNamedExtension(context, cancellationToken))
+            .Where(static n => n is not null)
+            .Collect();
+
+        var extensions = mocked.Combine(namedExtensions).Combine(context.CompilationProvider)
+            .Select(static (input, _) => ExtensionMembersEmitter.Emit(input.Left.Left.Select(static m => m!), input.Left.Right.Select(static n => n!.Value), input.Right));
+
+        context.RegisterSourceOutput(extensions, static (context, sources) =>
+        {
+            foreach (var source in sources)
+            {
+                context.AddSource(source.HintName, source.Text);
+            }
+        });
     }
 
     // The type and member name of s.Name on IStaticMembers<T>, or on the members of a mock class generated for a static
@@ -122,16 +150,7 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
                 : [];
         }
 
-        var mocked = symbol switch
-        {
-            INamedTypeSymbol type when type.OriginalDefinition.ToDisplayString() == _mockName => type.TypeArguments[0],
-
-            // A helper marked [SimulacrumGenerator] that returns a mock, such as Mock<T> MockOf<T>(), passes its type along
-            IMethodSymbol { ReturnType: INamedTypeSymbol { TypeArguments: [var returned] } returnType } method
-                when returnType.OriginalDefinition.ToDisplayString() == _mockName
-                    && method.OriginalDefinition.GetAttributes().Any(static a => a.AttributeClass?.ToDisplayString() == "Simulacra.SimulacrumGeneratorAttribute") => returned,
-            _ => null,
-        };
+        var mocked = GetMocked(symbol);
 
         // The Simulacra generator reports types that can't be mocked at the same call, which is a [SimulacrumGenerator] method.
         // An interface with type parameters, as in a generic helper, still gets setup members for its definition
@@ -163,6 +182,27 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
             .Select(static i => ContainsTypeParameter(i) ? i.OriginalDefinition : i)
             .Where(i => compilation.IsSymbolAccessibleWithin(i, compilation.Assembly))
             .Select(i => MembersEmitter.Emit(i, compilation))];
+    }
+
+    // The type a Mock<T> creation or declaration names, or a helper marked [SimulacrumGenerator] that returns a mock, such
+    // as Mock<T> MockOf<T>(), passes along
+    private static ITypeSymbol? GetMocked(ISymbol? symbol) => symbol switch
+    {
+        INamedTypeSymbol type when type.OriginalDefinition.ToDisplayString() == _mockName => type.TypeArguments[0],
+        IMethodSymbol { ReturnType: INamedTypeSymbol { TypeArguments: [var returned] } returnType } method
+            when returnType.OriginalDefinition.ToDisplayString() == _mockName
+                && method.OriginalDefinition.GetAttributes().Any(static a => a.AttributeClass?.ToDisplayString() == "Simulacra.SimulacrumGeneratorAttribute") => returned,
+        _ => null,
+    };
+
+    // The mocked type of the lambda receiver in b.Name, where b is IMockedMembers<T>, which may name a mocked extension
+    private static (INamedTypeSymbol Mocked, string Name)? GetNamedExtension(GeneratorSyntaxContext context, CancellationToken cancellationToken)
+    {
+        var access = (MemberAccessExpressionSyntax)context.Node;
+        return context.SemanticModel.GetTypeInfo(access.Expression, cancellationToken).Type is INamedTypeSymbol { TypeArguments: [INamedTypeSymbol mocked] } receiver
+            && receiver.OriginalDefinition.ToDisplayString() == "Doppelganger.IMockedMembers<T>"
+            ? (mocked, access.Name.Identifier.ValueText)
+            : null;
     }
 
     private static bool ContainsTypeParameter(ITypeSymbol type) => type switch

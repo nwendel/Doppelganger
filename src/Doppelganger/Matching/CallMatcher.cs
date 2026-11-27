@@ -23,6 +23,12 @@ internal sealed class CallMatcher
 
     public IReadOnlyList<IArgumentMatcher> Arguments { get; }
 
+    /// <summary>
+    /// Whether <see cref="Method"/> is an extension method called on a mock's instance, its first argument, which the
+    /// setup's callbacks and messages leave out.
+    /// </summary>
+    public bool HasReceiver { get; init; }
+
     public bool Matches(IMethodInvocation invocation)
     {
         if (!Accessors.IsSameOrDerivedMethod(Method, invocation.Method))
@@ -41,8 +47,11 @@ internal sealed class CallMatcher
         return true;
     }
 
-    public override string ToString() => Formatting.Call(Method, Arguments.Select(static a => a.ToString()!).ToArray());
+    public override string ToString() => Formatting.Call(Method, Arguments.Skip(HasReceiver ? 1 : 0).Select(static a => a.ToString()!).ToArray(), HasReceiver);
 
     public static string Describe(IMethodInvocation invocation)
-        => Formatting.Call(invocation.Method, invocation.Arguments.Select(Formatting.Value).ToArray());
+    {
+        var extension = Setups.ExtensionTarget.IsExtensionCall(invocation);
+        return Formatting.Call(invocation.Method, invocation.Arguments.Skip(extension ? 1 : 0).Select(Formatting.Value).ToArray(), extension);
+    }
 }

@@ -251,13 +251,15 @@ internal static class MembersEmitter
     /// <summary>
     /// The parameters, declared as on the interface, with how the setup member hands each argument to
     /// <c>MockSupport</c>: an <c>out</c> argument by reference, to find the value <c>Out</c> gave it, and the
-    /// elements of a params argument one by one.
+    /// elements of a params argument one by one. <paramref name="skipped"/> is the number of parameters left out before
+    /// these, such as an extension method's receiver.
     /// </summary>
-    internal static List<ParameterModel> GetParameters(ImmutableArray<IParameterSymbol> parameters)
+    internal static List<ParameterModel> GetParameters(ImmutableArray<IParameterSymbol> parameters, int skipped = 0)
     {
         var defaults = SourceGeneration.Parameters.GetDefaults(parameters);
         return [.. parameters.Select(p =>
         {
+            var ordinal = p.Ordinal - skipped;
             var type = p.Type.ToDisplayString(_format);
             var name = Escape(p.Name);
 
@@ -270,8 +272,8 @@ internal static class MembersEmitter
                 _ => $"global::Doppelganger.Generated.Slot.Value<{type}>({name})",
             };
 
-            var declaration = $"{(p.IsParams ? "params " : string.Empty)}{FormatRefKind(p.RefKind)}{type} {name}{(defaults[p.Ordinal] is { } value ? " = " + value : string.Empty)}";
-            return new ParameterModel(type, name, GetPass(p.RefKind), p.Ordinal, FormatRefKind(p.RefKind), declaration, slot);
+            var declaration = $"{(p.IsParams ? "params " : string.Empty)}{FormatRefKind(p.RefKind)}{type} {name}{(defaults[ordinal] is { } value ? " = " + value : string.Empty)}";
+            return new ParameterModel(type, name, GetPass(p.RefKind), ordinal, FormatRefKind(p.RefKind), declaration, slot);
         })];
     }
 

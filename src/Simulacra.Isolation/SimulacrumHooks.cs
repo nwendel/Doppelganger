@@ -108,9 +108,12 @@ public static class SimulacrumHooks
             return hooked;
         }
 
-        if (method.IsAbstract || method.ContainsGenericParameters || method.GetParameters().Any(static p => p.ParameterType.IsByRef))
+        // A generic method definition of a non-generic type is rewritten once for all its instantiations: the profiler
+        // rewrites the shared body, and the replacements say which instantiation to call for the real code
+        var genericDefinition = method is MethodInfo { IsGenericMethodDefinition: true } && method.DeclaringType is { ContainsGenericParameters: false };
+        if (method.IsAbstract || (method.ContainsGenericParameters && !genericDefinition) || method.GetParameters().Any(static p => p.ParameterType.IsByRef))
         {
-            throw new ArgumentException($"{method.DeclaringType}.{method.Name} can't be hooked: only non-generic methods with a body and no by-reference parameters can.", nameof(method));
+            throw new ArgumentException($"{method.DeclaringType}.{method.Name} can't be hooked: only methods with a body and no by-reference parameters can, generic ones only as their definition.", nameof(method));
         }
 
         lock (_rewriteLock)
@@ -143,8 +146,16 @@ public static class SimulacrumHooks
         }
 
         return method.FindReplacement(instance) is not null
-            || (method.ForSimulacra && instance is not null && FindSimulacrum(instance) is not null);
+            || (method.ForSimulacra && !method.Method.IsStatic && instance is not null && FindSimulacrum(instance) is not null);
     }
+
+    /// <summary>
+    /// Whether the profiler's prologue passes a static method's first argument where it passes <c>this</c> for an
+    /// instance method: when it is an object reference as it is. The profiler applies the same rule to the signature.
+    /// </summary>
+    internal static bool PassesFirstArgument(MethodBase method)
+        => method.IsStatic && method.GetParameters() is [{ ParameterType: var type }, ..]
+            && type is { IsValueType: false, IsGenericParameter: false, IsByRef: false, IsPointer: false, IsFunctionPointer: false };
 
     internal static object? Intercept(int id, object? instance, object?[] arguments)
     {
@@ -156,13 +167,14 @@ public static class SimulacrumHooks
     }
 
     // The replacement at index runs, and can pass the call on to the one registered before it; after the last, a
-    // simulacrum's pipeline or the real method runs
+    // simulacrum's pipeline or the real method runs: for a generic method definition, the instantiation the first
+    // replacement was added for
     private static object? Replace(HookedMethod method, object? instance, IReadOnlyList<Replacement> replacements, int index, object?[] arguments)
         => index < replacements.Count
             ? replacements[index].Invoke(instance, arguments, next => Replace(method, instance, replacements, index + 1, next))
-            : method.ForSimulacra && instance is not null && FindSimulacrum(instance) is not null
+            : method.ForSimulacra && !method.Method.IsStatic && instance is not null && FindSimulacrum(instance) is not null
                 ? CallSimulacrum(method, instance, arguments)
-                : CallOriginal(instance, method, arguments);
+                : CallOriginal(instance, method, arguments, replacements.Select(static r => r.Original).FirstOrDefault(static o => o is not null));
 
     private static object? CallSimulacrum(HookedMethod method, object? instance, object?[] arguments)
     {
@@ -171,13 +183,18 @@ public static class SimulacrumHooks
         return pipeline.Execute(invocation).ReturnValue;
     }
 
-    // Runs the hooked method itself, with the prologue letting this one call through. Its exception is thrown as it is
-    private static object? CallOriginal(object? instance, HookedMethod method, object?[] arguments)
+    // Runs the hooked method itself, with the prologue letting this one call through. Its exception is thrown as it is.
+    // A static method's prologue passes the first argument, which the call may have changed. A generic method definition
+    // runs as the instantiation given
+    private static object? CallOriginal(object? instance, HookedMethod method, object?[] arguments, MethodBase? instantiation = null)
     {
-        _bypass = (instance, method.Id);
+        var original = instantiation ?? method.Method;
+        _bypass = (PassesFirstArgument(method.Method) ? arguments[0] : instance, method.Id);
         try
         {
-            return method.Method.Invoke(instance, arguments);
+            return original.ContainsGenericParameters
+                ? throw new InvalidOperationException($"{method.Method.DeclaringType}.{method.Method.Name} is generic, and was intercepted without the instantiation to call.")
+                : original.Invoke(instance, arguments);
         }
         catch (TargetInvocationException exception) when (exception.InnerException is not null)
         {
@@ -256,12 +273,21 @@ public static class SimulacrumHooks
     }
 
     /// <summary>
-    /// Runs instead of a hooked method, for one instance or in one scope (a test, or an async flow). <see cref="Invoke"/> gets the instance,
+    /// Runs instead of a hooked method, for one instance, in one scope (a test, or an async flow), or for the instances
+    /// (a static method's first arguments) <see cref="Filter"/> accepts. <see cref="Invoke"/> gets the instance,
     /// the arguments, and a function that passes the call on to the replacement before it, or to the real method.
+    /// <see cref="Original"/> is the instantiation of a generic method definition that the real method runs as.
     /// </summary>
     internal sealed record Replacement(object? Instance, InterceptionScope? Scope, Func<object?, object?[], Func<object?[], object?>, object?> Invoke)
     {
-        public bool Matches(object? instance) => Scope is not null ? Scope.IsActive : ReferenceEquals(Instance, instance);
+        public Func<object, bool>? Filter { get; init; }
+
+        public MethodInfo? Original { get; init; }
+
+        public bool Matches(object? instance)
+            => Filter is not null ? instance is not null && Filter(instance)
+                : Scope is not null ? Scope.IsActive
+                : ReferenceEquals(Instance, instance);
     }
 
     /// <summary>

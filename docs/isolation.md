@@ -80,6 +80,51 @@ The isolation package's build targets turn the diagnostics on when the package i
 the isolation package listens to the platform's test spans itself and doesn't record them. xUnit v3, NUnit and TUnit don't use the API yet, so their static mocks follow the async flow.
 Neither scope reaches work that doesn't flow the `ExecutionContext`, such as `ThreadPool.UnsafeQueueUserWorkItem`.
 
+## Extension methods
+
+`[assembly: MockExtensions(typeof(...))]` lets mocks set up and verify the extension methods of a static class, for
+every mocked type they apply to. They read like the mocked type's own members:
+
+```csharp
+[assembly: MockExtensions(typeof(Enumerable))]
+
+var numbers = new Mock<IEnumerable<int>>();
+numbers.Setup(b => b.Any().Returns(true));
+numbers.Setup(b => b.Contains(3).Returns(true));
+
+new Report(numbers.Instance).Print();
+
+numbers.Verify(b => b.Any(), Times.Once);
+```
+
+- An extension method is taken over for the mock's `Instance` only. Called on anything else, such as a real list, it
+  runs its real code.
+- As for statics, an extension method is taken over once it has a setup: a loose mock then returns defaults for calls
+  without a matching setup, and a strict mock throws. Before its first setup it runs its real code, which calls the
+  mocked type's own members, such as `GetEnumerator`. `Verify` counts its calls either way, from the mock's creation
+  for the extension methods the test project's lambdas name.
+- `Verify` and `VerifyNoOtherCalls` cover extension calls together with the mocked type's own members. Messages show
+  them as their class's static, such as `Enumerable.Contains<int>(2)`.
+- Generic extension methods are included when the receiver gives all their type arguments: `Any<TSource>` on a
+  `Mock<IList<int>>` is `Any()` with `TSource` as `int`, found through `IEnumerable<int>`. `Cast<TResult>` isn't.
+- Classic `this` extension methods are included, and the instance methods and properties of C# 14 extension blocks.
+  Extension properties can be set up for their getter.
+- An extension method doesn't get a setup member when it would make one of the mocked type's members ambiguous: a
+  property and an extension method of the same name, such as `ICollection<int>.Count` and `Enumerable.Count()`, can't
+  both be extension members of the mock, so `Count()` is left out for every `IEnumerable<int>` mock in a project that
+  also mocks an `ICollection<int>`. A mocked type's own method wins over an extension method with the same
+  parameters, as on a real object.
+- Opting in `Enumerable` adds over a hundred overloads (`Where`, `First`, `Sum`, `Max`, ...) to every mock of an
+  `IEnumerable<T>` or a type implementing one, for each element type, so IntelliSense in `Setup` and `Verify` lambdas
+  gets long. Prefer opting in the classes the code under test actually calls.
+- Arguments mix values and matchers only when all of them are matchers or none is: extension calls in lambdas aren't
+  intercepted for their matcher positions yet.
+
+Not supported: extension methods whose receiver is a type parameter (`this T value`) or a value type, type parameters
+the receiver doesn't give, static extension members, extension operators, `ref`, `out` and `in` parameters and
+`ref struct` types such as spans. Covariant calls aren't told apart: calling `Any<object>()` on a mocked
+`IEnumerable<string>` reaches its `Any<string>()` setup.
+
 ## Not supported
 
 - Constructors (`new Mailer()`)

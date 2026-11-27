@@ -14,7 +14,8 @@ namespace Simulacra.Isolation.Profiler;
 /// </code>
 /// Both hooks are managed methods in Simulacra.Isolation, called through function pointers it hands over, so the
 /// rewritten module needs no reference to Simulacra. All decisions (which instance, which replacement) are made by
-/// the hooks; the profiler only rewrites.
+/// the hooks; the profiler only rewrites. A static method passes its first argument in place of <c>this</c> when that is
+/// an object reference, and <see langword="null"/> otherwise.
 /// </summary>
 [Profiler("5D0B4A3E-8F0C-4C3B-9C55-7E2B1D3C9A61")]
 internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
@@ -141,11 +142,15 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
         var originalStart = method.Body.Instructions[0];
         var prologue = new List<Instruction>();
 
+        // The instance the hooks decide on: 'this', or for a static method whose first parameter is a reference type, the
+        // first argument, so a mocked extension method is only taken over for the mock it was called on
         void LoadThis()
         {
             prologue.Add(parameters.Count > arguments.Count
                 ? Instruction.Create(OpCodes.Ldarg, parameters[0])
-                : OpCodes.Ldnull.ToInstruction());
+                : arguments.Count > 0 && IsReference(arguments[0].Type)
+                    ? Instruction.Create(OpCodes.Ldarg, arguments[0])
+                    : OpCodes.Ldnull.ToInstruction());
         }
 
         prologue.Add(Instruction.CreateLdcI4(id));
@@ -198,6 +203,15 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
     }
 
     private static bool NeedsBox(TypeSig type) => type.IsValueType || type.IsGenericParameter;
+
+    // A parameter that holds an object reference as it is: not a value type, a type parameter (which may be one), a
+    // pointer or a reference. Simulacra.Isolation's SimulacrumHooks.PassesFirstArgument applies the same rule
+    private static bool IsReference(TypeSig type)
+    {
+        type = type.RemovePinnedAndModifiers();
+        return !type.IsValueType && !type.IsGenericParameter && !type.IsByRef && !type.IsPointer && !type.IsFunctionPointer
+            && type.ElementType is not (ElementType.TypedByRef or ElementType.Sentinel);
+    }
 
     private static ITypeDefOrRef ToTypeDefOrRef(InstructionOperandResolver metadata, TypeSig type)
     {

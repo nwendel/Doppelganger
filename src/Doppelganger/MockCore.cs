@@ -29,6 +29,12 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
     private readonly Dictionary<PropertyInfo, object?> _propertyValues = [];
     private readonly Dictionary<EventInfo, Delegate?> _handlers = [];
 
+    /// <summary>
+    /// Called with every <see cref="Mock{T}"/>'s core, instance and mocked type once it is created. Doppelganger.Isolation
+    /// sets it, to intercept the extension methods the test project's lambdas name on the new instance.
+    /// </summary>
+    public static Action<MockCore, object, Type>? Created { get; set; }
+
     public MockBehavior Behavior { get; } = behavior;
 
     /// <summary>
@@ -167,11 +173,18 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
 
     /// <summary>
     /// A matcher for <paramref name="invocation"/>. <paramref name="matchers"/> has one matcher per parameter; without
-    /// them, the call's own arguments are matched by equality.
+    /// them, the call's own arguments are matched by equality. An extension method called on a mock's instance gets
+    /// matchers for its parameters after the receiver, which matches the instance it was intercepted for.
     /// </summary>
     public static CallMatcher CreateMatcher(IMethodInvocation invocation, IReadOnlyList<IArgumentMatcher>? matchers)
     {
         var parameters = invocation.Method.GetParameters();
+        var extension = ExtensionTarget.IsExtensionCall(invocation);
+        if (extension && matchers is not null && matchers.Count == parameters.Length - 1)
+        {
+            matchers = [new AnyMatcher(parameters[0].ParameterType), .. matchers];
+        }
+
         var arguments = new IArgumentMatcher[parameters.Length];
         for (var i = 0; i < parameters.Length; i++)
         {
@@ -188,7 +201,7 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
                 };
         }
 
-        return new CallMatcher(invocation.Method, arguments);
+        return new CallMatcher(invocation.Method, arguments) { HasReceiver = extension };
     }
 
     private static void CheckKind(IMethodInvocation invocation, CallKind kind)
