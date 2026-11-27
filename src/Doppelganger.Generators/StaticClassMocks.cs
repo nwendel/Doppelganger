@@ -127,15 +127,19 @@ internal static class StaticClassMocks
     /// that the compilation can access, with a name C# can write, not experimental, obsolete as an error or hidden from
     /// IntelliSense, with at least one static that gets a setup member and isn't an extension.
     /// </summary>
+    /// <remarks>
+    /// The checks go cheapest first. Most static classes that get none only have extension methods, which their members
+    /// show, so the attributes of those are never read.
+    /// </remarks>
     public static bool IsEligible(INamedTypeSymbol type, Compilation compilation)
         => type is { IsStatic: true, TypeKind: TypeKind.Class, ContainingType: null, IsGenericType: false, IsFileLocal: false }
             && !SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly)
-            && IsWritable(type)
-            && !IsExperimental(type)
-            && !IsObsoleteError(type)
-            && !IsHidden(type)
             && compilation.IsSymbolAccessibleWithin(type, compilation.Assembly)
-            && HasOwnStatics(type, compilation);
+            && IsWritable(type)
+            && HasOwnStatics(type, compilation)
+            && !IsHidden(type)
+            && !IsObsoleteError(type)
+            && !IsExperimental(type);
 
     // FileStaticMock -> File
     private static string? Strip(string mockName)
@@ -225,9 +229,15 @@ internal static class StaticClassMocks
         => type.GetAttributes().Any(static a => a.AttributeClass?.ToDisplayString() == "System.ComponentModel.EditorBrowsableAttribute"
             && a.ConstructorArguments is [{ Value: _editorBrowsableNever }]);
 
-    // A class of only extension methods, classic or in extension blocks, has nothing to mock on its own
+    // A class of only extension methods, classic or in extension blocks, has nothing to mock on its own. Whether a member
+    // is an extension is told apart before the costlier check of whether it gets a setup member, which stops at the first
     private static bool HasOwnStatics(INamedTypeSymbol type, Compilation compilation)
     {
+        if (!StaticMembersEmitter.HasSupportedMembers(type))
+        {
+            return false;
+        }
+
         var implementations = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
         foreach (var block in type.GetTypeMembers().Where(static t => t.IsExtension))
         {
@@ -250,8 +260,15 @@ internal static class StaticClassMocks
             }
         }
 
-        return StaticMembersEmitter.GetSupportedMembers(type, compilation)
-            .Any(m => m is not IMethodSymbol method || (!method.IsExtensionMethod && !implementations.Contains(method.OriginalDefinition)));
+        bool IsOwn(ISymbol member) => member switch
+        {
+            // A generic method gets no setup member, and telling whether a method is an extension reads its signature
+            IMethodSymbol { IsStatic: true, MethodKind: MethodKind.Ordinary, IsGenericMethod: false } method => !method.IsExtensionMethod && !implementations.Contains(method.OriginalDefinition),
+            IPropertySymbol { IsStatic: true, IsIndexer: false } => true,
+            _ => false,
+        };
+
+        return type.GetMembers().Any(m => IsOwn(m) && StaticMembersEmitter.IsSupported(m, compilation));
     }
 
     private sealed class AssemblyIndex(ImmutableArray<INamedTypeSymbol> types, ImmutableArray<StaticClassInfo> classes, ImmutableArray<string> mockNames)

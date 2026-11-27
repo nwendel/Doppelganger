@@ -9,7 +9,7 @@ internal sealed record MethodModel(
     string Name,
     string Member,
     string TypeParameters,
-    IReadOnlyList<ParameterModel> Parameters,
+    EquatableList<ParameterModel> Parameters,
     string Constraints,
     string? Result,
     string Callback,

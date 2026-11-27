@@ -7,4 +7,4 @@ namespace Doppelganger.Generators;
 /// <paramref name="ClassName"/> generated for a static class that holds its setup members, rather than as extension
 /// members on <c>IStaticMembers&lt;T&gt;</c>. <paramref name="Namespace"/> is empty for the global namespace.
 /// </summary>
-internal sealed record StaticMembersModel(string Namespace, string ClassName, string TypeName, string Type, IReadOnlyList<object> Members, bool MockClass);
+internal sealed record StaticMembersModel(string Namespace, string ClassName, string TypeName, string Type, EquatableList<object> Members, bool MockClass);

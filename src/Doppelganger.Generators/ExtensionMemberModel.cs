@@ -11,7 +11,7 @@ internal sealed record ExtensionMemberModel(
     string Kind,
     string Name,
     string Member,
-    IReadOnlyList<ParameterModel> Parameters,
+    EquatableList<ParameterModel> Parameters,
     string? Result,
     string Callback,
     string ResultKind,

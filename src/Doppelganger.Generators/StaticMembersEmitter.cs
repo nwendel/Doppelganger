@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -15,10 +16,16 @@ internal static class StaticMembersEmitter
 {
     public const string ReceiverName = "Doppelganger.IStaticMembers<T>";
 
-    public static GeneratedSource Emit(INamedTypeSymbol type, Compilation compilation)
+    // The statics of a type that get a setup member
+    private static readonly SymbolCache<ImmutableArray<ISymbol>> _supportedMembers = new();
+
+    /// <summary>
+    /// The source with the static members of <paramref name="type"/> on <c>IStaticMembers&lt;T&gt;</c>, to be rendered.
+    /// </summary>
+    public static SourceModel GetSource(INamedTypeSymbol type, Compilation compilation)
     {
         var className = GetClassName(type);
-        return new GeneratedSource($"{className}.g.cs", Emit(type, "Doppelganger", className, mockClass: false, compilation));
+        return new SourceModel($"{className}.g.cs", "StaticMembers", GetModel(type, "Doppelganger", className, mockClass: false, compilation));
     }
 
     /// <summary>
@@ -29,15 +36,15 @@ internal static class StaticMembersEmitter
         => Templates.Templates.Render("StaticClassMocks", new StaticClassMocksModel(classes));
 
     /// <summary>
-    /// Emits the setup members of the static class <paramref name="type"/>'s mock class: the part of its nested
-    /// <c>Members</c> class that holds them.
+    /// The source with the setup members of the static class <paramref name="type"/>'s mock class, to be rendered: the
+    /// part of its nested <c>Members</c> class that holds them.
     /// </summary>
-    public static GeneratedSource EmitMockClassMembers(INamedTypeSymbol type, Compilation compilation)
+    public static SourceModel GetMockClassMembersSource(INamedTypeSymbol type, Compilation compilation)
     {
         var info = StaticClassInfo.From(type);
 
         // The full name keeps its dots, so A_B.C and A.B_C don't share a hint name
-        return new GeneratedSource($"{info.FullMockName}.Members.g.cs", Emit(type, info.Namespace, info.MockName, mockClass: true, compilation));
+        return new SourceModel($"{info.FullMockName}.Members.g.cs", "StaticMembers", GetModel(type, info.Namespace, info.MockName, mockClass: true, compilation));
     }
 
     /// <summary>
@@ -46,10 +53,10 @@ internal static class StaticMembersEmitter
     /// </summary>
     public static string GetMockClassName(INamedTypeSymbol type) => "global::" + StaticClassInfo.From(type).FullMockName;
 
-    private static string Emit(INamedTypeSymbol type, string @namespace, string className, bool mockClass, Compilation compilation)
+    private static StaticMembersModel GetModel(INamedTypeSymbol type, string @namespace, string className, bool mockClass, Compilation compilation)
     {
         var typeName = type.ToDisplayString(MembersEmitter.Format);
-        var members = new List<object>();
+        var members = new EquatableList<object>();
         foreach (var member in GetSupportedMembers(type, compilation))
         {
             // The members class can't have a member named like itself
@@ -65,8 +72,7 @@ internal static class StaticMembersEmitter
             });
         }
 
-        var model = new StaticMembersModel(@namespace, className, MembersEmitter.EscapeXml(type.ToDisplayString()), typeName, members, mockClass);
-        return Templates.Templates.Render("StaticMembers", model);
+        return new StaticMembersModel(@namespace, className, MembersEmitter.EscapeXml(type.ToDisplayString()), typeName, members, mockClass);
     }
 
     /// <summary>
@@ -149,37 +155,48 @@ internal static class StaticMembersEmitter
     /// intercept. Generic methods and by-reference parameters wait until the profiler handles them, and a type's own
     /// statics are mocked, not those it inherits.
     /// </summary>
-    internal static IEnumerable<ISymbol> GetSupportedMembers(INamedTypeSymbol type, Compilation compilation)
+    /// <remarks>
+    /// Worked out once per type: lambdas name the statics, and their calls are intercepted, many times over.
+    /// </remarks>
+    internal static ImmutableArray<ISymbol> GetSupportedMembers(INamedTypeSymbol type, Compilation compilation)
+        => _supportedMembers.Get(type, compilation, static (t, c) => HasSupportedMembers(t) ? [.. t.GetMembers().Where(m => IsSupported(m, c))] : []);
+
+    /// <summary>
+    /// Whether <paramref name="type"/> has a static named <paramref name="name"/> that gets a setup member.
+    /// </summary>
+    internal static bool HasSupportedMember(INamedTypeSymbol type, string name, Compilation compilation)
+        => GetSupportedMembers(type, compilation).Any(m => m.Name == name);
+
+    // Generic types and those that can't have statics, such as enums and delegates, have none
+    internal static bool HasSupportedMembers(INamedTypeSymbol type)
+        => !type.IsGenericType && type.TypeKind is (TypeKind.Class or TypeKind.Struct or TypeKind.Interface);
+
+    /// <summary>
+    /// Whether <paramref name="member"/>, of a type that <see cref="HasSupportedMembers"/>, gets a setup member.
+    /// </summary>
+    internal static bool IsSupported(ISymbol member, Compilation compilation)
     {
-        if (type.IsGenericType || type.TypeKind is not (TypeKind.Class or TypeKind.Struct or TypeKind.Interface))
+        // The attributes are read last, as reading them costs most
+        if (!member.IsStatic || member.IsAbstract || member.IsVirtual)
         {
-            yield break;
+            return false;
         }
 
         var within = compilation.Assembly;
-        foreach (var member in type.GetMembers())
+        return member switch
         {
-            if (!member.IsStatic || member.IsAbstract || member.IsVirtual || IsObsoleteError(member))
-            {
-                continue;
-            }
-
-            switch (member)
-            {
-                case IMethodSymbol { MethodKind: MethodKind.Ordinary, IsGenericMethod: false } method
-                    when compilation.IsSymbolAccessibleWithin(method, within)
-                        && method.Parameters.Length < 16
-                        && method.Parameters.All(static p => p.RefKind == RefKind.None)
-                        && SourceGeneration.Signatures.IsSupported(method):
-                    yield return method;
-                    break;
-                case IPropertySymbol { IsIndexer: false } property
-                    when SourceGeneration.Signatures.IsSupported(property)
-                        && GetAccessors(property, within, compilation) is not (false, false):
-                    yield return property;
-                    break;
-            }
-        }
+            IMethodSymbol { MethodKind: MethodKind.Ordinary, IsGenericMethod: false } method
+                => compilation.IsSymbolAccessibleWithin(method, within)
+                    && method.Parameters.Length < 16
+                    && method.Parameters.All(static p => p.RefKind == RefKind.None)
+                    && SourceGeneration.Signatures.IsSupported(method)
+                    && !IsObsoleteError(method),
+            IPropertySymbol { IsIndexer: false } property
+                => SourceGeneration.Signatures.IsSupported(property)
+                    && GetAccessors(property, within, compilation) is not (false, false)
+                    && !IsObsoleteError(property),
+            _ => false,
+        };
     }
 
     // System_DateTimeStaticMembers for DateTime

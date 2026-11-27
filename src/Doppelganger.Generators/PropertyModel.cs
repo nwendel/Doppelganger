@@ -5,4 +5,4 @@ namespace Doppelganger.Generators;
 /// indexer has <paramref name="Parameters"/>. <paramref name="Oblivious"/> is true for one declared in a
 /// nullable-oblivious context.
 /// </summary>
-internal sealed record PropertyModel(string Kind, string Name, string Member, string Type, bool CanGet, bool CanSet, IReadOnlyList<ParameterModel> Parameters, bool Oblivious);
+internal sealed record PropertyModel(string Kind, string Name, string Member, string Type, bool CanGet, bool CanSet, EquatableList<ParameterModel> Parameters, bool Oblivious);

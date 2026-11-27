@@ -13,6 +13,6 @@ internal sealed record MembersModel(
     string TypeParameters,
     string InterfaceType,
     string Constraints,
-    IReadOnlyList<object> Members,
-    IReadOnlyList<CallbackModel> Callbacks,
-    IReadOnlyList<ConstructorModel> Constructors);
+    EquatableList<object> Members,
+    EquatableList<CallbackModel> Callbacks,
+    EquatableList<ConstructorModel> Constructors);

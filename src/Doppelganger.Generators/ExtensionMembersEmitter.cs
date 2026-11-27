@@ -54,12 +54,12 @@ internal static class ExtensionMembersEmitter
     /// any of them has a property of its name (<c>Count</c> for <c>Count()</c>), and an extension property when any of
     /// them has a method of its name: either would make the other ambiguous.
     /// </remarks>
-    public static ImmutableArray<GeneratedSource> Emit(IEnumerable<INamedTypeSymbol> mocked, IEnumerable<(INamedTypeSymbol Mocked, string Name)> named, Compilation compilation)
+    public static Sources Emit(IEnumerable<INamedTypeSymbol> mocked, IEnumerable<(INamedTypeSymbol Mocked, string Name)> named, Compilation compilation)
     {
         var classes = GetExtensionClasses(compilation);
         if (classes.IsEmpty)
         {
-            return [];
+            return new(default, null);
         }
 
         var byReceiver = new Dictionary<INamedTypeSymbol, List<Extension>>(SymbolEqualityComparer.Default);
@@ -89,13 +89,13 @@ internal static class ExtensionMembersEmitter
             }
         }
 
-        var sources = new List<GeneratedSource>();
+        var sources = new List<SourceModel>();
         foreach (var pair in byReceiver.OrderBy(static p => p.Key.ToDisplayString(_format), StringComparer.Ordinal))
         {
             var members = pair.Value.Where(e => !dropped.Contains(e)).ToList();
             if (members.Count > 0)
             {
-                sources.Add(EmitReceiver(pair.Key, members));
+                sources.Add(GetReceiverSource(pair.Key, members));
             }
         }
 
@@ -105,20 +105,18 @@ internal static class ExtensionMembersEmitter
             .SelectMany(n => GetReceivers(n.Mocked, compilation).SelectMany(r => For(r).Where(e => e.Name == n.Name && !dropped.Contains(e))))
             .Distinct()
             .ToList();
-        if (registered.Count > 0)
-        {
-            sources.Add(new GeneratedSource("DoppelgangerExtensionMocks.g.cs", EmitRegistration(registered)));
-        }
-
-        return [.. sources];
+        return new(
+            new([.. sources]),
+            registered.Count > 0 ? new GeneratedSource("DoppelgangerExtensionMocks.g.cs", EmitRegistration(registered)) : null);
     }
 
-    private static GeneratedSource EmitReceiver(INamedTypeSymbol receiver, List<Extension> extensions)
+    // The source of the setup members for the extensions of one receiver type, to be rendered
+    private static SourceModel GetReceiverSource(INamedTypeSymbol receiver, List<Extension> extensions)
     {
         var receiverType = receiver.ToDisplayString(_format);
         var name = MembersEmitter.GetClassName(receiver);
         var className = name.Substring(0, name.Length - "MockMembers".Length) + "MockExtensions";
-        var members = extensions.Select(e =>
+        var members = new EquatableList<ExtensionMemberModel>(extensions.Select(e =>
         {
             var parameters = Parameters(e);
             var types = parameters.Select(static p => p.Type.ToDisplayString(_format)).ToList();
@@ -141,7 +139,7 @@ internal static class ExtensionMembersEmitter
                 method.ReturnsVoid ? $"global::System.Action<{delegateTypes}>" : $"global::System.Func<{delegateTypes}>",
                 $"{e.Class.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}.{MembersEmitter.Escape(method.Name)}",
                 MembersEmitter.IsOblivious(method.Parameters, method.ReturnsVoid ? null : method.ReturnType));
-        }).ToList();
+        }));
 
         var model = new ExtensionMembersModel(
             className,
@@ -149,7 +147,7 @@ internal static class ExtensionMembersEmitter
             receiver.IsGenericType ? $" as <c>{MembersEmitter.EscapeXml(receiver.ToDisplayString())}</c>" : string.Empty,
             receiverType,
             members);
-        return new GeneratedSource($"{className}.g.cs", Templates.Templates.Render("ExtensionMembers", model));
+        return new SourceModel($"{className}.g.cs", "ExtensionMembers", model);
     }
 
     // A module initializer that registers each named extension, as a delegate to it, by receiver type
@@ -413,4 +411,10 @@ internal static class ExtensionMembersEmitter
     /// <paramref name="Class"/>, with the static method that implements it, constructed for the receiver.
     /// </summary>
     private sealed record Extension(INamedTypeSymbol Receiver, INamedTypeSymbol Class, string Name, IMethodSymbol Implementation, bool IsProperty, int TypeParameterCount);
+
+    /// <summary>
+    /// The sources <see cref="Emit"/> gives: the setup members for each receiver type, to be rendered, and the
+    /// registration, if any extension is named.
+    /// </summary>
+    internal sealed record Sources(EquatableArray<SourceModel> Receivers, GeneratedSource? Registration);
 }

@@ -26,17 +26,21 @@ internal static class MembersEmitter
         .WithGlobalNamespaceStyle(SymbolDisplayGlobalNamespaceStyle.Omitted)
         .WithGenericsOptions(SymbolDisplayGenericsOptions.None);
 
+    // The members of a type that get a setup member; see GetSupportedMembers
+    private static readonly SymbolCache<ImmutableArray<(ISymbol Member, string Suffix)>> _supportedMembers = new();
+
     /// <summary>
-    /// Emits the members of <paramref name="interface"/>: a generic extension block for a generic interface
-    /// definition, or one for exactly the given construction, such as <c>IRepository&lt;Customer, int&gt;</c>.
+    /// The source with the members of <paramref name="interface"/>, to be rendered: a generic extension block for a
+    /// generic interface definition, or one for exactly the given construction, such as
+    /// <c>IRepository&lt;Customer, int&gt;</c>.
     /// </summary>
-    public static GeneratedSource Emit(INamedTypeSymbol @interface, Compilation compilation)
+    public static SourceModel GetSource(INamedTypeSymbol @interface, Compilation compilation)
     {
         var within = compilation.Assembly;
         var className = GetClassName(@interface);
         var interfaceTypeParameters = GetTypeParameters(@interface);
-        var members = new List<object>();
-        var callbacks = new List<CallbackModel>();
+        var members = new EquatableList<object>();
+        var callbacks = new EquatableList<CallbackModel>();
         foreach (var (member, suffix) in GetSupportedMembers(@interface, compilation))
         {
             members.Add(member switch
@@ -51,13 +55,12 @@ internal static class MembersEmitter
         // a class mock is created with new Mock<T>(), like any other, without running a constructor
         var constructors = @interface.TypeKind != TypeKind.Class || SourceGeneration.Isolation.IsReferenced(compilation)
             ? []
-            : SourceGeneration.Constructors.GetCallable(@interface, within)
+            : new EquatableList<ConstructorModel>(SourceGeneration.Constructors.GetCallable(@interface, within)
                 .Select(static c => new ConstructorModel(
                     SymbolDisplay.FormatLiteral(SourceGeneration.Constructors.GetId(c), quote: true),
                     GetParameters(c.Parameters),
                     string.Join(", ", c.Parameters.Select(static p => Escape(p.Name))),
-                    IsOblivious(c.Parameters, null)))
-                .ToList();
+                    IsOblivious(c.Parameters, null))));
 
         var model = new MembersModel(
             className,
@@ -70,7 +73,7 @@ internal static class MembersEmitter
             callbacks,
             constructors);
 
-        return new GeneratedSource($"{className}.g.cs", Templates.Templates.Render("Members", model));
+        return new SourceModel($"{className}.g.cs", "Members", model);
     }
 
     /// <summary>
@@ -113,8 +116,12 @@ internal static class MembersEmitter
 
     /// <summary>
     /// The members that get a setup member, with the suffix that tells apart the callback delegates of overloads.
+    /// Worked out once per type, as the calls in Setup and Verify lambdas that are intercepted look them up many times over.
     /// </summary>
-    private static IEnumerable<(ISymbol Member, string Suffix)> GetSupportedMembers(INamedTypeSymbol @interface, Compilation compilation)
+    private static ImmutableArray<(ISymbol Member, string Suffix)> GetSupportedMembers(INamedTypeSymbol @interface, Compilation compilation)
+        => _supportedMembers.Get(@interface, compilation, static (t, c) => [.. FindSupportedMembers(t, c)]);
+
+    private static IEnumerable<(ISymbol Member, string Suffix)> FindSupportedMembers(INamedTypeSymbol @interface, Compilation compilation)
     {
         var within = compilation.Assembly;
 
@@ -254,10 +261,10 @@ internal static class MembersEmitter
     /// elements of a params argument one by one. <paramref name="skipped"/> is the number of parameters left out before
     /// these, such as an extension method's receiver.
     /// </summary>
-    internal static List<ParameterModel> GetParameters(ImmutableArray<IParameterSymbol> parameters, int skipped = 0)
+    internal static EquatableList<ParameterModel> GetParameters(ImmutableArray<IParameterSymbol> parameters, int skipped = 0)
     {
         var defaults = SourceGeneration.Parameters.GetDefaults(parameters);
-        return [.. parameters.Select(p =>
+        return new(parameters.Select(p =>
         {
             var ordinal = p.Ordinal - skipped;
             var type = p.Type.ToDisplayString(_format);
@@ -274,7 +281,7 @@ internal static class MembersEmitter
 
             var declaration = $"{(p.IsParams ? "params " : string.Empty)}{FormatRefKind(p.RefKind)}{type} {name}{(defaults[ordinal] is { } value ? " = " + value : string.Empty)}";
             return new ParameterModel(type, name, GetPass(p.RefKind), ordinal, FormatRefKind(p.RefKind), declaration, slot);
-        })];
+        }));
     }
 
     // The element type of an array or of a params collection, such as IEnumerable<T> or List<T>

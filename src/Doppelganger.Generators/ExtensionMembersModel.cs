@@ -9,4 +9,4 @@ internal sealed record ExtensionMembersModel(
     string ReceiverName,
     string Construction,
     string ReceiverType,
-    IReadOnlyList<ExtensionMemberModel> Members);
+    EquatableList<ExtensionMemberModel> Members);
