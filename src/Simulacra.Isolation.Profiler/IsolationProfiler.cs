@@ -128,7 +128,7 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
         var parameters = metadata.ReadParameters(methodDef);
         var arguments = parameters.Where(p => !p.IsHiddenThisParameter).ToList();
 
-        // Out of the spike's scope: ref / out parameters (need write-back). Value-type instance methods are not checked
+        // Not supported: ref / out parameters (need write-back). Value-type instance methods are not checked
         // for ('this' would be a managed pointer); the managed side only accepts methods declared on classes
         if (arguments.Any(p => p.Type.IsByRef))
         {

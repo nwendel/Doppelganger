@@ -17,14 +17,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="..\Doppelganger.Generators\bin\$(Configuration)\netstandard2.0\Doppelganger.Generators.dll"
-          Pack="true"
-          PackagePath="analyzers/dotnet/cs"
-          Visible="false" />
-    <None Include="..\Doppelganger.Analyzers\bin\$(Configuration)\netstandard2.0\Doppelganger.Analyzers.dll"
-          Pack="true"
-          PackagePath="analyzers/dotnet/cs"
-          Visible="false" />
+    <None Include="..\Doppelganger.Generators\bin\$(Configuration)\netstandard2.0\Doppelganger.Generators.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="..\Doppelganger.Analyzers\bin\$(Configuration)\netstandard2.0\Doppelganger.Analyzers.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
   </ItemGroup>
 
   <!-- Lets the compiler accept the generated interceptors, in projects that reference the package directly or not -->

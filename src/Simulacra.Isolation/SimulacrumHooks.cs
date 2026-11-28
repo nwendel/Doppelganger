@@ -220,8 +220,8 @@ public static class SimulacrumHooks
     }
 
     /// <summary>
-    /// A rewritten method: whether generated simulacra hook it, and its replacements: static mocks, and the spike's
-    /// replacements for constructors.
+    /// A rewritten method: whether generated simulacra hook it, and its replacements: static mocks, and the internal
+    /// constructor replacements.
     /// </summary>
     internal sealed class HookedMethod(int id, MethodBase method)
     {

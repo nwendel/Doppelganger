@@ -11,8 +11,10 @@ internal static unsafe class ProfilerBridge
 {
     private static readonly Guid _profilerGuid = new("5D0B4A3E-8F0C-4C3B-9C55-7E2B1D3C9A61");
 
-    private static delegate* unmanaged<char*, int, int, int, int> _rewrite;
-    private static delegate* unmanaged<char*, int, int> _lastError;
+    // Held as nint and cast where they're called: Visual Studio's Code Metrics fails on a member whose type is a
+    // function pointer
+    private static nint _rewrite;
+    private static nint _lastError;
 
     /// <summary>
     /// Why the profiler is not active, or <see langword="null"/> when it is.
@@ -31,8 +33,8 @@ internal static unsafe class ProfilerBridge
             // The runtime loaded the library for the attach; loading it again returns the same instance
             var library = NativeLibrary.Load(path);
             var setHooks = (delegate* unmanaged<nint, nint, int>)NativeLibrary.GetExport(library, "simulacra_set_hooks");
-            _rewrite = (delegate* unmanaged<char*, int, int, int, int>)NativeLibrary.GetExport(library, "simulacra_rewrite");
-            _lastError = (delegate* unmanaged<char*, int, int>)NativeLibrary.GetExport(library, "simulacra_last_error");
+            _rewrite = NativeLibrary.GetExport(library, "simulacra_rewrite");
+            _lastError = NativeLibrary.GetExport(library, "simulacra_last_error");
 
             var shouldIntercept = (nint)(delegate*<int, object?, bool>)&SimulacrumHooks.ShouldIntercept;
             var intercept = (nint)(delegate*<int, object?, object?[], object?>)&SimulacrumHooks.Intercept;
@@ -59,7 +61,7 @@ internal static unsafe class ProfilerBridge
 
         fixed (char* path = modulePath)
         {
-            var result = _rewrite(path, modulePath.Length, method.MetadataToken, id);
+            var result = ((delegate* unmanaged<char*, int, int, int, int>)_rewrite)(path, modulePath.Length, method.MetadataToken, id);
 
             if (result < 0)
             {
@@ -71,7 +73,7 @@ internal static unsafe class ProfilerBridge
     public static string LastError()
     {
         var buffer = stackalloc char[1024];
-        var length = _lastError(buffer, 1024);
+        var length = ((delegate* unmanaged<char*, int, int>)_lastError)(buffer, 1024);
         return new string(buffer, 0, length);
     }
 

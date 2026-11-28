@@ -7,8 +7,7 @@ namespace Simulacra.Isolation;
 /// package's startup hook. Doppelganger.Isolation's StaticMock&lt;T&gt; is built on <see cref="Intercept"/>.
 /// </summary>
 /// <remarks>
-/// The internal <c>Replace</c> overloads are the spike's API for constructors and single instances, which are on hold;
-/// they stay internal for its tests.
+/// The <c>Replace</c> overloads, for constructors and single instances, are internal and used only by tests.
 /// </remarks>
 public static class Interception
 {

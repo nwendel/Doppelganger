@@ -22,7 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The tests use the spike's constructor and instance replacement, which is on hold and kept internal -->
+    <!-- The tests use the internal constructor and instance replacement -->
     <InternalsVisibleTo Include="Doppelganger.Isolation.Tests" />
   </ItemGroup>
 
