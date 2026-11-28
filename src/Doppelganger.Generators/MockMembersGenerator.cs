@@ -328,20 +328,20 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
         // Simulacra generator. Generic helper classes get nothing.
         if (@interface.TypeKind == TypeKind.Class)
         {
-            return ContainsTypeParameter(@interface)
+            var skip = ContainsTypeParameter(@interface)
                 || !compilation.IsSymbolAccessibleWithin(@interface, compilation.Assembly)
-                || (SourceGeneration.Constructors.GetCallable(@interface, compilation.Assembly).IsEmpty && !(@interface.IsSealed && SourceGeneration.Isolation.IsReferenced(compilation)))
-                ? default
-                : new([_memberSources.Get(@interface, compilation, MembersEmitter.GetSource)]);
+                || (SourceGeneration.Constructors.GetCallable(@interface, compilation.Assembly).IsEmpty && !(@interface.IsSealed && SourceGeneration.Isolation.IsReferenced(compilation)));
+            return skip ? default : new([_memberSources.Get(@interface, compilation, MembersEmitter.GetSource)]);
         }
 
         // Base interfaces get their own receivers, which IMockedMembers<T> converts to. Constructed interfaces get
         // exact receivers, since inference fails when several constructions of one base are inherited. Delegates only
         // get Invoke.
-        return new([.. (@interface.TypeKind == TypeKind.Delegate ? [] : @interface.AllInterfaces).Prepend(@interface)
+        var sources = (@interface.TypeKind == TypeKind.Delegate ? [] : @interface.AllInterfaces).Prepend(@interface)
             .Select(static i => ContainsTypeParameter(i) ? i.OriginalDefinition : i)
             .Where(i => compilation.IsSymbolAccessibleWithin(i, compilation.Assembly))
-            .Select(i => _memberSources.Get(i, compilation, MembersEmitter.GetSource))]);
+            .Select(i => _memberSources.Get(i, compilation, MembersEmitter.GetSource));
+        return new([.. sources]);
     }
 
     // Includes [SimulacrumGenerator] helpers like Mock<T> MockOf<T>()

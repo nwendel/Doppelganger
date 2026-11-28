@@ -268,9 +268,9 @@ public static class SimulacrumHooks
         public MethodInfo? Original { get; init; }
 
         public bool Matches(object? instance)
-            => Filter is not null ? instance is not null && Filter(instance)
-                : Scope is not null ? Scope.IsActive
-                : ReferenceEquals(Instance, instance);
+            => Filter is not null
+                ? instance is not null && Filter(instance)
+                : Scope is not null ? Scope.IsActive : ReferenceEquals(Instance, instance);
     }
 
     // Holds a sealed class instance's pipeline

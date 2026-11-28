@@ -73,9 +73,11 @@ internal static unsafe class ProfilerBridge
 
     private static string FindProfiler()
     {
-        var fileName = OperatingSystem.IsWindows() ? "Simulacra.Isolation.Profiler.dll"
-            : OperatingSystem.IsMacOS() ? "Simulacra.Isolation.Profiler.dylib"
-            : "Simulacra.Isolation.Profiler.so";
+        var fileName = OperatingSystem.IsWindows()
+            ? "Simulacra.Isolation.Profiler.dll"
+            : OperatingSystem.IsMacOS()
+                ? "Simulacra.Isolation.Profiler.dylib"
+                : "Simulacra.Isolation.Profiler.so";
 
         // Distro-built runtimes report e.g. ubuntu.24.04-x64, but the profiler ships under linux-x64
         string[] candidates =
@@ -91,10 +93,13 @@ internal static unsafe class ProfilerBridge
 
     private static string PortableRuntimeIdentifier()
     {
-        var os = OperatingSystem.IsWindows() ? "win"
-            : OperatingSystem.IsMacOS() ? "osx"
-            : RuntimeInformation.RuntimeIdentifier.Contains("musl", StringComparison.Ordinal) ? "linux-musl"
-            : "linux";
+        var os = OperatingSystem.IsWindows()
+            ? "win"
+            : OperatingSystem.IsMacOS()
+                ? "osx"
+                : RuntimeInformation.RuntimeIdentifier.Contains("musl", StringComparison.Ordinal)
+                    ? "linux-musl"
+                    : "linux";
 
         var architecture = RuntimeInformation.ProcessArchitecture switch
         {

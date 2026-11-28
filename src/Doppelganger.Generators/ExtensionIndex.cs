@@ -188,14 +188,15 @@ internal static class ExtensionIndex
 
         var own = new List<ISymbol>(receiver.GetMembers());
         own.AddRange(receiver.AllInterfaces.SelectMany(static i => i.GetMembers()));
-        return [.. found
+        var extensions = found
             .Where(e => !own.Any(m => !m.IsStatic && m.Name == e.Name && (e.IsProperty ? m is IPropertySymbol : m is IMethodSymbol method && SameParameters(method.Parameters, e.Parameters))))
             .GroupBy(static e => (e.IsProperty, e.Name, Signature: e.Signature))
             .SelectMany(static g =>
             {
                 var fewest = g.Min(static e => e.TypeParameterCount);
                 return g.Where(e => e.TypeParameterCount == fewest);
-            })];
+            });
+        return [.. extensions];
     }
 
     // Itself, its interfaces and base types, and object

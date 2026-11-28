@@ -53,13 +53,14 @@ internal static class StaticClassMocks
 
         var source = compilation.Assembly;
         var sourceNames = source.TypeNames;
-        return new([.. classes.Values
+        var referenced = classes.Values
             .Where(info => info is not null
                 && !taken.Contains(info.FullMockName)
                 && !(sourceNames.Contains(info.Name) && source.GetTypeByMetadataName(info.FullName) is not null)
                 && !(sourceNames.Contains(info.MockName) && source.GetTypeByMetadataName(info.FullMockName) is not null))
             .Select(static info => info!)
-            .OrderBy(static info => info.FullMockName, StringComparer.Ordinal)]);
+            .OrderBy(static info => info.FullMockName, StringComparer.Ordinal);
+        return new([.. referenced]);
     }
 
     // Mock classes aren't in the compilation the generator sees, so the name doesn't bind; if it does, it's something

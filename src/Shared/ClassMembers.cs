@@ -83,9 +83,9 @@ internal static class ClassMembers
             return member.IsAbstract ? ClassMemberKind.Inaccessible : null;
         }
 
-        return IsMockable(member, within) ? ClassMemberKind.Mockable
-            : member.IsAbstract ? ClassMemberKind.Required
-            : null;
+        return IsMockable(member, within)
+            ? ClassMemberKind.Mockable
+            : member.IsAbstract ? ClassMemberKind.Required : null;
     }
 
     // The prologue boxes arguments and passes the instance, so skip generics (type arguments unknown), by-ref
