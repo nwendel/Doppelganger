@@ -88,43 +88,54 @@ Neither scope reaches work that doesn't flow the `ExecutionContext`, such as `Th
 
 ## Extension methods
 
-`[assembly: MockExtensions(typeof(...))]` lets mocks set up and verify the extension methods of a static class, for
-every mocked type they apply to. They read like the mocked type's own members:
+`SetupExtension` and `VerifyExtension` set up and verify the extension methods the code under test calls on a mock's
+`Instance`. They are on every mock, and `VerifyNoOtherCalls` covers both kinds of call:
 
 ```csharp
-[assembly: MockExtensions(typeof(Enumerable))]
-
 var numbers = new Mock<IEnumerable<int>>();
-numbers.Setup(b => b.Any().Returns(true));
-numbers.Setup(b => b.Contains(3).Returns(true));
+numbers.SetupExtension(e => e.Any().Returns(true));
+numbers.SetupExtension(e => e.Contains(3).Returns(true));
 
 new Report(numbers.Instance).Print();
 
-numbers.Verify(b => b.Any(), Times.Once);
+numbers.VerifyExtension(e => e.Any(), Times.Once);
+numbers.VerifyNoOtherCalls();
 ```
+
+There is nothing to declare, and no `using` is needed. `e.` lists every extension method of the referenced assemblies
+that applies to the mocked type: those of the type itself, its interfaces and base classes, such as `Enumerable`'s for
+a `Mock<IList<int>>` through `IEnumerable<int>`. They are generated once the project calls `SetupExtension` or
+`VerifyExtension` for that mocked type, and from then on the list is the same in every file of the project. The test
+project's own extension methods, such as test helpers, aren't included, as for static class mocks.
 
 - An extension method is taken over for the mock's `Instance` only. Called on anything else, such as a real list, it
   runs its real code.
-- As for statics, an extension method is taken over once it has a setup: a loose mock then returns defaults for calls
-  without a matching setup, and a strict mock throws. Before its first setup it runs its real code, which calls the
-  mocked type's own members, such as `GetEnumerator`. `Verify` counts its calls either way, from the mock's creation
-  for the extension methods the test project's lambdas name.
-- `Verify` and `VerifyNoOtherCalls` cover extension calls together with the mocked type's own members. Messages show
-  them as their class's static, such as `Enumerable.Contains<int>(2)`.
+- Messages show extension calls as their class's static, such as `Enumerable.Contains<int>(2)`.
 - Generic extension methods are included when the receiver gives all their type arguments: `Any<TSource>` on a
   `Mock<IList<int>>` is `Any()` with `TSource` as `int`, found through `IEnumerable<int>`. `Cast<TResult>` isn't.
 - Classic `this` extension methods are included, and the instance methods and properties of C# 14 extension blocks.
   Extension properties can be set up for their getter.
-- An extension method doesn't get a setup member when it would make one of the mocked type's members ambiguous: a
-  property and an extension method of the same name, such as `ICollection<int>.Count` and `Enumerable.Count()`, can't
-  both be extension members of the mock, so `Count()` is left out for every `IEnumerable<int>` mock in a project that
-  also mocks an `ICollection<int>`. A mocked type's own method wins over an extension method with the same
-  parameters, as on a real object.
-- Opting in `Enumerable` adds over a hundred overloads (`Where`, `First`, `Sum`, `Max`, ...) to every mock of an
-  `IEnumerable<T>` or a type implementing one, for each element type, so IntelliSense in `Setup` and `Verify` lambdas
-  gets long. Prefer opting in the classes the code under test actually calls.
+- An extension method and a member of the mocked type can have the same name: `e.Count()` is `Enumerable.Count()`, and
+  `b.Count` in `Setup` is `ICollection<int>.Count`. Of two extension methods with the same parameters for different
+  receivers, such as `Enumerable.Any` and `Queryable.Any` on an `IQueryable<int>`, C# picks the more specific one, as
+  on a real object.
+- When two classes have an extension method with the same name and parameters for the same receiver type, the one
+  imported where the project calls `SetupExtension` or `VerifyExtension` for the mocked type gets a setup member. When
+  neither or both are, neither does, and a lambda that names it is reported ([DOPPEL007](diagnostics.md)).
+- Extension methods marked `[EditorBrowsable(EditorBrowsableState.Never)]`, `[Experimental]` or obsolete as an error
+  aren't included, nor are those of classes marked so.
 - Arguments mix values and matchers only when all of them are matchers or none is: extension calls in lambdas aren't
   intercepted for their matcher positions yet.
+
+How extension methods differ from the mock's own members:
+
+| | The mock's own members | Extension methods |
+|---|---|---|
+| Recorded for `Verify` | Every call | Calls of the extension methods that a `SetupExtension` or `VerifyExtension` lambda in the test project names, from the mock's creation |
+| No setup, loose mock | Returns a default | Runs the real method, which calls the mocked type's own members, such as `GetEnumerator` |
+| No setup, strict mock | Throws | Runs the real method |
+| Has a setup, but the call doesn't match it | A default; a strict mock throws | The same |
+| `VerifyNoOtherCalls` | Sees every call | Sees only the calls of named extension methods, and the calls the real method makes on the mocked type's own members |
 
 Not supported: extension methods whose receiver is a type parameter (`this T value`) or a value type, type parameters
 the receiver doesn't give, static extension members, extension operators, `ref`, `out` and `in` parameters and

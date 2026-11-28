@@ -1,4 +1,4 @@
-namespace Doppelganger.Isolation.Tests;
+namespace Doppelganger.Isolation.Target;
 
 public interface IShape
 {

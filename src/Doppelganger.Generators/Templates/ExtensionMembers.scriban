@@ -23,10 +23,10 @@ end
 
 namespace Doppelganger
 {
-    /// <summary>The extension methods for <see cref="{{ receiver_name }}"/>{{ construction }} that [assembly: MockExtensions(...)] declares, for Setup and Verify lambdas.</summary>
+    /// <summary>The extension methods of the referenced assemblies for <see cref="{{ receiver_name }}"/>{{ construction }}, for SetupExtension and VerifyExtension lambdas.</summary>
     internal static class {{ class_name }}
     {
-        extension(global::Doppelganger.IMockedMembers<{{ receiver_type }}> __members)
+        extension(global::Doppelganger.IMockedExtensions<{{ receiver_type }}> __extensions)
         {
 {{~ for member in members ~}}
 {{~ if !for.first ~}}
@@ -46,9 +46,9 @@ namespace Doppelganger
     end
 ~}}
             public {{ setup }} {{ member.name }}({{ declarations member.parameters }})
-                => global::Doppelganger.Generated.ExtensionMockSupport.{{ support }}(__members, new {{ member.delegate }}({{ member.method }}), global::Doppelganger.Generated.ResultKind.{{ member.result_kind }}{{ pass_on member.member member.parameters }});
+                => global::Doppelganger.Generated.ExtensionMockSupport.{{ support }}(__extensions, new {{ member.delegate }}({{ member.method }}), global::Doppelganger.Generated.ResultKind.{{ member.result_kind }}{{ pass_on member.member member.parameters }});
 {{~ else ~}}
-            public global::Doppelganger.ISetup<{{ member.type }}, global::System.Func<{{ member.type }}>, global::System.Action, global::System.Func<global::System.Exception>> {{ member.name }} => global::Doppelganger.Generated.ExtensionMockSupport.PropertyGetter<{{ receiver_type }}, {{ member.type }}>(__members, new {{ member.delegate }}({{ member.method }}));
+            public global::Doppelganger.ISetup<{{ member.type }}, global::System.Func<{{ member.type }}>, global::System.Action, global::System.Func<global::System.Exception>> {{ member.name }} => global::Doppelganger.Generated.ExtensionMockSupport.PropertyGetter<{{ receiver_type }}, {{ member.type }}>(__extensions, new {{ member.delegate }}({{ member.method }}));
 {{~ end ~}}
 {{~ if member.oblivious ~}}
 #nullable enable annotations

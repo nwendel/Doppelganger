@@ -1,8 +1,8 @@
-namespace Doppelganger.Isolation.Tests;
+namespace Doppelganger.Isolation.Target.Shapes;
 
 /// <summary>
-/// A classic extension method and a C# 14 extension block, which <c>[assembly: MockExtensions]</c> lets mocks of
-/// <see cref="IShape"/> set up.
+/// A classic extension method and a C# 14 extension block, which mocks of <see cref="IShape"/> can set up. The tests
+/// don't import this namespace: only <see cref="ShapeReport"/>, the code under test, calls them.
 /// </summary>
 public static class ShapeExtensions
 {

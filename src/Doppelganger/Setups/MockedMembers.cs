@@ -15,6 +15,11 @@ internal abstract class MockedMembers(MockCore core, object instance)
 
     public object? Last { get; private set; }
 
+    /// <summary>
+    /// A lambda of the kind this state is passed to, for messages.
+    /// </summary>
+    public virtual string Example => "b => b.Add(1, 2).Returns(3)";
+
     public T Add<T>(T member)
         where T : class
     {
@@ -30,7 +35,7 @@ internal abstract class MockedMembers(MockCore core, object instance)
     {
         if (Count != 1 || returned is not CallSetup call || !ReferenceEquals(call.Root, Last))
         {
-            throw new MockException($"The lambda passed to {method} must make one call on the mock and return it, such as b => b.Add(1, 2).Returns(3).");
+            throw new MockException($"The lambda passed to {method} must make one call on the mock and return it, such as {Example}.");
         }
 
         return call;

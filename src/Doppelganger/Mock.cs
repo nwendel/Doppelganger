@@ -67,6 +67,11 @@ public sealed class Mock<T>
     public T Instance { get; }
 
     /// <summary>
+    /// The mock's state, for Doppelganger.Isolation's <c>SetupExtension</c> and <c>VerifyExtension</c>.
+    /// </summary>
+    internal MockCore Core => _core;
+
+    /// <summary>
     /// Sets up one member of the mock, such as <c>Setup(b => b.Add(1, Any&lt;int&gt;()).Returns(3))</c>.
     /// The lambda must return a complete setup: members that return a value need <c>Returns</c>, <c>ReturnsUsing</c> or <c>Throws</c>.
     /// The latest setup that matches a call wins.
@@ -108,9 +113,10 @@ public sealed class Mock<T>
     }
 
     /// <summary>
-    /// Runs a <c>Setup</c> or <c>Verify</c> lambda. Every matcher it makes must be an argument of the call it makes.
+    /// Runs a <c>Setup</c> or <c>Verify</c> lambda, or Doppelganger.Isolation's <c>SetupExtension</c> or
+    /// <c>VerifyExtension</c> lambda. Every matcher it makes must be an argument of the call it makes.
     /// </summary>
-    private static TResult Run<TMembers, TResult>(Func<TMembers, TResult> lambda, TMembers members, string method)
+    internal static TResult Run<TMembers, TResult>(Func<TMembers, TResult> lambda, TMembers members, string method)
     {
         MatcherCapture.Clear();
         try

@@ -170,7 +170,7 @@ internal static class StaticClassMocks
     }
 
     // The assemblies of the references visible in the global namespace: one with only extern aliases isn't
-    private static IEnumerable<IAssemblySymbol> GetReferencedAssemblies(Compilation compilation)
+    internal static IEnumerable<IAssemblySymbol> GetReferencedAssemblies(Compilation compilation)
     {
         var seen = new HashSet<IAssemblySymbol>(SymbolEqualityComparer.Default);
         foreach (var reference in compilation.References)
@@ -191,7 +191,7 @@ internal static class StaticClassMocks
             : _cache.GetValue(assembly, a => AssemblyIndex.Read(a, compilation, internals: false));
 
     // The names of the namespace and class can be written in C#: no keywords and no metadata names
-    private static bool IsWritable(INamedTypeSymbol type)
+    internal static bool IsWritable(INamedTypeSymbol type)
     {
         if (type.MetadataName != type.Name || !IsIdentifier(type.Name))
         {
@@ -212,21 +212,24 @@ internal static class StaticClassMocks
     private static bool IsIdentifier(string name) => SyntaxFacts.IsValidIdentifier(name) && SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None;
 
     // Naming an experimental type is an error unless the project opts in
-    private static bool IsExperimental(INamedTypeSymbol type)
-        => HasExperimental(type.GetAttributes()) || HasExperimental(type.ContainingAssembly.GetAttributes()) || HasExperimental(type.ContainingModule.GetAttributes());
+    internal static bool IsExperimental(INamedTypeSymbol type)
+        => HasExperimental(type) || HasExperimental(type.ContainingAssembly.GetAttributes()) || HasExperimental(type.ContainingModule.GetAttributes());
+
+    // Using a member marked experimental is an error unless the project opts in
+    internal static bool HasExperimental(ISymbol symbol) => HasExperimental(symbol.GetAttributes());
 
     private static bool HasExperimental(ImmutableArray<AttributeData> attributes)
         => attributes.Any(static a => a.AttributeClass?.ToDisplayString() == "System.Diagnostics.CodeAnalysis.ExperimentalAttribute");
 
-    // Naming a type marked [Obsolete(..., true)] doesn't compile, even with warnings off
-    private static bool IsObsoleteError(INamedTypeSymbol type)
-        => type.GetAttributes().Any(static a => a.AttributeClass?.ToDisplayString() == "System.ObsoleteAttribute"
+    // Naming a type or member marked [Obsolete(..., true)] doesn't compile, even with warnings off
+    internal static bool IsObsoleteError(ISymbol symbol)
+        => symbol.GetAttributes().Any(static a => a.AttributeClass?.ToDisplayString() == "System.ObsoleteAttribute"
             && a.ConstructorArguments.Length == 2 && a.ConstructorArguments[1].Value is true);
 
     // [EditorBrowsable(EditorBrowsableState.Never)] marks plumbing, such as Doppelganger.Generated.MockSupport, whose mock
     // class would only clutter completion
-    private static bool IsHidden(INamedTypeSymbol type)
-        => type.GetAttributes().Any(static a => a.AttributeClass?.ToDisplayString() == "System.ComponentModel.EditorBrowsableAttribute"
+    internal static bool IsHidden(ISymbol symbol)
+        => symbol.GetAttributes().Any(static a => a.AttributeClass?.ToDisplayString() == "System.ComponentModel.EditorBrowsableAttribute"
             && a.ConstructorArguments is [{ Value: _editorBrowsableNever }]);
 
     // A class of only extension methods, classic or in extension blocks, has nothing to mock on its own. Whether a member

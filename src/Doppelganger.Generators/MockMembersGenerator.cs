@@ -10,7 +10,8 @@ namespace Doppelganger.Generators;
 /// <c>IMockedMembers&lt;T&gt;</c> for the lambdas passed to <c>Setup</c> and <c>Verify</c>, and without the isolation
 /// package, a class's constructors on <c>IMockConstructors&lt;T&gt;</c>. With the isolation package, also generates a
 /// mock class for every static class of the references, such as <c>System.IO.FileStaticMock</c>, and the setup members
-/// of those the project names.
+/// of those the project names, and for every type the project calls <c>SetupExtension</c> or <c>VerifyExtension</c> on,
+/// the setup members of the extension methods that apply to it on <c>IMockedExtensions&lt;T&gt;</c>.
 /// </summary>
 [Generator]
 public sealed class MockMembersGenerator : IIncrementalGenerator
@@ -42,6 +43,12 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
     /// per source.
     /// </summary>
     public const string ExtensionMembersStep = "ExtensionMembers";
+
+    /// <summary>
+    /// The tracking name of the step that finds the calls of <c>SetupExtension</c> and <c>VerifyExtension</c>, each
+    /// giving the extensions of its mocked type.
+    /// </summary>
+    public const string ExtensionUsesStep = "ExtensionUses";
 
     private const string _mockName = "Doppelganger.Mock<T>";
     private const string _staticMockName = "Doppelganger.StaticMock<T>";
@@ -148,46 +155,56 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
             }
         });
 
-        // The extension methods [assembly: MockExtensions(typeof(Enumerable))] declares, for every mocked type they apply
-        // to, and the registration of those that lambdas name. Whether an extension clashes with a mocked type's own
-        // members depends on all mocked types, and the attributes on the compilation's assembly, so this runs on both
-        var mocked = context.SyntaxProvider
+        // The extension methods of every mocked type the project calls SetupExtension or VerifyExtension on, as in
+        // numbers.SetupExtension(e => e.Any().Returns(true)), from the referenced assemblies (see ExtensionIndex). A call
+        // only gives the mocked type's extensions, which are kept across compilations while the references don't change,
+        // and of duplicates, those in scope at the call
+        var extensionUses = context.SyntaxProvider
             .CreateSyntaxProvider(
-                predicate: static (node, _) => node is GenericNameSyntax { TypeArgumentList.Arguments.Count: 1 },
-                transform: static (context, cancellationToken) => GetMocked(context.SemanticModel.GetSymbolInfo(context.Node, cancellationToken).Symbol) as INamedTypeSymbol)
-            .Where(static m => m is not null)
+                predicate: static (node, _) => node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "SetupExtension" or "VerifyExtension" } },
+                transform: static (context, cancellationToken) => ExtensionMembersEmitter.GetUse(context, cancellationToken))
+            .Where(static u => u is not null)
+            .WithTrackingName(ExtensionUsesStep)
             .Collect();
 
-        var namedExtensions = context.SyntaxProvider
-            .CreateSyntaxProvider(
-                predicate: static (node, _) => node is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax } && node.Ancestors().Any(static a => a is LambdaExpressionSyntax),
-                transform: static (context, cancellationToken) => GetNamedExtension(context, cancellationToken))
-            .Where(static n => n is not null)
-            .Collect();
-
-        var extensions = mocked.Combine(namedExtensions).Combine(context.CompilationProvider)
-            .Select(static (input, _) => ExtensionMembersEmitter.Emit(input.Left.Left.Select(static m => m!), input.Left.Right.Select(static n => n!.Value), input.Right));
-
-        // Worked out again for every compilation, but each receiver's source is only rendered again when it changes
+        // Put together for every compilation, but each receiver's source is only rendered again when it changes
+        var extensions = extensionUses.Select(static (uses, _) => ExtensionMembersEmitter.Resolve(uses!));
         var extensionMembers = extensions
-            .SelectMany(static (sources, _) => sources.Receivers.Items)
-            .Select(static (source, _) => source.Render())
+            .SelectMany(static (resolved, _) => resolved.Receivers.Items)
+            .Select(static (receiver, _) => receiver.Source.Render())
             .WithTrackingName(ExtensionMembersStep)
-            .Collect()
-            .Combine(extensions.Select(static (sources, _) => sources.Registration));
+            .Collect();
 
         context.RegisterSourceOutput(extensionMembers, static (context, sources) =>
         {
-            foreach (var source in sources.Left)
+            foreach (var source in sources)
             {
                 context.AddSource(source.HintName, source.Text);
             }
+        });
 
-            if (sources.Right is { } registration)
+        // The extensions named in SetupExtension and VerifyExtension lambdas, as e.Any, which a mock records from its
+        // creation. Where they are named only matters for reporting duplicates, so the registration doesn't depend on it
+        var namedExtensions = context.SyntaxProvider
+            .CreateSyntaxProvider(
+                predicate: static (node, _) => node is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax } && node.Ancestors().Any(static a => a is LambdaExpressionSyntax),
+                transform: static (context, cancellationToken) => ExtensionMembersEmitter.GetNamed(context, cancellationToken))
+            .Where(static n => n is not null)
+            .Collect();
+
+        var registration = extensions
+            .Combine(namedExtensions.Select(static (named, _) => new EquatableArray<ExtensionMembersEmitter.NamedUse>([.. named.Select(static n => new ExtensionMembersEmitter.NamedUse(n!.Set, n.Name)).Distinct()])))
+            .Select(static (input, _) => ExtensionMembersEmitter.EmitRegistration(input.Left, input.Right));
+
+        context.RegisterSourceOutput(registration, static (context, registration) =>
+        {
+            if (registration is not null)
             {
                 context.AddSource(registration.HintName, registration.Text);
             }
         });
+
+        context.RegisterSourceOutput(extensions.Combine(namedExtensions), static (context, input) => ExtensionMembersEmitter.ReportAmbiguities(context, input.Left, input.Right!));
     }
 
     // The type and member name of s.Name on IStaticMembers<T>, or on the members of a mock class generated for a static
@@ -286,16 +303,6 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
                 && method.OriginalDefinition.GetAttributes().Any(static a => a.AttributeClass?.ToDisplayString() == "Simulacra.SimulacrumGeneratorAttribute") => returned,
         _ => null,
     };
-
-    // The mocked type of the lambda receiver in b.Name, where b is IMockedMembers<T>, which may name a mocked extension
-    private static (INamedTypeSymbol Mocked, string Name)? GetNamedExtension(GeneratorSyntaxContext context, CancellationToken cancellationToken)
-    {
-        var access = (MemberAccessExpressionSyntax)context.Node;
-        return context.SemanticModel.GetTypeInfo(access.Expression, cancellationToken).Type is INamedTypeSymbol { TypeArguments: [INamedTypeSymbol mocked] } receiver
-            && receiver.OriginalDefinition.ToDisplayString() == "Doppelganger.IMockedMembers<T>"
-            ? (mocked, access.Name.Identifier.ValueText)
-            : null;
-    }
 
     private static bool ContainsTypeParameter(ITypeSymbol type) => type switch
     {

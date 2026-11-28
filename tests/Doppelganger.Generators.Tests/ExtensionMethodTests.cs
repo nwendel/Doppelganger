@@ -1,0 +1,305 @@
+using Microsoft.CodeAnalysis;
+
+namespace Doppelganger.Generators.Tests;
+
+/// <summary>
+/// The setup members of extension methods on <c>IMockedExtensions&lt;T&gt;</c>, generated for the types the project calls
+/// <c>SetupExtension</c> or <c>VerifyExtension</c> on, from every extension method of the referenced assemblies that
+/// applies to them, whether a <c>using</c> brings it into scope or not.
+/// </summary>
+public class ExtensionMethodTests
+{
+    // The code under test, with its extension methods in a namespace the tests don't import
+    private const string _library = """
+        using System.ComponentModel;
+        using System.Diagnostics.CodeAnalysis;
+        using System.Threading.Tasks;
+
+        namespace Library
+        {
+            public interface IShape
+            {
+                string Name { get; }
+
+                string Describe(int width);
+            }
+
+            public interface ISequence<T>
+            {
+            }
+
+            public interface IBag<T> : ISequence<T>
+            {
+                int Count { get; }
+            }
+        }
+
+        namespace Library.Extensions
+        {
+            public static class SequenceExtensions
+            {
+                // TSource comes from the receiver: IsEmpty() on every ISequence<int>, through IBag<int>
+                public static bool IsEmpty<TSource>(this ISequence<TSource> source) => true;
+                public static TSource FirstOr<TSource>(this ISequence<TSource> source, TSource fallback) => fallback;
+                public static Task<int> CountAsync<TSource>(this ISequence<TSource> source) => Task.FromResult(0);
+                public static void Clear<TSource>(this ISequence<TSource> source) { }
+
+                // Kept beside IBag<int>.Count: e.Count() and b.Count are on different receivers
+                public static int Count<TSource>(this ISequence<TSource> source) => 0;
+
+                // The non-generic one is kept, as C# prefers it
+                public static int Sum(this ISequence<int> source) => 0;
+                public static int Sum<TSource>(this ISequence<TSource> source) => 0;
+
+                // Left out: TResult isn't given by the receiver, a ref parameter, a receiver that is a type parameter, a
+                // constraint int doesn't satisfy, hidden, experimental, obsolete as an error, internal
+                public static ISequence<TResult> Cast<TResult>(this ISequence<object> source) => null!;
+                public static void Fill<TSource>(this ISequence<TSource> source, ref TSource value) { }
+                public static T Self<T>(this T value) => value;
+                public static TShape Widest<TShape>(this ISequence<TShape> source) where TShape : IShape => default!;
+                [EditorBrowsable(EditorBrowsableState.Never)] public static int Hidden<TSource>(this ISequence<TSource> source) => 0;
+                [Experimental("LIB001")] public static int Preview<TSource>(this ISequence<TSource> source) => 0;
+                [System.Obsolete("Gone", true)] public static int Gone<TSource>(this ISequence<TSource> source) => 0;
+                internal static int Internal<TSource>(this ISequence<TSource> source) => 0;
+            }
+
+            public static class ShapeExtensions
+            {
+                public static string Describe(this IShape shape, string prefix = "a") => prefix;
+
+                // Left out: IShape.Describe(int) has the same signature
+                public static string Describe(this IShape shape, int width) => "";
+
+                extension(IShape shape)
+                {
+                    public string Label => shape.Name;
+
+                    public double Scaled(double factor) => factor;
+
+                    // Left out: static
+                    public static IShape Unit => null!;
+                }
+
+                extension<TSource>(ISequence<TSource> source)
+                {
+                    public bool None => true;
+
+                    // Left out: TResult isn't given by the receiver
+                    public TResult Fold<TResult>(TResult seed) => seed;
+                }
+            }
+
+            // Left out, with all their members
+            [EditorBrowsable(EditorBrowsableState.Never)]
+            public static class HiddenExtensions
+            {
+                public static int Secret(this IShape shape) => 0;
+            }
+
+            [Experimental("LIB002")]
+            public static class PreviewExtensions
+            {
+                public static int Early(this IShape shape) => 0;
+            }
+        }
+        """;
+
+    // Two libraries with an extension method of the same name and parameters for IShape
+    private const string _duplicates = """
+        namespace Library.First
+        {
+            public static class Extensions
+            {
+                public static string Tag(this Library.IShape shape) => "first";
+            }
+        }
+
+        namespace Library.Second
+        {
+            public static class Extensions
+            {
+                public static string Tag(this Library.IShape shape) => "second";
+            }
+        }
+        """;
+
+    private static readonly MetadataReference _libraryReference = GeneratorRunner.CompileLibrary(_library);
+
+    [Fact]
+    public Task Extension_methods_of_the_referenced_assemblies_get_setup_members_on_use()
+        => Verify(GeneratorRunner.RunIsolated(
+            """
+            using Doppelganger;
+            using Library;
+            using static Doppelganger.Arguments;
+
+            namespace Tests
+            {
+                public static class Usage
+                {
+                    public static void Run()
+                    {
+                        var bag = new Mock<IBag<int>>();
+                        bag.Setup(b => b.Count.Returns(2));
+                        bag.SetupExtension(e => e.IsEmpty().Returns(true));
+                        bag.SetupExtension(e => e.Count().Returns(3));
+                        bag.SetupExtension(e => e.None.Returns(false));
+                        bag.SetupExtension(e => e.CountAsync().Returns(3));
+
+                        var shape = new Mock<IShape>();
+                        shape.SetupExtension(e => e.Label.Returns("label"));
+                        shape.Setup(b => b.Describe(1).Returns("own"));
+                        shape.VerifyExtension(e => e.Scaled(Any<double>()), Times.Once);
+                    }
+                }
+            }
+            """,
+            _libraryReference))
+            .IgnoreGeneratedResult(static r => r.HintName is MockMembersGenerator.ReferencedStaticClassMocksHintName or "objectMockExtensions.g.cs");
+
+    [Fact]
+    public void Mocked_types_without_SetupExtension_or_VerifyExtension_get_no_extension_members()
+    {
+        var sources = GeneratorRunner.RunIsolatedSources(
+            """
+            using Doppelganger;
+            using Library;
+
+            namespace Tests;
+
+            public static class Usage
+            {
+                public static void Run()
+                {
+                    var bag = new Mock<IBag<int>>();
+                    bag.Setup(b => b.Count.Returns(2));
+                }
+            }
+            """,
+            _libraryReference);
+
+        Assert.DoesNotContain(sources.Keys, static k => k.EndsWith("MockExtensions.g.cs", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Extension_members_are_generated_while_the_lambda_is_still_being_written()
+    {
+        // What makes completion work on the first SetupExtension for a mocked type
+        var compilation = GeneratorRunner.CreateCompilation(
+            """
+            using Doppelganger;
+            using Library;
+
+            namespace Tests;
+
+            public static class Usage
+            {
+                public static void Run()
+                {
+                    var bag = new Mock<IBag<int>>();
+                    bag.SetupExtension(e => e.
+                }
+            }
+            """,
+            isolation: true,
+            _libraryReference);
+
+        var result = GeneratorRunner.CreateDriver().RunGenerators(compilation, TestContext.Current.CancellationToken).GetRunResult().Results.Single();
+
+        var source = Assert.Single(result.GeneratedSources, static s => s.HintName == "Library_ISequence_1_intMockExtensions.g.cs");
+        Assert.Contains(" IsEmpty()", source.SourceText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Of_two_duplicate_extension_methods_the_one_in_scope_gets_a_setup_member()
+    {
+        var sources = GeneratorRunner.RunIsolatedSources(
+            """
+            using Doppelganger;
+            using Library;
+            using Library.First;
+
+            namespace Tests;
+
+            public static class Usage
+            {
+                public static void Run()
+                {
+                    var shape = new Mock<IShape>();
+                    shape.SetupExtension(e => e.Tag().Returns("tag"));
+                }
+            }
+            """,
+            _libraryReference,
+            GeneratorRunner.CompileLibrary(_duplicates, "Duplicates", _libraryReference));
+
+        var members = sources["Library_IShapeMockExtensions.g.cs"];
+        Assert.Contains("global::Library.First.Extensions.Tag", members, StringComparison.Ordinal);
+        Assert.DoesNotContain("global::Library.Second.Extensions.Tag", members, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Duplicate_extension_methods_that_no_using_decides_between_get_no_setup_member_and_are_reported()
+    {
+        var compilation = GeneratorRunner.CreateCompilation(
+            """
+            using Doppelganger;
+            using Library;
+
+            namespace Tests;
+
+            public static class Usage
+            {
+                public static void Run()
+                {
+                    var shape = new Mock<IShape>();
+                    shape.SetupExtension(e => e.Tag().Returns("tag"));
+                    shape.SetupExtension(e => e.Label.Returns("label"));
+                }
+            }
+            """,
+            isolation: true,
+            _libraryReference,
+            GeneratorRunner.CompileLibrary(_duplicates, "Duplicates", _libraryReference));
+
+        GeneratorRunner.CreateDriver().RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics, TestContext.Current.CancellationToken);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("DOPPEL007", diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
+        Assert.Equal("Tag has no setup member: Library.First.Extensions and Library.Second.Extensions each have a Tag with the same parameters for Library.IShape; import the namespace of the one the code under test calls where SetupExtension or VerifyExtension is called", diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(10, diagnostic.Location.GetLineSpan().StartLinePosition.Line);
+
+        // The rest of the receiver's extensions are generated, and the call of the missing member doesn't compile
+        var members = output.SyntaxTrees.Single(static t => t.FilePath.EndsWith("Library_IShapeMockExtensions.g.cs", StringComparison.Ordinal)).ToString();
+        Assert.Contains(" Label ", members, StringComparison.Ordinal);
+        Assert.DoesNotContain("Tag", members, StringComparison.Ordinal);
+        Assert.Contains(output.GetDiagnostics(TestContext.Current.CancellationToken), static d => d.Id == "CS1061");
+    }
+
+    [Fact]
+    public void A_mocked_type_with_type_parameters_gets_no_extension_members()
+    {
+        var compilation = GeneratorRunner.CreateCompilation(
+            """
+            using Doppelganger;
+            using Library;
+
+            namespace Tests;
+
+            public static class Usage
+            {
+                public static void Run<T>(Mock<ISequence<T>> sequence)
+                {
+                    sequence.VerifyExtension(e => e.IsEmpty(), Times.Once);
+                }
+            }
+            """,
+            isolation: true,
+            _libraryReference);
+
+        var result = GeneratorRunner.CreateDriver().RunGenerators(compilation, TestContext.Current.CancellationToken).GetRunResult().Results.Single();
+
+        Assert.DoesNotContain(result.GeneratedSources, static s => s.HintName.EndsWith("MockExtensions.g.cs", StringComparison.Ordinal));
+    }
+}

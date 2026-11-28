@@ -6,8 +6,8 @@ Doppelganger reports mistakes at compile time where it can.
 
 | Rule | Severity | Description |
 |---|---|---|
-| `DOPPEL001` | Error | A `Setup` or `Verify` lambda isn't an inline expression lambda. |
-| `DOPPEL002` | Warning | A matcher (`Any`, `Not`, `Out`) is used outside the arguments of the call in a `Setup` or `Verify` lambda. |
+| `DOPPEL001` | Error | A `Setup` or `Verify` lambda, or a `SetupExtension` or `VerifyExtension` lambda, isn't an inline expression lambda. |
+| `DOPPEL002` | Warning | A matcher (`Any`, `Not`, `Out`) is used outside the arguments of the call in a `Setup`, `Verify`, `SetupExtension` or `VerifyExtension` lambda. |
 
 ```csharp
 mock.Setup(b => { return b.Add(1, 2).Returns(3); });   // DOPPEL001
@@ -49,6 +49,23 @@ A static mock replaces statics for its whole async flow until it is disposed, so
 var clock = new StaticMock<DateTime>();          // DOPPEL005
 using var clock = new StaticMock<DateTime>();    // fine
 ```
+
+## Extension methods
+
+`SetupExtension` and `VerifyExtension` lambdas get the extension methods of every referenced assembly, whether a
+`using` imports them or not. Two classes can have an extension method with the same name and parameters for the same
+receiver type, which would make the setup member ambiguous.
+
+| Rule | Severity | Description |
+|---|---|---|
+| `DOPPEL007` | Warning | A `SetupExtension` or `VerifyExtension` lambda names an extension method that got no setup member, because two classes have one with that name and the same parameters, and neither or both are imported where the project calls `SetupExtension` or `VerifyExtension` for the mocked type. The message names both classes. |
+
+```csharp
+shape.SetupExtension(e => e.Tag().Returns("a"));    // CS1061, and DOPPEL007: First.Extensions and Second.Extensions each have a Tag
+```
+
+Import the namespace of the one the code under test calls in the test file (`using Library.First;`). `DOPPEL007`
+comes from the source generator, which knows which extension methods got a setup member.
 
 ## Mock creation
 

@@ -7,9 +7,10 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace Doppelganger.Analyzers;
 
 /// <summary>
-/// Reports <c>Setup</c> and <c>Verify</c> lambdas that could make more than one call on the mock's members, and matchers
-/// from <c>Arguments</c> used outside those lambdas, and <c>StaticMock&lt;T&gt;</c> of a static class, which has a generated
-/// mock class instead. Everything else about a setup is checked by its types.
+/// Reports <c>Setup</c> and <c>Verify</c> lambdas, and those of Doppelganger.Isolation's <c>SetupExtension</c> and
+/// <c>VerifyExtension</c>, that could make more than one call on the mock's members, and matchers from <c>Arguments</c>
+/// used outside those lambdas, and <c>StaticMock&lt;T&gt;</c> of a static class, which has a generated mock class instead.
+/// Everything else about a setup is checked by its types.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
@@ -50,7 +51,7 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        if (invocation.Expression is not MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Setup" or "Verify" }
+        if (invocation.Expression is not MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Setup" or "Verify" or "SetupExtension" or "VerifyExtension" }
             || !IsSetupOrVerify(context, invocation, out var method))
         {
             return;
@@ -149,7 +150,7 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
     private static bool IsMemberReceiver(ITypeSymbol? type)
         => type is INamedTypeSymbol named
             && new[] { named }.Concat(named.AllInterfaces).Any(static t => t.ContainingNamespace?.ToDisplayString() == "Doppelganger"
-                && t.Name is "IMockedMembers" or "IStaticMembers" or "IStaticClassMembers" or "IHttpRequests" or "IPropertySetter" or "IIndexerSetter");
+                && t.Name is "IMockedMembers" or "IMockedExtensions" or "IStaticMembers" or "IStaticClassMembers" or "IHttpRequests" or "IPropertySetter" or "IIndexerSetter");
 
     private static bool IsFailedSetupOrVerify(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation)
     {
@@ -158,14 +159,22 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
     }
 
     private static bool IsSetupOrVerifyMethod(IMethodSymbol method)
-        => method.Name is "Setup" or "Verify" && IsMock(method.ContainingType);
+        => method.Name is "Setup" or "Verify" or "SetupExtension" or "VerifyExtension" && IsMock(GetMockType(method));
+
+    // The type a method is called on: for Doppelganger.Isolation's SetupExtension and VerifyExtension, C# 14 extension
+    // members of Mock<T>, the type their extension block extends
+    private static INamedTypeSymbol? GetMockType(IMethodSymbol method) => method switch
+    {
+        { ContainingType: { IsExtension: true, ExtensionParameter.Type: INamedTypeSymbol receiver } } => receiver,
+        { MethodKind: MethodKind.ReducedExtension, ReceiverType: INamedTypeSymbol receiver } => receiver,
+        _ => method.ContainingType,
+    };
 
     private static bool IsSetupOrVerify(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation, out IMethodSymbol method)
     {
         method = null!;
         if (context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken).Symbol is not IMethodSymbol symbol
-            || symbol.Name is not ("Setup" or "Verify")
-            || !IsMock(symbol.ContainingType))
+            || !IsSetupOrVerifyMethod(symbol))
         {
             return false;
         }

@@ -479,6 +479,86 @@ Rejected for static classes (2026-11-05 to 2026-11-08):
 `using` is needed in every variant: statics are process-wide, so the mock must end its scope; relying on each test
 having its own ExecutionContext doesn't hold for synchronous tests.
 
+### Extension methods (decided 2026-11-27)
+
+Extension methods called on a mock's `Instance` are set up and verified through two methods on every `Mock<T>`, C# 14
+extension members in Doppelganger.Isolation (they need the profiler):
+
+```csharp
+var numbers = new Mock<IEnumerable<int>>();
+numbers.SetupExtension(e => e.Any().Returns(true));
+numbers.VerifyExtension(e => e.Any(), Times.Once);
+numbers.VerifyNoOtherCalls();          // one method for the mock's own members and its extension calls
+```
+
+`e` is an `IMockedExtensions<out T>`. Its setup members are generated on use: once the project calls `SetupExtension`
+or `VerifyExtension` on a `Mock<T>` (the receiver is bound, so an unfinished `numbers.SetupExtension(e => e.` already
+has them, which is what makes completion work the first time), the generator emits a setup member for every extension
+method of the referenced assemblies that applies to `T`, one C# 14 extension block per receiver type on
+`IMockedExtensions<TReceiver>`. Covariance makes a `Mock<IList<int>>` see the `IEnumerable<int>` block, and where two
+receivers have the same signature (`Enumerable.Any` and `Queryable.Any` on `IQueryable<int>`) C# picks the more
+specific, as on a real object. The runtime is unchanged from the attribute version: an extension method is intercepted
+for the mock's instance only, taken over once it has a setup, and the ones the project's lambdas name are recorded from
+the mock's creation.
+
+**Changed 2026-11-27:** extension methods were first declared with `[assembly: MockExtensions(typeof(Enumerable))]`,
+which put the setup members on `IMockedMembers<T>` next to the mocked type's own. The attribute is gone, for the same
+reason as `[assembly: StaticMock]`: declarations are what this library exists to avoid. With it went the rule that
+dropped an extension method whose name clashed with a property of some mocked type (`Count()` beside
+`ICollection<int>.Count`): `e.Count()` and `b.Count` are on different receivers. Chosen over:
+- **A `b.Extensions` accessor:** `SetupExtension` is found next to `Setup` in completion, its lambda reads like the real
+  call, and nothing is added to `b.`.
+- **Typing `b.Any()` blind, generated once written:** no completion until the member has been used once.
+- **The extension methods in scope at the call site** (the compiler's lookup with the file's usings, as first built):
+  the test file usually doesn't call the extension method itself, the code under test does, so the `using` it would
+  need looks unused, the IDE greys it out and "remove unused usings" deletes it, which breaks the test. Usings now only
+  break ties between duplicates (below).
+
+How the members are found: each referenced assembly that might contain extension methods is read once for its
+top-level, non-generic, accessible static classes and their extension members, indexed by the definition of their
+receiver type, and kept per assembly symbol like the static class mocks' index (an assembly that gives the project
+its internals is read again per compilation). A receiver type's extensions are worked out from those indexes and kept
+by its name while the compilation's referenced assemblies and name are the same, so an edit doesn't redo them. The
+test project's own extension methods are not included, as for static class mocks.
+
+Duplicates: two classes with an extension method of the same name and parameters for the same receiver type (two
+libraries with `ToHashSet<T>(this IEnumerable<T>)`) would make the member ambiguous. The one imported where the project
+calls `SetupExtension` or `VerifyExtension` for the mocked type wins; when neither or both are, neither is generated,
+and a lambda that names it gets `DOPPEL007` from the generator, naming both classes. Of the same signature with fewer
+type parameters (`Sum(this IEnumerable<int>)` and `Sum<T>(this IEnumerable<T>)`), the one C# prefers is kept.
+
+Measured in Doppelganger.Isolation.Tests, whose 197 references include 195 assemblies that may have extension methods,
+with 1,635 extension members of the kinds that can apply to a mocked type: `IEnumerable<int>` gets 138 setup members,
+136k characters (the extension methods in scope with the project's global usings would be 122, 119k: 1.14 times),
+`IList<string>` 139 (121 in scope), `IQueryable<int>` 230 (214), `string` 147 (126), `Stream` 4 (1) and `HttpClient`
+14 (none in scope: `System.Net.Http.Json` isn't imported, which is the case this rule is for). Every type also gets the
+two extension methods on `object` of the references, `Xunit.Internal.ObjectExtensions` and Simulacra's
+`SimulacrumExtensions`. Reading all referenced assemblies takes about 0.7 s in a fresh process; in the generator, after
+the static class mocks have read the same assemblies, the extension steps together took 38 ms on the first run (60 ms
+with the attribute), then about 60 ms for each further mocked type's first use (4 ms for `HttpClient`) and 1.3 ms on
+later compilations, as the receivers' extensions are kept. An edit doesn't redo them: the extension steps stayed cached
+on every edit, where the attribute version's step ran on every compilation (8 to 16 ms), and the generator's total per
+edit was the same before and after within the machine's noise (134 to 167 ms).
+
+**To investigate: make extension methods behave more like the mock's own members.** Today they differ:
+
+| | The mock's own members | Extension methods |
+|---|---|---|
+| Recorded for `Verify` | Every call | Calls of the extension methods a lambda in the test project names, from the mock's creation |
+| No setup, loose mock | Returns a default | Runs the real method |
+| No setup, strict mock | Throws | Runs the real method |
+| Has a setup, the call doesn't match | A default; strict throws | The same |
+| `VerifyNoOtherCalls` | Sees every call | Sees only the named ones, and the real method's calls to the mocked type's own members |
+
+Candidate directions, not decided:
+- Now that the generator knows every extension method that applies to a mocked type, register all of them, not only
+  the named ones, so every extension call is recorded and `VerifyNoOtherCalls` sees them all. Cost: one profiler hook
+  per extension method per process (over a hundred for `IEnumerable<int>`), each a ReJIT of the method.
+- Whether a strict mock should throw for an extension call without a setup, as for its own members.
+- Make "named" per mock instead of project-wide, so one test's setup can't change what another test's
+  `VerifyNoOtherCalls` reports.
+- Whether the real method's inner calls to the mock's own members (`GetEnumerator` under `Any()`) should count once the
+  extension call itself was recorded, or be hidden behind it.
 ### Spike before committing
 
 Time-boxed, about a week, go/no-go at the end: Silhouette (and Silhouette.IL) on Windows x64, rewrite one

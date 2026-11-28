@@ -21,6 +21,11 @@ public sealed class Mock<T> where T : class
 | `void Verify(Func<IMockedMembers<T>, ICall> call, Times times)` | Checks how many times a call was made. |
 | `void VerifyNoOtherCalls()` | Checks that every call was matched by an earlier `Verify`. |
 | `void Raise(Action<T> subscription, params object?[] arguments)` | Raises an event: `Raise(x => x.Changed += null, args)`. |
+| `void SetupExtension(Func<IMockedExtensions<T>, ICompletedSetup> setup)` | With Isolation: sets up one extension method called on `Instance`. |
+| `void VerifyExtension(Func<IMockedExtensions<T>, ICall> call, Times times)` | With Isolation: checks how many times an extension method was called on `Instance`. |
+
+`SetupExtension` and `VerifyExtension` are C# 14 extension members of `Mock<T>`, in Doppelganger.Isolation's
+`MockExtensions`.
 
 ## MockBehavior
 
@@ -41,6 +46,12 @@ What the `Setup` and `Verify` lambdas get. It has the members of `T`, with the s
 | Property | `b.Name` | `IPropertySetup<TValue>` |
 | Indexer | `b.Indexer(key)` | `IIndexerSetup<...>` |
 | Delegate | `b.Invoke(...)` | `ISetup<...>` or `IVoidSetup<...>` |
+
+## IMockedExtensions&lt;T&gt;
+
+What the `SetupExtension` and `VerifyExtension` lambdas get, with Isolation: every extension method of the referenced
+assemblies that applies to `T`, with its signature after the receiver, set up like the members of `IMockedMembers<T>`.
+See [Isolation](isolation.md#extension-methods).
 
 ## IMockConstructors&lt;T&gt;
 

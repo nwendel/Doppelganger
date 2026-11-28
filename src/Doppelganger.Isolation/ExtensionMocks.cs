@@ -8,12 +8,12 @@ using Simulacra.Isolation;
 namespace Doppelganger;
 
 /// <summary>
-/// The extension methods mocked on the instances of <see cref="Mock{T}"/>, declared with <see cref="MockExtensionsAttribute"/>.
-/// Each extension method is intercepted once, for the rest of the process, and only for its calls whose first argument
-/// is a mock's instance that has it; every other call runs the real code. Such a call is recorded in the mock's core,
-/// with the receiver as the first argument, so <c>Verify</c> and <c>VerifyNoOtherCalls</c> cover it with the mocked
-/// type's own members. As for statics, an extension method is taken over once the mock has a setup for it: before that
-/// it runs its real code, which calls the mocked type's members.
+/// The extension methods mocked on the instances of <see cref="Mock{T}"/>, through <c>SetupExtension</c> and
+/// <c>VerifyExtension</c>. Each extension method is intercepted once, for the rest of the process, and only for its
+/// calls whose first argument is a mock's instance that has it; every other call runs the real code. Such a call is
+/// recorded in the mock's core, with the receiver as the first argument, so <c>VerifyExtension</c> and
+/// <c>VerifyNoOtherCalls</c> cover it with the mocked type's own members. As for statics, an extension method is taken
+/// over once the mock has a setup for it: before that it runs its real code, which calls the mocked type's members.
 /// </summary>
 internal static class ExtensionMocks
 {
@@ -32,9 +32,9 @@ internal static class ExtensionMocks
     private static bool _handling;
 
     /// <summary>
-    /// Registers extension methods that Setup and Verify lambdas name for mocks of <paramref name="receiver"/>, or a
-    /// type that converts to it. Every such mock created from now on records their calls from its creation, so
-    /// <c>Verify</c> sees calls made before any setup.
+    /// Registers extension methods that SetupExtension and VerifyExtension lambdas name for mocks of
+    /// <paramref name="receiver"/>, or a type that converts to it. Every such mock created from now on records their
+    /// calls from its creation, so <c>VerifyExtension</c> sees calls made before any setup.
     /// </summary>
     public static void Register(Type receiver, IEnumerable<MethodInfo> methods)
     {

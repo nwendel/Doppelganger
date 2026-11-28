@@ -30,6 +30,8 @@ public class MockUsageAnalyzerTests
     [InlineData("http.Setup(r => r.Post(Any<string>(), Any<int>(v => v > 1)).Returns(System.Net.HttpStatusCode.OK));")]
     [InlineData("http.Setup(r => r.Send(Any<System.Net.Http.HttpRequestMessage>()).Returns(System.Net.HttpStatusCode.OK));")]
     [InlineData("http.Verify(r => r.Get(Any<string>()), Times.Once);")]
+    [InlineData("var numbers = new Mock<System.Collections.Generic.IEnumerable<int>>(); numbers.SetupExtension(e => e.Contains(Any<int>()).Returns(true));")]
+    [InlineData("var numbers = new Mock<System.Collections.Generic.IEnumerable<int>>(); numbers.VerifyExtension(e => e.Any(Any<Func<int, bool>>()), Times.Once);")]
     public async Task Valid_usage_reports_nothing(string body)
         => Assert.Empty(await AnalyzerRunner.RunAsync(body));
 
@@ -39,6 +41,8 @@ public class MockUsageAnalyzerTests
     [InlineData("Func<IMockedMembers<ICalculator>, ICompletedSetup> setup = b => b.Clear(); mock.Setup(setup);")]
     [InlineData("mock.Verify(c => { c.Clear(); return c.Add(1, 2); }, Times.Once);")]
     [InlineData("http.Setup(r => { return r.Get(\"a\").Returns(System.Net.HttpStatusCode.OK); });")]
+    [InlineData("var numbers = new Mock<System.Collections.Generic.IEnumerable<int>>(); numbers.SetupExtension(e => { return e.Any().Returns(true); });")]
+    [InlineData("var numbers = new Mock<System.Collections.Generic.IEnumerable<int>>(); numbers.VerifyExtension(e => { return e.Any(); }, Times.Once);")]
     public async Task Lambda_not_an_expression(string body)
         => Assert.Equal(["DOPPEL001"], await AnalyzerRunner.RunAsync(body));
 
@@ -71,6 +75,7 @@ public class MockUsageAnalyzerTests
     [InlineData("calculator.TryParse(\"1\", out Out(5));")]
     [InlineData("mock.Setup(b => b.Add(Math.Max(Any<int>(), 1), 1).Returns(1));")]
     [InlineData("http.Setup(r => r.Get(\"a\").Returns(System.Net.HttpStatusCode.OK, Any<int>()));")]
+    [InlineData("var numbers = new Mock<System.Collections.Generic.IEnumerable<int>>(); numbers.SetupExtension(e => e.Contains(1).Returns(Any<bool>()));")]
     public async Task Matcher_outside_a_lambda(string body)
         => Assert.Equal(["DOPPEL002"], await AnalyzerRunner.RunAsync(body));
 

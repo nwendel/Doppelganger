@@ -75,14 +75,15 @@ internal static class GeneratorRunner
         => CSharpGeneratorDriver.Create([new MockMembersGenerator().AsSourceGenerator()], parseOptions: _parseOptions, driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
 
     /// <summary>
-    /// A library of <paramref name="source"/>, compiled and referenced as the code under test would be.
+    /// A library of <paramref name="source"/>, compiled and referenced as the code under test would be, with any further
+    /// <paramref name="references"/>.
     /// </summary>
-    public static PortableExecutableReference CompileLibrary(string source, string name = "Library")
+    public static PortableExecutableReference CompileLibrary(string source, string name = "Library", params MetadataReference[] references)
     {
         var compilation = CSharpCompilation.Create(
             name,
             [Parse(source)],
-            _references,
+            _references.AddRange(references),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var stream = new MemoryStream();
         var emitted = compilation.Emit(stream, cancellationToken: TestContext.Current.CancellationToken);
