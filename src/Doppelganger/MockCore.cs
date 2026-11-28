@@ -8,15 +8,13 @@ using Simulacra.Behaviors;
 
 namespace Doppelganger;
 
-/// <summary>
-/// The state of a mock, and the only behavior in its simulacrum's pipeline. Every call is handled here, in this order:
-/// recorded calls, setups, event subscriptions, then the loose or strict fallback.
-/// </summary>
+// The only behavior in the pipeline. Order: recorded calls, setups, event subscriptions, then the loose/strict
+// fallback.
 internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
 {
     private static readonly DefaultValueBehavior _defaultValues = new();
 
-    // Set while a lambda such as x => x.Name = "a" runs against the mock, to find out which call it makes
+    // Set while a lambda like x => x.Name = "a" runs, to see which call it makes
     [ThreadStatic]
     private static MockCore? _recordingCore;
 
@@ -29,29 +27,17 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
     private readonly Dictionary<PropertyInfo, object?> _propertyValues = [];
     private readonly Dictionary<EventInfo, Delegate?> _handlers = [];
 
-    /// <summary>
-    /// Called with every <see cref="Mock{T}"/>'s core, instance and mocked type once it is created. Doppelganger.Isolation
-    /// sets it, to intercept the extension methods the test project's lambdas name on the new instance.
-    /// </summary>
+    // Set by Doppelganger.Isolation, to intercept the extension methods the test's lambdas name
     public static Action<MockCore, object, Type>? Created { get; set; }
 
     public MockBehavior Behavior { get; } = behavior;
 
-    /// <summary>
-    /// Whether a <c>Setup</c> or <c>Verify</c> lambda is running against this mock.
-    /// </summary>
     public bool IsRecording => _recordingCore == this;
 
-    /// <summary>
-    /// Whether a <c>Setup</c> or <c>Verify</c> lambda is running against any mock on this thread.
-    /// </summary>
     public static bool IsRecordingAny => _recordingCore is not null;
 
     public bool AppliesTo(IMethodInvocation invocation) => true;
 
-    /// <summary>
-    /// Whether the mock has a setup for <paramref name="method"/>, whatever its arguments.
-    /// </summary>
     public bool HasSetupFor(MethodInfo method)
     {
         lock (_lock)
@@ -60,9 +46,6 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
         }
     }
 
-    /// <summary>
-    /// Whether a setup of the mock responds to <paramref name="invocation"/>.
-    /// </summary>
     public bool HasMatchingSetup(IMethodInvocation invocation)
     {
         lock (_lock)
@@ -71,9 +54,7 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
         }
     }
 
-    /// <summary>
-    /// Records a call the mock doesn't respond to, which <see cref="Verify"/> still counts.
-    /// </summary>
+    // For calls the mock doesn't answer, which Verify still counts
     public void AddCall(IMethodInvocation invocation)
     {
         lock (_lock)
@@ -86,7 +67,7 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
     {
         if (_recordingCore == this)
         {
-            // Hand out arguments back unchanged, so recording does not reset the variables a setup reads them from
+            // Leave out/ref arguments unchanged, so recording doesn't reset the variables a setup reads
             _recorded!.Add(invocation);
             return invocation.CreateValueReturn(_defaultValues.Execute(invocation, next).ReturnValue);
         }
@@ -99,7 +80,6 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
             setups = [.. _setups];
         }
 
-        // The latest matching setup wins
         for (var i = setups.Length - 1; i >= 0; i--)
         {
             if (setups[i].Applies(invocation))
@@ -134,18 +114,10 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
         }
     }
 
-    /// <summary>
-    /// Runs <paramref name="action"/> against the mock, which must make exactly one call of the expected
-    /// <paramref name="kind"/>, and returns a matcher for that call. <paramref name="matchers"/> has one matcher per
-    /// parameter; without them, the call's own arguments are matched by equality.
-    /// </summary>
+    // Without matchers, arguments match by equality
     public CallMatcher Record(Action action, CallKind kind, IReadOnlyList<IArgumentMatcher>? matchers)
         => CreateMatcher(RecordInvocation(action, kind), matchers);
 
-    /// <summary>
-    /// Runs <paramref name="action"/> against the mock, which must make exactly one call of the expected
-    /// <paramref name="kind"/>, and returns that call.
-    /// </summary>
     public IMethodInvocation RecordInvocation(Action action, CallKind kind)
     {
         var (previousCore, previousRecorded) = (_recordingCore, _recorded);
@@ -171,11 +143,8 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
         return invocation;
     }
 
-    /// <summary>
-    /// A matcher for <paramref name="invocation"/>. <paramref name="matchers"/> has one matcher per parameter; without
-    /// them, the call's own arguments are matched by equality. An extension method called on a mock's instance gets
-    /// matchers for its parameters after the receiver, which matches the instance it was intercepted for.
-    /// </summary>
+    // Without matchers, arguments match by equality. Extension calls get matchers for the parameters after the
+    // receiver.
     public static CallMatcher CreateMatcher(IMethodInvocation invocation, IReadOnlyList<IArgumentMatcher>? matchers)
     {
         var parameters = invocation.Method.GetParameters();
@@ -190,7 +159,7 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
         {
             var matcher = matchers?[i] ?? new ValueMatcher(invocation.Arguments[i]);
 
-            // out arguments match anything, and a plain value for one is the value a setup assigns
+            // out arguments match anything; a plain value is what the setup assigns
             arguments[i] = !parameters[i].IsOut
                 ? matcher
                 : matcher switch
@@ -249,10 +218,7 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
         }
     }
 
-    /// <summary>
-    /// Verifies that every call was matched by an earlier <see cref="Verify"/>. <paramref name="counts"/> limits the
-    /// calls checked, for a static mock that hears calls to members it never named.
-    /// </summary>
+    // counts limits which calls are checked, for static mocks that see calls to members they never named
     public void VerifyNoOtherCalls(Func<MethodInfo, bool>? counts = null)
     {
         Call[] unverified;
@@ -272,7 +238,7 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
     {
         var @event = Accessors.FindEvent(subscription.Method)!;
 
-        // The sender of an (object sender, ...) event is always the mock, so it is never passed
+        // The sender is always the mock, so it's never passed
         var parameters = @event.EventHandlerType!.GetMethod("Invoke")!.GetParameters();
         var hasSender = parameters.Length > 0 && parameters[0].ParameterType == typeof(object);
         var expected = hasSender ? parameters.Length - 1 : parameters.Length;

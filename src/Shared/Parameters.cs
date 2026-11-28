@@ -5,19 +5,13 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace SourceGeneration;
 
-/// <summary>
-/// Formats parameter default values and nullability for generated signatures. Shared by the Simulacra and Doppelganger
-/// generators, which compile this file in.
-/// </summary>
+// Compiled into both generators
 internal static class Parameters
 {
     private static readonly SymbolDisplayFormat _typeFormat = SymbolDisplayFormat.FullyQualifiedFormat;
 
-    /// <summary>
-    /// The default value of each parameter as C#, or null for a parameter that must be passed. Only a run of trailing
-    /// parameters can be optional, so a default that C# cannot express also makes the parameters before it required.
-    /// <paramref name="paramsDefault"/> is the value an omitted <c>params</c> parameter gets, or null to keep it required.
-    /// </summary>
+    // Only trailing parameters can be optional, so a default C# can't express makes the ones before it required too.
+    // paramsDefault null keeps params required.
     public static string?[] GetDefaults(ImmutableArray<IParameterSymbol> parameters, Func<IParameterSymbol, string?>? paramsDefault = null)
     {
         var defaults = new string?[parameters.Length];
@@ -27,7 +21,6 @@ internal static class Parameters
             var value = parameter.IsParams ? paramsDefault?.Invoke(parameter) : FormatDefault(parameter);
             if (value is null)
             {
-                // A params parameter may follow optional ones without a default of its own
                 if (parameter.IsParams && i == parameters.Length - 1)
                 {
                     continue;
@@ -42,10 +35,7 @@ internal static class Parameters
         return defaults;
     }
 
-    /// <summary>
-    /// The parameter's default value as a C# expression of its type, or null when it has none C# can express, such
-    /// as a <c>DateTime</c> constant from metadata.
-    /// </summary>
+    // Null when C# can't express it, such as a DateTime constant from metadata
     public static string? FormatDefault(IParameterSymbol parameter)
     {
         if (!parameter.HasExplicitDefaultValue)
@@ -93,10 +83,7 @@ internal static class Parameters
         };
     }
 
-    /// <summary>
-    /// Whether a type mentions a reference type without nullable annotations, as declared in a nullable-oblivious
-    /// context. Such types cannot be written in an enabled annotations context.
-    /// </summary>
+    // Types from a nullable-oblivious context can't be written with annotations enabled
     public static bool IsOblivious(ITypeSymbol type) => type switch
     {
         { NullableAnnotation: NullableAnnotation.None, IsReferenceType: true } => true,

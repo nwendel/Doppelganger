@@ -2,10 +2,7 @@ using System.Collections;
 
 namespace Doppelganger.Matching;
 
-/// <summary>
-/// Matches values equal to <see cref="Value"/>. Collections, such as the arrays params parameters take, are equal when
-/// their elements are.
-/// </summary>
+// Collections, such as params arrays, compare by elements
 internal sealed class ValueMatcher(object? value) : IArgumentMatcher
 {
     public object? Value { get; } = value;

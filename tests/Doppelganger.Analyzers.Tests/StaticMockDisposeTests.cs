@@ -16,7 +16,7 @@ public class StaticMockDisposeTests
     [InlineData("Helpers.Keep(new StaticMock<DateTime>());")]
     [InlineData("using var file = new FileStaticMock();")]
     [InlineData("var file = new FileStaticMock(); file.Dispose();")]
-    public async Task Disposed_or_handed_on_reports_nothing(string body)
+    public async Task Analyze_DisposedOrHandedOn_ReportsNothing(string body)
         => Assert.Empty(await AnalyzerRunner.RunAsync(body, _usings, "public static class Helpers { public static void Keep(IDisposable mock) { } }"));
 
     [Theory]
@@ -25,11 +25,11 @@ public class StaticMockDisposeTests
     [InlineData("new StaticMock<DateTime>();")]
     [InlineData("var file = new FileStaticMock();")]
     [InlineData("StaticMock<DateTime> clock = new(MockBehavior.Strict);")]
-    public async Task Never_disposed(string body)
+    public async Task Analyze_NeverDisposed_ReportsDoppel005(string body)
         => Assert.Equal(["DOPPEL005"], await AnalyzerRunner.RunAsync(body, _usings));
 
     [Fact]
-    public async Task A_field_of_a_disposable_test_class_reports_nothing()
+    public async Task Analyze_FieldOfDisposableTestClass_ReportsNothing()
     {
         const string declarations = """
             public sealed class ClockTests : IDisposable
@@ -51,7 +51,7 @@ public class StaticMockDisposeTests
     }
 
     [Fact]
-    public async Task A_field_of_an_xunit_IAsyncLifetime_class_reports_nothing()
+    public async Task Analyze_FieldOfIAsyncLifetimeClass_ReportsNothing()
     {
         const string declarations = """
             public sealed class ClockTests : Xunit.IAsyncLifetime
@@ -76,7 +76,7 @@ public class StaticMockDisposeTests
     }
 
     [Fact]
-    public async Task Created_in_an_async_InitializeAsync_and_kept_in_a_field()
+    public async Task Analyze_CreatedInAsyncInitializeAsyncAndKeptInField_ReportsDoppel006()
     {
         const string declarations = """
             public sealed class ClockTests : Xunit.IAsyncLifetime
@@ -103,17 +103,17 @@ public class StaticMockDisposeTests
     [Theory]
     [InlineData("static async System.Threading.Tasks.Task<StaticMock<DateTime>> Create() { await System.Threading.Tasks.Task.Yield(); return new StaticMock<DateTime>(); }")]
     [InlineData("static async System.Threading.Tasks.Task<StaticMock<DateTime>> Create() { var clock = new StaticMock<DateTime>(); await System.Threading.Tasks.Task.Yield(); return clock; }")]
-    public async Task Created_in_an_async_method_and_returned(string body)
+    public async Task Analyze_CreatedInAsyncMethodAndReturned_ReportsDoppel006(string body)
         => Assert.Equal(["DOPPEL006"], await AnalyzerRunner.RunAsync(body, _usings));
 
     [Theory]
     [InlineData("static async System.Threading.Tasks.Task Test() { using var clock = new StaticMock<DateTime>(); await System.Threading.Tasks.Task.Yield(); }")]
     [InlineData("System.Func<System.Threading.Tasks.Task> test = async () => { using var file = new FileStaticMock(); await System.Threading.Tasks.Task.Yield(); };")]
-    public async Task Used_only_inside_the_async_method_reports_nothing(string body)
+    public async Task Analyze_UsedOnlyInsideAsyncMethod_ReportsNothing(string body)
         => Assert.Empty(await AnalyzerRunner.RunAsync(body, _usings));
 
     [Fact]
-    public async Task A_field_of_a_class_that_is_not_disposable()
+    public async Task Analyze_FieldOfNonDisposableClass_ReportsDoppel005()
     {
         const string declarations = """
             public sealed class ClockTests

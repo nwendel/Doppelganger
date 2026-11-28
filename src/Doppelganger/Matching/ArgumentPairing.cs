@@ -2,22 +2,15 @@ using Doppelganger.Generated;
 
 namespace Doppelganger.Matching;
 
-/// <summary>
-/// Pairs the matchers made while a setup member's arguments were evaluated with those arguments, at the positions the
-/// generated interceptor reports. Without them, only matchers for every argument can be paired, in order.
-/// </summary>
+// Uses the positions the generated interceptor reports. Without them, matchers can only be paired when every argument
+// is one.
 internal static class ArgumentPairing
 {
-    /// <summary>
-    /// One matcher per parameter of the member, for the arguments in <paramref name="slots"/>. The elements of a params
-    /// argument are paired one by one.
-    /// </summary>
     public static IArgumentMatcher[] Pair(string member, IReadOnlyList<Slot> slots)
     {
         var captured = MatcherCapture.Take();
         var known = MatcherCapture.TakePositions();
 
-        // Every argument that can take a matcher: a plain argument, or one element of a params argument
         var positions = new List<(int Slot, int Element, object? Value, Type Type)>();
         for (var i = 0; i < slots.Count; i++)
         {
@@ -63,7 +56,7 @@ internal static class ArgumentPairing
                     }
                 }
 
-                // Without element matchers, the collection is matched like any plain collection: by its elements
+                // No element matchers: match the collection by its elements
                 result[i] = elementMatchers.Any(static m => m is not null)
                     ? new ElementsMatcher([.. elementMatchers.Select((m, e) => m ?? new ValueMatcher(elements[e]))])
                     : new ValueMatcher(slot.Argument);
@@ -77,9 +70,6 @@ internal static class ArgumentPairing
         return result;
     }
 
-    /// <summary>
-    /// A matcher of type <typeparamref name="T"/> for a single argument, such as the value of a property setter.
-    /// </summary>
     public static IArgumentMatcher PairSingle<T>(string member, T value) => Pair(member, [Slot.Value(value)])[0];
 
     private static IArgumentMatcher?[] Assign(string member, List<CapturedMatcher> captured, List<(int Slot, int Element, object? Value, Type Type)> positions)
@@ -90,7 +80,6 @@ internal static class ArgumentPairing
             return assigned;
         }
 
-        // Matchers for every argument go in order
         if (captured.Count == positions.Count)
         {
             for (var i = 0; i < positions.Count; i++)
@@ -102,15 +91,10 @@ internal static class ArgumentPairing
             return assigned;
         }
 
-        // Otherwise only the generated interceptor knows which arguments are matchers, as a placeholder can't be told
-        // from a plain value
+        // A placeholder can't be told from a plain value, so only the interceptor knows which arguments are matchers
         throw new MockException($"The matchers passed to {member} cannot be paired with its arguments, because the call was not intercepted. Write the setup as an inline lambda, such as Setup(b => b.Add(0, Any<int>())), rather than a method group, or use matchers for all of its arguments.");
     }
 
-    /// <summary>
-    /// Pairs the matchers with the arguments the generated interceptor found them in, in order. Every matcher must be one
-    /// of those arguments, written directly in the call.
-    /// </summary>
     private static IArgumentMatcher?[] AssignKnown(string member, List<CapturedMatcher> captured, List<(int Slot, int Element, object? Value, Type Type)> positions, IReadOnlyList<(int Slot, int Element)> known)
     {
         var assigned = new IArgumentMatcher?[positions.Count];
@@ -142,7 +126,7 @@ internal static class ArgumentPairing
         }
     }
 
-    // A matcher's type fits an argument when its placeholder converts to the argument's type without changing it
+    // The matcher's placeholder must convert to the argument's type without changing
     private static bool Fits(Type matcher, Type argument)
         => argument.IsAssignableFrom(matcher)
             || Nullable.GetUnderlyingType(argument) == matcher

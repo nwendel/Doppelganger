@@ -1,10 +1,7 @@
 namespace Doppelganger.Generators;
 
-/// <summary>
-/// A method. <paramref name="Member"/> names it in messages, <paramref name="Result"/> is the setup's result type, or
-/// null when the method returns nothing or a plain task, and <paramref name="ResultKind"/> is Value, Task or ValueTask.
-/// <paramref name="Oblivious"/> is true for a method declared in a nullable-oblivious context.
-/// </summary>
+// Result is null for void or a plain Task. ResultKind is Value, Task or ValueTask. Oblivious means declared in a
+// nullable-oblivious context.
 internal sealed record MethodModel(
     string Name,
     string Member,

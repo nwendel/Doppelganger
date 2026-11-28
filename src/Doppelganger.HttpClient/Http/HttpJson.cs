@@ -3,9 +3,7 @@ using System.Text.Json.Nodes;
 
 namespace Doppelganger.Http;
 
-/// <summary>
-/// How bodies are written and read: the web defaults, as <c>ReadFromJsonAsync</c> and <c>PostAsJsonAsync</c> use.
-/// </summary>
+// Same web defaults as ReadFromJsonAsync and PostAsJsonAsync
 internal static class HttpJson
 {
     public static JsonSerializerOptions Options => JsonSerializerOptions.Web;

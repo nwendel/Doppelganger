@@ -2,9 +2,7 @@ using System.Collections.Immutable;
 
 namespace Doppelganger.Generators;
 
-/// <summary>
-/// An immutable array compared by its items, so an incremental pipeline step that produces an equal one is cached.
-/// </summary>
+// Compared by items so the incremental pipeline can cache equal results
 internal readonly struct EquatableArray<T>(ImmutableArray<T> items) : IEquatable<EquatableArray<T>>
     where T : IEquatable<T>
 {

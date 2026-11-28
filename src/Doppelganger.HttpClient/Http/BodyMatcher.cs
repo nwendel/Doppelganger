@@ -4,10 +4,7 @@ using Doppelganger.Matching;
 
 namespace Doppelganger.Http;
 
-/// <summary>
-/// Matches a request's JSON body: a plain value is compared with it as JSON, and a matcher gets it deserialized to the
-/// matcher's type. A request without a body, or with one that is not JSON, never matches.
-/// </summary>
+// A missing or non-JSON body never matches
 internal sealed class BodyMatcher
 {
     private readonly JsonNode? _expected;

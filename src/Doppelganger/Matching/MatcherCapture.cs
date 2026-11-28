@@ -3,16 +3,14 @@ using System.Runtime.CompilerServices;
 
 namespace Doppelganger.Matching;
 
-/// <summary>
-/// The matchers <see cref="Arguments"/> has made on this thread since the last setup member call took them. A matcher returns
-/// a placeholder value, so the setup member pairs the matchers with its arguments by position and type.
-/// </summary>
+// Matchers made on this thread since the last setup member call. Matchers return placeholders, so they're paired with
+// arguments by position and type.
 internal static class MatcherCapture
 {
     [ThreadStatic]
     private static List<CapturedMatcher>? _matchers;
 
-    // The arguments of the next setup member call that are matchers, as an interceptor generated for the call found them
+    // Set by the generated interceptor for the next setup member call
     [ThreadStatic]
     private static IReadOnlyList<(int Slot, int Element)>? _positions;
 
@@ -21,9 +19,6 @@ internal static class MatcherCapture
     public static void Push(IArgumentMatcher matcher, Type type, object? outBox = null)
         => (_matchers ??= []).Add(new CapturedMatcher(matcher, type, outBox));
 
-    /// <summary>
-    /// Takes the matcher <see cref="Arguments.Out{T}(T)"/> made for the variable <paramref name="value"/> refers to, if any.
-    /// </summary>
     public static IArgumentMatcher? TakeOut<T>(ref T value)
     {
         if (_matchers is null)
@@ -51,11 +46,7 @@ internal static class MatcherCapture
         return matchers;
     }
 
-    /// <summary>
-    /// Sets the argument positions of the matchers in the next setup member call, in the order they are evaluated:
-    /// <c>"1"</c> for the second argument, <c>"2.0"</c> for the first element of a params argument, separated by
-    /// <c>";"</c>.
-    /// </summary>
+    // In evaluation order, separated by ";": "1" is the second argument, "2.0" the first element of a params argument
     public static void SetPositions(string positions)
     {
         var parsed = new List<(int Slot, int Element)>();

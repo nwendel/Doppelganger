@@ -3,24 +3,13 @@ using System.Diagnostics.CodeAnalysis;
 namespace Doppelganger;
 
 /// <summary>
-/// The requests an <see cref="HttpClient"/> can send, as the lambdas passed to <see cref="HttpClientMock.Setup"/> and
-/// <see cref="HttpClientMock.Verify"/> see them. Arguments are plain values or matchers from <see cref="Arguments"/>.
+/// The requests <see cref="HttpClientMock.Setup"/> and <see cref="HttpClientMock.Verify"/> lambdas can make.
+/// Arguments are plain values or matchers from <see cref="Arguments"/>.
 /// </summary>
 /// <remarks>
-/// <para>
-/// A URL is absolute, or relative to <see cref="HttpClientMock.Instance"/>'s base address, and is compared with the
-/// request's whole URL, query string included. A URL matcher, such as <c>Any&lt;string&gt;(u => u.StartsWith(...))</c>,
-/// gets the request's absolute URL.
-/// </para>
-/// <para>
-/// A plain body is compared with the request's body as JSON. A body matcher gets the request's body deserialized to the
-/// matcher's type, and does not match a body that can't be. JSON uses the web defaults, as <c>ReadFromJsonAsync</c> does.
-/// </para>
-/// <para>
-/// <c>ReturnsUsing</c>, <c>Callback</c> and <c>ThrowsUsing</c> take a delegate with the request member's parameters
-/// (the absolute URL and the deserialized body, or the <see cref="HttpRequestMessage"/> for <see cref="Send"/>), or a
-/// delegate that takes the <see cref="HttpRequestMessage"/>.
-/// </para>
+/// URLs are absolute or relative to the base address, and compared with the whole URL including the query string.
+/// Bodies are compared as JSON (web defaults); a body matcher gets the body deserialized to its type. See
+/// docs/httpclient.md.
 /// </remarks>
 [SuppressMessage("Design", "CA1054:URI-like parameters should not be strings", Justification = "URLs are strings so relative URLs and string matchers read naturally; there is one way to write one")]
 public interface IHttpRequests : IFluentInterface

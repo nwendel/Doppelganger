@@ -6,7 +6,7 @@ namespace Doppelganger.HttpClient.Tests;
 public class SetupTests
 {
     [Fact]
-    public async Task Get_returns_json()
+    public async Task Setup_Get_ReturnsJson()
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Get("https://api.example.com/users/1").Returns(HttpStatusCode.OK, new User(1, "Ada")));
@@ -17,7 +17,7 @@ public class SetupTests
     }
 
     [Fact]
-    public async Task Relative_url_resolves_against_the_base_address()
+    public async Task Setup_RelativeUrl_ResolvesAgainstBaseAddress()
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Get("users/1").Returns(HttpStatusCode.NoContent));
@@ -28,7 +28,7 @@ public class SetupTests
     }
 
     [Fact]
-    public async Task Relative_url_follows_a_changed_base_address()
+    public async Task Setup_RelativeUrl_FollowsChangedBaseAddress()
     {
         var http = new HttpClientMock();
         http.Instance.BaseAddress = new Uri("https://api.example.com/v2/");
@@ -40,7 +40,7 @@ public class SetupTests
     }
 
     [Fact]
-    public async Task Query_string_is_part_of_the_url()
+    public async Task Setup_QueryString_IsPartOfTheUrl()
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Get("users?page=2").Returns(HttpStatusCode.OK));
@@ -50,7 +50,7 @@ public class SetupTests
     }
 
     [Fact]
-    public async Task Url_matcher_gets_the_absolute_url()
+    public async Task Setup_UrlMatcher_GetsTheAbsoluteUrl()
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Get(Any<string>(u => u.StartsWith("http://localhost/users/", StringComparison.Ordinal))).Returns(HttpStatusCode.OK));
@@ -61,7 +61,7 @@ public class SetupTests
     }
 
     [Fact]
-    public async Task Not_url_resolves_against_the_base_address()
+    public async Task Setup_NotUrl_ResolvesAgainstBaseAddress()
     {
         var http = new HttpClientMock();
         http.Instance.BaseAddress = new Uri("https://api.example.com/v2/");
@@ -74,7 +74,7 @@ public class SetupTests
     }
 
     [Fact]
-    public async Task Method_must_match()
+    public async Task Setup_DifferentHttpMethod_DoesNotMatch()
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Delete("users/1").Returns(HttpStatusCode.NoContent));
@@ -84,7 +84,7 @@ public class SetupTests
     }
 
     [Fact]
-    public async Task Post_body_matches_as_json()
+    public async Task Setup_PostBody_MatchesAsJson()
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Post("users", new CreateUser("Bob")).Returns(HttpStatusCode.Created, new User(2, "Bob")));
@@ -98,7 +98,7 @@ public class SetupTests
     }
 
     [Fact]
-    public async Task Anonymous_body_matches_as_json()
+    public async Task Setup_AnonymousBody_MatchesAsJson()
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Put("users/1", new { name = "Ada L" }).Returns(HttpStatusCode.NoContent));
@@ -109,7 +109,7 @@ public class SetupTests
     }
 
     [Fact]
-    public async Task Body_predicate_gets_the_deserialized_body()
+    public async Task Setup_BodyPredicate_GetsDeserializedBody()
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Patch("users/1", Any<CreateUser>(u => u.Name.StartsWith('A'))).Returns(HttpStatusCode.OK));
@@ -119,7 +119,7 @@ public class SetupTests
     }
 
     [Fact]
-    public async Task Any_body_needs_a_json_body()
+    public async Task Setup_AnyBody_NeedsJsonBody()
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Post("users", Any<CreateUser>()).Returns(HttpStatusCode.Created));
@@ -131,7 +131,7 @@ public class SetupTests
     }
 
     [Fact]
-    public async Task Url_and_body_matchers_together()
+    public async Task Setup_UrlAndBodyMatchers_MatchTogether()
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Post(Any<string>(), Any<CreateUser>(u => u.Name == "Bob")).Returns(HttpStatusCode.Created));
@@ -142,7 +142,7 @@ public class SetupTests
     }
 
     [Fact]
-    public async Task Send_matches_the_request_message()
+    public async Task Setup_Send_MatchesTheRequestMessage()
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Get("users").Returns(HttpStatusCode.OK));
@@ -158,7 +158,7 @@ public class SetupTests
     }
 
     [Fact]
-    public void Send_requires_a_matcher()
+    public void Setup_SendWithoutMatcher_Throws()
     {
         var http = new HttpClientMock();
         using var request = new HttpRequestMessage();
@@ -167,7 +167,7 @@ public class SetupTests
     }
 
     [Fact]
-    public async Task Latest_matching_setup_wins()
+    public async Task Setup_SeveralMatching_LatestWins()
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Get(Any<string>()).Returns(HttpStatusCode.OK));
@@ -178,7 +178,7 @@ public class SetupTests
     }
 
     [Fact]
-    public async Task Setups_are_not_used_up()
+    public async Task Setup_RepeatedRequests_AreNotUsedUp()
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Get("users").Returns(HttpStatusCode.OK, new[] { new User(1, "Ada") }));
@@ -190,7 +190,7 @@ public class SetupTests
     }
 
     [Fact]
-    public async Task Disposing_the_client_does_nothing()
+    public async Task Dispose_Client_DoesNothing()
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Get("users").Returns(HttpStatusCode.OK));
@@ -201,7 +201,7 @@ public class SetupTests
     }
 
     [Fact]
-    public void Lambda_must_make_one_request()
+    public void Setup_LambdaWithoutOneRequest_Throws()
     {
         var http = new HttpClientMock();
         ICompletedSetup? made = null;

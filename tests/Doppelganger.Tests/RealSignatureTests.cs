@@ -7,7 +7,7 @@ public class RealSignatureTests
     private static readonly SettingDefinition<int> _validMinutes = new("SmsCodeValidMinutes", 10);
 
     [Fact]
-    public void Generic_method_infers_its_type_argument_from_a_plain_value()
+    public void Setup_GenericMethodWithPlainValue_InfersTypeArgument()
     {
         var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
@@ -18,7 +18,7 @@ public class RealSignatureTests
     }
 
     [Fact]
-    public void Plain_values_pick_the_overload_a_call_would()
+    public void Setup_PlainValues_PickTheOverloadACallWould()
     {
         var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
@@ -34,7 +34,7 @@ public class RealSignatureTests
     }
 
     [Fact]
-    public void Matchers_pick_the_overload_a_call_would()
+    public void Setup_Matchers_PickTheOverloadACallWould()
     {
         var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
@@ -47,7 +47,7 @@ public class RealSignatureTests
     }
 
     [Fact]
-    public void Matcher_of_a_derived_type_mixes_with_a_plain_value()
+    public void Setup_DerivedTypeMatcherWithPlainValue_Mixes()
     {
         var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
@@ -61,7 +61,7 @@ public class RealSignatureTests
     }
 
     [Fact]
-    public void User_defined_conversions_apply_to_plain_values()
+    public void Setup_PlainValueWithUserDefinedConversion_Converts()
     {
         var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
@@ -76,7 +76,7 @@ public class RealSignatureTests
     }
 
     [Fact]
-    public void Interface_parameter_takes_a_plain_value()
+    public void Setup_InterfaceParameter_TakesPlainValue()
     {
         var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
@@ -89,7 +89,7 @@ public class RealSignatureTests
     }
 
     [Fact]
-    public async Task Returns_takes_null()
+    public async Task Returns_Null_IsAccepted()
     {
         var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
@@ -107,7 +107,7 @@ public class RealSignatureTests
     }
 
     [Fact]
-    public void Out_forms()
+    public void Setup_OutArgumentForms_AllWork()
     {
         var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
@@ -129,7 +129,7 @@ public class RealSignatureTests
     }
 
     [Fact]
-    public void Ref_and_in_forms()
+    public void Setup_RefAndInArgumentForms_AllWork()
     {
         var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
@@ -152,7 +152,7 @@ public class RealSignatureTests
     }
 
     [Fact]
-    public async Task Loose_mock_returns_empty_collections()
+    public async Task Loose_CollectionResults_AreEmpty()
     {
         var world = new Mock<IRealWorld>().Instance;
 
@@ -166,7 +166,7 @@ public class RealSignatureTests
     }
 
     [Fact]
-    public void Matcher_outside_the_call_is_reported()
+    public void Setup_MatcherOutsideTheCall_IsReported()
     {
         var mock = new Mock<ICalculator>();
 

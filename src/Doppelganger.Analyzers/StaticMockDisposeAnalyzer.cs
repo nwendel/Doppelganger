@@ -47,7 +47,6 @@ public sealed class StaticMockDisposeAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    // The nearest lambda, local function or method around the creation is async
     private static bool IsInAsyncFunction(IOperation operation, ISymbol containing)
     {
         for (var current = operation.Parent; current is not null; current = current.Parent)
@@ -117,7 +116,6 @@ public sealed class StaticMockDisposeAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    // Whether what the creation flows into disposes it, or takes it over
     private static bool IsDisposed(IObjectCreationOperation creation)
     {
         var operation = (IOperation)creation;
@@ -132,7 +130,6 @@ public sealed class StaticMockDisposeAnalyzer : DiagnosticAnalyzer
             case IUsingOperation:
                 return true;
 
-            // Handed on: returned, passed as an argument, or part of a larger expression
             case IReturnOperation or IArgumentOperation or IAnonymousFunctionOperation:
                 return true;
 
@@ -143,14 +140,13 @@ public sealed class StaticMockDisposeAnalyzer : DiagnosticAnalyzer
             case IVariableInitializerOperation { Parent: IVariableDeclaratorOperation declarator }:
                 return IsDisposedLocal(declarator);
 
-            // A field or property initializer
             case IFieldInitializerOperation field:
                 return IsDisposable(field.InitializedFields.FirstOrDefault()?.ContainingType);
 
             case IPropertyInitializerOperation property:
                 return IsDisposable(property.InitializedProperties.FirstOrDefault()?.ContainingType);
 
-            // new StaticMock<DateTime>(); as a statement, or anything else: never disposed
+            // new StaticMock<DateTime>(); as a statement: never disposed
             default:
                 return false;
         }
@@ -193,7 +189,7 @@ public sealed class StaticMockDisposeAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    // IDisposable or IAsyncDisposable, or a test framework's own cleanup, such as xUnit v2's IAsyncLifetime.DisposeAsync
+    // Includes test framework cleanup, such as xUnit v2's IAsyncLifetime.DisposeAsync
     private static bool IsDisposable(INamedTypeSymbol? type)
         => type is not null
             && (type.AllInterfaces.Any(static i => i.ToDisplayString() is "System.IDisposable" or "System.IAsyncDisposable" or "Xunit.IAsyncLifetime")

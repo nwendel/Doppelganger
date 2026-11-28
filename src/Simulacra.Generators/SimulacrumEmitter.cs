@@ -5,22 +5,19 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace Simulacra.Generators;
 
-/// <summary>
-/// Writes the source of a simulacrum class for a set of interfaces. The text is in <c>Templates/Simulacrum.scriban</c>;
-/// this class works out what goes into it.
-/// </summary>
+// Works out what goes into Templates/Simulacrum.scriban
 internal sealed class SimulacrumEmitter
 {
     public const string ClassNamePlaceholder = "__SIMULACRUM_CLASS_NAME__";
 
-    // Fully qualified, with nullable annotations, for member signatures
+    // For member signatures
     private static readonly SymbolDisplayFormat _signatureFormat = SymbolDisplayFormat.FullyQualifiedFormat
         .AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
 
-    // Fully qualified, without nullable reference annotations, for typeof expressions and runtime keys
+    // No nullable reference annotations, for typeof and runtime keys
     private static readonly SymbolDisplayFormat _typeOfFormat = SymbolDisplayFormat.FullyQualifiedFormat;
 
-    // Nullability attributes change what an implementation may accept or return, so implementations repeat them
+    // These change what an implementation may accept or return, so they're repeated
     private static readonly ImmutableHashSet<string> _nullabilityAttributes = ImmutableHashSet.Create(
         StringComparer.Ordinal,
         "AllowNullAttribute",
@@ -46,15 +43,13 @@ internal sealed class SimulacrumEmitter
         _isolated = SourceGeneration.Isolation.IsReferenced(compilation);
     }
 
-    /// <summary>
-    /// Returns the class source, or null and the reasons when a member of the set cannot be simulated.
-    /// </summary>
+    // Null, with the reasons, when a member can't be simulated
     public static string? Emit(ImmutableArray<INamedTypeSymbol> interfaces, Compilation compilation, out IReadOnlyList<string> unsupported)
     {
         var emitter = new SimulacrumEmitter(compilation);
         if (interfaces is [{ TypeKind: TypeKind.Delegate, DelegateInvokeMethod: { } invoke } @delegate])
         {
-            // A delegate is simulated by a public Invoke method, which the delegate is created from
+            // The delegate is created from a public Invoke method
             emitter.AddMethod(@delegate, invoke, isPublic: true);
             unsupported = emitter._unsupported;
             return emitter._unsupported.Count > 0 ? null : emitter.Build([]);
@@ -62,8 +57,8 @@ internal sealed class SimulacrumEmitter
 
         if (interfaces is [{ TypeKind: TypeKind.Class } @class])
         {
-            // A class is simulated by deriving from it: its overridable members go through the pipeline, and with the
-            // isolation package, the profiler hooks the rest. A sealed class is created as itself and only hooked
+            // Derive and override what we can; with isolation the profiler hooks the rest. Sealed classes are created
+            // as themselves and only hooked.
             emitter.AddClass(@class);
             unsupported = emitter._unsupported;
             return emitter._unsupported.Count > 0 ? null : emitter.BuildClass(@class);
@@ -128,14 +123,10 @@ internal sealed class SimulacrumEmitter
         return Templates.Templates.Render("Simulacrum", model);
     }
 
-    // A dynamic argument would make the base constructor call dynamically bound, which a constructor initializer can't be
+    // dynamic would make the base call dynamically bound, which a constructor initializer can't be
     private static string GetConstructorParameterType(ITypeSymbol type)
         => type is IDynamicTypeSymbol ? "object" : type.ToDisplayString(_signatureFormat);
 
-    /// <summary>
-    /// Adds an override for every member of the class and its base classes that <c>ClassMembers</c> says a proxy handles,
-    /// or a hook for the members it can't override.
-    /// </summary>
     private void AddClass(INamedTypeSymbol @class)
     {
         foreach (var (member, kind) in SourceGeneration.ClassMembers.Get(@class, _compilation.Assembly, _isolated))
@@ -152,7 +143,7 @@ internal sealed class SimulacrumEmitter
                 continue;
             }
 
-            // An abstract member with a signature the pipeline can't handle is reported by CheckSignature
+            // Unsupported abstract signatures are reported by CheckSignature
             switch (member)
             {
                 case IMethodSymbol method:
@@ -219,7 +210,7 @@ internal sealed class SimulacrumEmitter
 
         if (SourceGeneration.ClassMembers.GetAccessor(property, getter: false, _compilation.Assembly) is { } setter)
         {
-            // An init accessor can only be called while the object is initialized, so it has no original to call later
+            // init can only run during initialization, so there's no original to call later
             var original = setter.IsAbstract || setter.IsInitOnly ? null : AddOriginal(setter.Parameters, null, $"{GetBaseAccess(property)} = {Escape(setter.Parameters[setter.Parameters.Length - 1].Name)}");
             accessors.Add(new AccessorModel(setter.IsInitOnly ? "init" : "set", GetInvocation(AddClassMethodField(setter), setter.Parameters, null) with { Original = original }) { Modifiers = GetAccessorModifiers(property, setter) });
         }
@@ -251,10 +242,7 @@ internal sealed class SimulacrumEmitter
         _members.Add(new AccessorMemberModel("event", string.Empty, @event.Type.ToDisplayString(_signatureFormat), string.Empty, Escape(@event.Name), accessors) { Modifiers = GetOverrideModifiers(@event) });
     }
 
-    /// <summary>
-    /// Adds the field for a member the isolation profiler hooks, because a simulacrum can't override it: a method, or the
-    /// mockable accessors of a property, indexer or event.
-    /// </summary>
+    // For members the profiler hooks because they can't be overridden
     private void AddHook(ISymbol member)
     {
         IEnumerable<IMethodSymbol?> methods = member switch
@@ -271,11 +259,8 @@ internal sealed class SimulacrumEmitter
         }
     }
 
-    /// <summary>
-    /// Adds what <c>CallOriginal</c> runs for an override: a method that makes the base call, and a static delegate that
-    /// calls it with the invocation's boxed arguments, so an invocation allocates nothing for it. Returns the delegate's
-    /// field.
-    /// </summary>
+    // A method making the base call, plus a static delegate calling it with the boxed arguments, so invocations
+    // allocate nothing for it
     private string AddOriginal(ImmutableArray<IParameterSymbol> parameters, ITypeSymbol? returnType, string baseCall)
     {
         var index = _originals.Count / 2;
@@ -296,11 +281,10 @@ internal sealed class SimulacrumEmitter
 
     private string GetOverrideModifiers(ISymbol member) => $"{FormatAccessibility(member)} override ";
 
-    // An accessor with an accessibility of its own repeats it
     private string GetAccessorModifiers(IPropertySymbol property, IMethodSymbol accessor)
         => accessor.DeclaredAccessibility == property.DeclaredAccessibility ? string.Empty : FormatAccessibility(accessor) + " ";
 
-    // Overriding a protected internal member of another assembly makes it protected
+    // Overriding protected internal from another assembly makes it protected
     private string FormatAccessibility(ISymbol member) => member.DeclaredAccessibility switch
     {
         Accessibility.Public => "public",
@@ -334,14 +318,14 @@ internal sealed class SimulacrumEmitter
     {
         foreach (var member in @interface.GetMembers())
         {
-            // Members with a default implementation keep it; only abstract members go through the pipeline
+            // Default interface implementations are kept
             if (!member.IsAbstract)
             {
                 continue;
             }
 
-            // The compiler already rejects such an interface as a type argument (CS8920), so this only names the
-            // members; a property or event is reported once, not again for each of its accessors
+            // The compiler already rejects these as type arguments (CS8920); this just names the members, once per
+            // property or event
             if (member.IsStatic)
             {
                 if (member is not IMethodSymbol { AssociatedSymbol: not null })
@@ -444,9 +428,7 @@ internal sealed class SimulacrumEmitter
             [.. parameters.Where(static p => p.RefKind is RefKind.Ref or RefKind.Out).Select(static p => new OutputModel(Escape(p.Name), p.Type.ToDisplayString(_signatureFormat), p.Ordinal))],
             returnType?.ToDisplayString(_signatureFormat));
 
-    /// <summary>
-    /// Adds a static field holding the reflected interface method, looked up once per simulacrum type.
-    /// </summary>
+    // Looked up once per simulacrum type
     private string AddMethodField(INamedTypeSymbol @interface, IMethodSymbol method)
     {
         var name = $"__method{_methodCount++}";
@@ -455,9 +437,7 @@ internal sealed class SimulacrumEmitter
         return name;
     }
 
-    /// <summary>
-    /// Adds a static field holding the reflected class method, looked up on the class that declares it.
-    /// </summary>
+    // Looked up on the declaring class
     private string AddClassMethodField(IMethodSymbol method)
     {
         var name = AddMethodField(method.ContainingType, method);
@@ -465,10 +445,7 @@ internal sealed class SimulacrumEmitter
         return name;
     }
 
-    /// <summary>
-    /// An expression for the runtime type. Method type parameters cannot appear in a static field initializer,
-    /// so types containing them are built with Type.MakeGenericMethodParameter.
-    /// </summary>
+    // Method type parameters can't appear in a static field initializer, so use Type.MakeGenericMethodParameter
     private static string GetRuntimeType(ITypeSymbol type)
     {
         if (!NeedsConstruction(type))
@@ -496,7 +473,7 @@ internal sealed class SimulacrumEmitter
         _ => false,
     };
 
-    // Type arguments of containing types come first, matching the order the runtime expects
+    // Containing types' arguments first, as the runtime expects
     private static IEnumerable<ITypeSymbol> GetAllTypeArguments(INamedTypeSymbol type)
         => (type.ContainingType is { } containing ? GetAllTypeArguments(containing) : []).Concat(type.TypeArguments);
 
@@ -537,10 +514,7 @@ internal sealed class SimulacrumEmitter
             + $"{p.Type.ToDisplayString(_signatureFormat)} {Escape(p.Name)}{(defaults[p.Ordinal] is { } value ? " = " + value : string.Empty)}"));
     }
 
-    /// <summary>
-    /// The nullability attributes among <paramref name="attributes"/>, each followed by a space, such as
-    /// <c>[global::System.Diagnostics.CodeAnalysis.NotNullWhenAttribute(true)] </c>.
-    /// </summary>
+    // Each followed by a space
     private string FormatAttributes(ImmutableArray<AttributeData> attributes, string target)
     {
         var text = new StringBuilder();
@@ -572,11 +546,8 @@ internal sealed class SimulacrumEmitter
         _ => string.Empty,
     };
 
-    /// <summary>
-    /// Explicit implementations may only restate class, struct and default constraints; the rest, including whether the
-    /// class constraint is nullable, are inherited. A type parameter constrained to a class type is restated as class, so
-    /// T? means a nullable reference rather than Nullable&lt;T&gt;.
-    /// </summary>
+    // Explicit implementations may only restate class, struct and default; the rest is inherited. A class-type
+    // constraint becomes class so T? means a nullable reference, not Nullable<T>.
     private static string FormatConstraints(IMethodSymbol method)
     {
         var annotated = new HashSet<ITypeParameterSymbol>(SymbolEqualityComparer.Default);

@@ -1,7 +1,4 @@
 namespace Doppelganger.Generators;
 
-/// <summary>
-/// The model <c>Templates/StaticClassMocks.scriban</c> renders: the mock classes of static classes, without their setup
-/// members.
-/// </summary>
+// Model for Templates/StaticClassMocks.scriban, without the setup members
 internal sealed record StaticClassMocksModel(IReadOnlyList<StaticClassInfo> Classes);

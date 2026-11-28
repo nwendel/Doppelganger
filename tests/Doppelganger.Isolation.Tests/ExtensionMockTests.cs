@@ -5,7 +5,7 @@ namespace Doppelganger.Isolation.Tests;
 public class ExtensionMockTests
 {
     [Fact]
-    public void Sets_up_a_generic_extension_method_for_the_mock_instance()
+    public void SetupExtension_GenericExtensionMethod_AppliesToMockInstance()
     {
         var numbers = new Mock<IEnumerable<int>>();
         numbers.SetupExtension(e => e.Any().Returns(true));
@@ -15,7 +15,7 @@ public class ExtensionMockTests
     }
 
     [Fact]
-    public void Runs_the_real_extension_method_on_other_instances()
+    public void SetupExtension_OtherInstances_RunTheRealExtensionMethod()
     {
         var numbers = new Mock<IEnumerable<int>>();
         numbers.SetupExtension(e => e.Any().Returns(true));
@@ -28,7 +28,7 @@ public class ExtensionMockTests
     }
 
     [Fact]
-    public void Matches_arguments_of_overloads()
+    public void SetupExtension_Overloads_MatchTheirArguments()
     {
         var numbers = new Mock<IEnumerable<int>>();
         numbers.SetupExtension(e => e.Any(Any<Func<int, bool>>()).Returns(true));
@@ -47,7 +47,7 @@ public class ExtensionMockTests
     }
 
     [Fact]
-    public void Mocks_extension_methods_of_a_shared_generic_instantiation()
+    public void SetupExtension_SharedGenericInstantiation_IsMocked()
     {
         var names = new Mock<IEnumerable<string>>();
         names.SetupExtension(e => e.First().Returns("first"));
@@ -57,7 +57,7 @@ public class ExtensionMockTests
     }
 
     [Fact]
-    public void Mocks_extension_methods_of_an_interface_of_the_mocked_type()
+    public void SetupExtension_InterfaceOfMockedType_IsMocked()
     {
         // IMockedExtensions<IList<int>> converts to IMockedExtensions<IEnumerable<int>>, which has Any()
         var list = new Mock<IList<int>>();
@@ -68,7 +68,7 @@ public class ExtensionMockTests
     }
 
     [Fact]
-    public void Sets_up_the_Count_extension_method_beside_the_Count_property()
+    public void SetupExtension_CountBesideCountProperty_IsSetUp()
     {
         var collection = new Mock<ICollection<int>>();
         collection.Setup(b => b.Count.Returns(3));
@@ -83,7 +83,7 @@ public class ExtensionMockTests
     }
 
     [Fact]
-    public void Records_calls_before_any_setup_which_run_the_real_code()
+    public void VerifyExtension_CallsBeforeAnySetup_RunRealCodeAndAreRecorded()
     {
         var numbers = new Mock<IEnumerable<int>>();
         numbers.Setup(b => b.GetEnumerator().ReturnsUsing(static () => new List<int> { 1 }.GetEnumerator()));
@@ -94,7 +94,7 @@ public class ExtensionMockTests
     }
 
     [Fact]
-    public void A_strict_mock_throws_for_calls_of_a_set_up_extension_method_without_a_matching_setup()
+    public void SetupExtension_StrictWithoutMatchingSetup_Throws()
     {
         var numbers = new Mock<IEnumerable<int>>(MockBehavior.Strict);
         numbers.SetupExtension(e => e.Contains(1).Returns(true));
@@ -107,7 +107,7 @@ public class ExtensionMockTests
     }
 
     [Fact]
-    public void VerifyNoOtherCalls_reports_a_set_up_extension_method_s_call_until_VerifyExtension_verifies_it()
+    public void VerifyNoOtherCalls_SetUpExtensionCall_IsReportedUntilVerified()
     {
         // Set up, the extension method doesn't run its real code, so its call is the only one
         var numbers = new Mock<IEnumerable<int>>();
@@ -127,10 +127,10 @@ public class ExtensionMockTests
     }
 
     [Fact]
-    public void VerifyNoOtherCalls_reports_an_extension_method_named_in_the_project_and_the_calls_its_real_code_makes()
+    public void VerifyNoOtherCalls_NamedExtensionMethod_ReportsItAndItsRealCodesCalls()
     {
-        // Last is only named by the VerifyExtension below, so this mock records its calls, but has no setup for it: its
-        // real code runs and calls the mock's own GetEnumerator, which is recorded too
+        // Last is only named by the VerifyExtension below, so calls are recorded but there's no setup: the real code
+        // runs and calls the mock's GetEnumerator, which is recorded too
         var numbers = new Mock<IEnumerable<int>>();
         numbers.Setup(b => b.GetEnumerator().ReturnsUsing(static () => new List<int> { 1, 2 }.GetEnumerator()));
 
@@ -149,9 +149,9 @@ public class ExtensionMockTests
     }
 
     [Fact]
-    public void VerifyNoOtherCalls_reports_only_the_calls_the_real_code_of_an_extension_method_no_lambda_names_makes()
+    public void VerifyNoOtherCalls_UnnamedExtensionMethod_ReportsOnlyItsRealCodesCalls()
     {
-        // No lambda in the project names Sum, so it isn't intercepted: only its call of GetEnumerator reaches the mock
+        // No lambda names Sum, so it isn't intercepted; only its GetEnumerator call reaches the mock
         var numbers = new Mock<IEnumerable<int>>();
         numbers.Setup(b => b.GetEnumerator().ReturnsUsing(static () => new List<int> { 1, 2 }.GetEnumerator()));
 
@@ -166,7 +166,7 @@ public class ExtensionMockTests
     }
 
     [Fact]
-    public void Mocks_a_non_generic_extension_method_and_a_CSharp_14_extension_block_without_their_using()
+    public void SetupExtension_NonGenericAndExtensionBlockWithoutUsing_AreMocked()
     {
         // ShapeExtensions is in a namespace this file doesn't import: the code under test calls its members
         var shape = new Mock<IShape>();
@@ -181,7 +181,7 @@ public class ExtensionMockTests
         Assert.Equal(200, report.Scaled(shape.Instance, 2));
         shape.VerifyExtension(e => e.Label, Times.Once);
 
-        // The real extensions run on other shapes; on the mock, a call without a matching setup gets the default value
+        // Real extensions run on other shapes; on the mock, an unmatched call gets the default
         var square = new Square();
         Assert.Equal("big square", report.Describe(square, "big"));
         Assert.Equal("Shape square", report.Label(square));
@@ -190,7 +190,7 @@ public class ExtensionMockTests
     }
 
     [Fact]
-    public void Extension_blocks_run_their_real_code_against_the_mock_before_any_setup()
+    public void SetupExtension_ExtensionBlockBeforeAnySetup_RunsRealCode()
     {
         var shape = new Mock<IShape>();
         shape.Setup(b => b.Name.Returns("circle"));
@@ -204,7 +204,7 @@ public class ExtensionMockTests
     }
 
     [Fact]
-    public void A_lambda_that_makes_no_call_names_SetupExtension()
+    public void SetupExtension_LambdaWithoutCall_ThrowsNamingSetupExtension()
     {
         var numbers = new Mock<IEnumerable<int>>();
 

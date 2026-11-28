@@ -7,7 +7,7 @@ public class ClassMockTests
     private readonly Mock<Shape> _shape = new(x => x.New("square"));
 
     [Fact]
-    public void Abstract_class_is_created_with_constructor_arguments()
+    public void New_AbstractClassWithConstructorArguments_IsCreated()
     {
         var shape = new Mock<Shape>(x => x.New("circle"));
         shape.Setup(b => b.Area().Returns(3.5));
@@ -17,7 +17,7 @@ public class ClassMockTests
     }
 
     [Fact]
-    public void Target_typed_field_with_constructor_arguments()
+    public void New_TargetTypedFieldWithConstructorArguments_IsCreated()
     {
         _shape.Setup(b => b.Area().Returns(4));
 
@@ -26,7 +26,7 @@ public class ClassMockTests
     }
 
     [Fact]
-    public void Non_virtual_members_run_real_code_that_calls_the_mock()
+    public void Instance_NonVirtualMembers_RunRealCodeThatCallsTheMock()
     {
         _shape.Setup(b => b.Area().Returns(2));
 
@@ -35,7 +35,7 @@ public class ClassMockTests
     }
 
     [Fact]
-    public void Loose_virtual_members_without_setup_return_defaults_rather_than_calling_the_base()
+    public void Loose_VirtualMembersWithoutSetup_ReturnDefaultsNotTheBase()
     {
         var counter = new Mock<Counter>(x => x.New());
 
@@ -45,11 +45,11 @@ public class ClassMockTests
     }
 
     [Fact]
-    public void Protected_abstract_members_return_defaults()
+    public void Loose_ProtectedAbstractMembers_ReturnDefaults()
         => Assert.Equal(0, _shape.Instance.SeedValue());
 
     [Fact]
-    public void Parameterless_constructor_is_named_with_New()
+    public void New_ParameterlessConstructor_IsNamedWithNew()
     {
         var counter = new Mock<Counter>(x => x.New());
         counter.Setup(b => b.Next(1).Returns(7));
@@ -59,7 +59,7 @@ public class ClassMockTests
     }
 
     [Fact]
-    public void Overloaded_constructors_with_default_and_params_arguments()
+    public void New_OverloadedConstructorsWithDefaultAndParams_PassTheArguments()
     {
         var defaults = new Mock<Counter>(x => x.New(5));
         var all = new Mock<Counter>(x => x.New(5, 2, "a", "b"));
@@ -73,7 +73,7 @@ public class ClassMockTests
     }
 
     [Fact]
-    public void Strict_class_mock_throws_for_virtual_members_without_setup()
+    public void Strict_VirtualMembersWithoutSetup_Throw()
     {
         var counter = new Mock<Counter>(x => x.New(), MockBehavior.Strict);
 
@@ -86,7 +86,7 @@ public class ClassMockTests
     }
 
     [Fact]
-    public void Verify_and_verify_no_other_calls()
+    public void Verify_ClassMock_CountsCallsAndVerifiesNoOtherCalls()
     {
         var counter = new Mock<Counter>(x => x.New());
 
@@ -101,7 +101,7 @@ public class ClassMockTests
     }
 
     [Fact]
-    public void Generic_virtual_methods()
+    public void Setup_GenericVirtualMethods_Apply()
     {
         var counter = new Mock<Counter>(x => x.New());
         counter.Setup(b => b.Echo("a").Returns("b"));
@@ -111,7 +111,7 @@ public class ClassMockTests
     }
 
     [Fact]
-    public void Virtual_properties_and_indexers()
+    public void Setup_VirtualPropertiesAndIndexers_Apply()
     {
         var counter = new Mock<Counter>(x => x.New());
 
@@ -127,7 +127,7 @@ public class ClassMockTests
     }
 
     [Fact]
-    public void Virtual_events()
+    public void Event_Virtual_ReachesHandlers()
     {
         var counter = new Mock<Counter>(x => x.New());
         var counted = 0;
@@ -139,7 +139,7 @@ public class ClassMockTests
     }
 
     [Fact]
-    public void Equals_and_GetHashCode_keep_the_class_implementation()
+    public void Instance_EqualsAndGetHashCode_KeepTheClassImplementation()
     {
         var counter = new Mock<Counter>(x => x.New());
 
@@ -149,7 +149,7 @@ public class ClassMockTests
     }
 
     [Fact]
-    public void Virtual_calls_from_the_base_constructor_go_through_the_mock()
+    public void New_VirtualCallsFromBaseConstructor_GoThroughTheMock()
     {
         var loose = new Mock<Greeter>(x => x.New("Ada"));
 

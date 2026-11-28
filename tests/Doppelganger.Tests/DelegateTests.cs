@@ -5,7 +5,7 @@ namespace Doppelganger.Tests;
 public class DelegateTests
 {
     [Fact]
-    public void Delegate_returns_per_argument()
+    public void Setup_Delegate_ReturnsPerArgument()
     {
         var pdf = new Mock<IArtifactGenerator>().Instance;
         var mock = new Mock<ArtifactGeneratorResolver>();
@@ -20,7 +20,7 @@ public class DelegateTests
     }
 
     [Fact]
-    public void Delegate_instance_can_be_passed_on()
+    public void Instance_Delegate_CanBePassedOn()
     {
         var mock = new Mock<ArtifactGeneratorResolver>();
         ArtifactGeneratorResolver resolve = mock.Instance;
@@ -31,7 +31,7 @@ public class DelegateTests
     }
 
     [Fact]
-    public void Strict_delegate_throws_without_a_setup()
+    public void Strict_DelegateWithoutSetup_Throws()
     {
         var mock = new Mock<ArtifactGeneratorResolver>(MockBehavior.Strict);
         mock.Setup(x => x.Invoke(ArtifactType.Pdf).Returns(null));
@@ -41,7 +41,7 @@ public class DelegateTests
     }
 
     [Fact]
-    public void Generic_delegates()
+    public void Setup_GenericDelegates_Apply()
     {
         var func = new Mock<Func<int, string>>();
         func.Setup(x => x.Invoke(Any<int>(i => i > 0)).ReturnsUsing(i => $"#{i}"));
@@ -55,7 +55,7 @@ public class DelegateTests
     }
 
     [Fact]
-    public void Delegate_with_out_and_ref_parameters()
+    public void Setup_DelegateWithOutAndRefParameters_AssignsThem()
     {
         var mock = new Mock<TryResolve>();
         var resolve = mock.Instance;

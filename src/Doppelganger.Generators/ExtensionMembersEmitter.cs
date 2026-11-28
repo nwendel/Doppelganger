@@ -6,34 +6,18 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Doppelganger.Generators;
 
-/// <summary>
-/// Emits setup members on <c>IMockedExtensions&lt;TReceiver&gt;</c> (Doppelganger.Isolation's) for the extension methods
-/// that apply to the types the project calls <c>SetupExtension</c> or <c>VerifyExtension</c> on: every extension method
-/// of the referenced assemblies that applies to the mocked type (see <see cref="ExtensionIndex"/>). Each extension goes
-/// on the receiver type it applies to, so a <c>Mock&lt;IList&lt;int&gt;&gt;</c>, whose lambda gets an
-/// <c>IMockedExtensions&lt;IList&lt;int&gt;&gt;</c>, sees <c>Any()</c> from
-/// <c>Enumerable.Any&lt;TSource&gt;(IEnumerable&lt;TSource&gt;)</c> on <c>IMockedExtensions&lt;IEnumerable&lt;int&gt;&gt;</c>
-/// through covariance. Also emits the registration of the extensions that the lambdas name, which a mock records from its
-/// creation. The text is in <c>Templates/ExtensionMembers.scriban</c>.
-/// </summary>
-/// <remarks>
-/// <para>
-/// Classic <c>this</c> extension methods and the instance methods and properties of C# 14 extension blocks are included,
-/// generic ones when unifying the receiver with the mocked type, one of its interfaces or base types gives all their type
-/// arguments. Extensions whose receiver is a type parameter or a value type, static extension members, operators,
-/// by-reference parameters, the signatures a mock can't box, and members that are hidden, experimental or obsolete as an
-/// error are skipped.
-/// </para>
-/// <para>
-/// The setup members are C# 14 extension members, one block per receiver type, so C# picks between them as it does on a
-/// real object: of <c>Enumerable.Any</c> and <c>Queryable.Any</c> on an <c>IQueryable&lt;int&gt;</c>, the more specific
-/// receiver. Two extensions with the same name and parameters for the same receiver type, from different classes, would
-/// make the member ambiguous: of those, the one in scope where the project calls <c>SetupExtension</c> or
-/// <c>VerifyExtension</c> is kept, and when that doesn't settle it, neither is generated and their use is reported
-/// (DOPPEL007). An extension method that has the name of an extension property for the same mocked type is left out, as
-/// the two would make each other ambiguous.
-/// </para>
-/// </remarks>
+// Setup members on IMockedExtensions<TReceiver> for every referenced extension that applies to a type the project calls
+// SetupExtension/VerifyExtension on (see ExtensionIndex). Each goes on its own receiver type, so Mock<IList<int>> sees
+// Enumerable.Any via covariance on IMockedExtensions<IEnumerable<int>>.
+//
+// Generic extensions are included when unification gives all type arguments. Skipped: receivers that are type
+// parameters or value types, static members, operators, by-ref parameters, unboxable signatures, and hidden,
+// experimental or error-obsolete members.
+//
+// One extension block per receiver type, so C# picks like on a real object (Queryable.Any over Enumerable.Any on
+// IQueryable<int>). Same-signature duplicates from different classes would be ambiguous: the one in scope at the call
+// wins, otherwise neither is generated and DOPPEL007 is reported. A method named like an extension property on the same
+// type is dropped.
 internal static class ExtensionMembersEmitter
 {
     public const string ReceiverName = "Doppelganger.IMockedExtensions<T>";
@@ -42,10 +26,6 @@ internal static class ExtensionMembersEmitter
 
     private static readonly SymbolDisplayFormat _format = MembersEmitter.Format;
 
-    /// <summary>
-    /// Reported where a lambda names an extension method that got no setup member, as two applied with the same name and
-    /// parameters.
-    /// </summary>
     public static readonly DiagnosticDescriptor AmbiguousExtension = new(
         id: "DOPPEL007",
         title: "Extension method has no setup member as two have the same parameters",
@@ -55,15 +35,9 @@ internal static class ExtensionMembersEmitter
         isEnabledByDefault: true,
         description: "Setup members are generated for the extension methods of every referenced assembly, whether a using brings them into scope or not. When two classes have an extension method with the same name and parameters for the same receiver type, the one in scope where the project calls SetupExtension or VerifyExtension for the mocked type is used; when neither or both are, neither gets a setup member.");
 
-    /// <summary>
-    /// Whether setup members are generated for extension methods: only with Doppelganger.Isolation, which has their receiver.
-    /// </summary>
+    // Only with Doppelganger.Isolation, which has the receiver type
     public static bool IsEnabled(Compilation compilation) => compilation.GetTypeByMetadataName(_receiverMetadataName) is not null;
 
-    /// <summary>
-    /// What a call of <c>SetupExtension</c> or <c>VerifyExtension</c> on a <c>Mock&lt;T&gt;</c> gives: the extensions of
-    /// <c>T</c>, and of the duplicates among them, those in scope at the call.
-    /// </summary>
     public static ExtensionUse? GetUse(GeneratorSyntaxContext context, CancellationToken cancellationToken)
     {
         var invocation = (InvocationExpressionSyntax)context.Node;
@@ -71,7 +45,7 @@ internal static class ExtensionMembersEmitter
         var model = context.SemanticModel;
         var compilation = model.Compilation;
 
-        // The receiver is bound, not the call, so the members are there while the lambda is still being written
+        // Bind the receiver, not the call, so members show up while the lambda is still being written
         if (model.GetTypeInfo(access.Expression, cancellationToken).Type is not INamedTypeSymbol { TypeArguments: [INamedTypeSymbol mocked] } mock
             || mock.OriginalDefinition.ToDisplayString() != "Doppelganger.Mock<T>"
             || ContainsTypeParameter(mocked)
@@ -96,10 +70,7 @@ internal static class ExtensionMembersEmitter
         return new ExtensionUse(set, new(inScope.ToImmutable()));
     }
 
-    /// <summary>
-    /// <c>e.Name</c> in a lambda, where <c>e</c> is an <c>IMockedExtensions&lt;T&gt;</c>, which may name an extension
-    /// method of <c>T</c>.
-    /// </summary>
+    // e.Name in a lambda on IMockedExtensions<T>
     public static NamedExtension? GetNamed(GeneratorSyntaxContext context, CancellationToken cancellationToken)
     {
         var access = (MemberAccessExpressionSyntax)context.Node;
@@ -121,11 +92,6 @@ internal static class ExtensionMembersEmitter
             new LocationInfo(location.SourceTree?.FilePath ?? string.Empty, location.SourceSpan, location.GetLineSpan().Span));
     }
 
-    /// <summary>
-    /// The extensions of the types the project uses, put together by receiver type: of duplicates, the one in scope at
-    /// the uses, and none when that doesn't settle it; and extension methods named like an extension property of the
-    /// same mocked type left out.
-    /// </summary>
     public static ResolvedExtensions Resolve(ImmutableArray<ExtensionUse> uses)
     {
         var receivers = new SortedDictionary<string, ReceiverExtensions>(StringComparer.Ordinal);
@@ -136,7 +102,7 @@ internal static class ExtensionMembersEmitter
             receivers[receiver.Key] = receiver;
         }
 
-        // Of the duplicates, the one in scope at some use, when only one is
+        // Only when exactly one duplicate is in scope at some use
         var chosen = new Dictionary<string, List<ExtensionEntry>>(StringComparer.Ordinal);
         var ambiguities = new List<Ambiguity>();
         foreach (var receiver in receivers.Values)
@@ -160,7 +126,7 @@ internal static class ExtensionMembersEmitter
             }
         }
 
-        // An extension property and an extension method of one name for the same mocked type would be ambiguous
+        // A property and a method with the same name on one mocked type would be ambiguous
         var dropped = new HashSet<(string Receiver, string Name)>();
         foreach (var set in sets)
         {
@@ -180,7 +146,7 @@ internal static class ExtensionMembersEmitter
                 continue;
             }
 
-            // Two receiver types can only give the same class name when their names differ in punctuation alone
+            // Two receivers only share a class name if their names differ in punctuation alone
             var model = receiver.Model;
             var className = model.ClassName;
             for (var i = 2; !hintNames.Add(className); i++)
@@ -199,10 +165,7 @@ internal static class ExtensionMembersEmitter
         return new ResolvedExtensions(new([.. generated]), new([.. ambiguities]));
     }
 
-    /// <summary>
-    /// The registration of the extensions the lambdas name, by the receiver type each was generated for, or null when
-    /// they name none.
-    /// </summary>
+    // Null when no lambda names any
     public static GeneratedSource? EmitRegistration(ResolvedExtensions resolved, EquatableArray<NamedUse> named)
     {
         var receivers = resolved.Receivers.Items.ToDictionary(static r => r.Key, StringComparer.Ordinal);
@@ -241,10 +204,7 @@ internal static class ExtensionMembersEmitter
         return new GeneratedSource("DoppelgangerExtensionMocks.g.cs", text.AppendLine("        }").AppendLine("    }").AppendLine("}").ToString());
     }
 
-    /// <summary>
-    /// Reports the names in lambdas that may mean an extension method left out as a duplicate: one with that name, and
-    /// parameters that fit the call's arguments, when no generated member of that name fits them.
-    /// </summary>
+    // Names that may mean a dropped duplicate: same name, parameters fit the arguments, and no generated member fits
     public static void ReportAmbiguities(SourceProductionContext context, ResolvedExtensions resolved, ImmutableArray<NamedExtension> named)
     {
         if (resolved.Ambiguities.Items.IsEmpty)
@@ -272,11 +232,9 @@ internal static class ExtensionMembersEmitter
         }
     }
 
-    // The extensions of a mocked type, for each receiver type it converts to that has any
     private static ExtensionSet GetSet(INamedTypeSymbol mocked, Compilation compilation)
         => new(new(ExtensionIndex.Get(mocked, compilation, GetReceiver)));
 
-    // The static class an extension found by lookup is declared in
     private static string? GetClass(ISymbol symbol) => symbol switch
     {
         IMethodSymbol { MethodKind: MethodKind.ReducedExtension, ReducedFrom.ContainingType: { } type } => type.ToDisplayString(),
@@ -286,7 +244,6 @@ internal static class ExtensionMembersEmitter
 
     private static IEnumerable<ExtensionEntry> OrderByClass(IEnumerable<ExtensionEntry> entries) => entries.OrderBy(static e => e.Class, StringComparer.Ordinal);
 
-    // The model of the setup members for the extensions of one receiver type, and the duplicates among them
     private static ReceiverExtensions? GetReceiver(INamedTypeSymbol receiver, IReadOnlyList<ExtensionIndex.Extension> extensions, Compilation compilation)
     {
         if (extensions.Count == 0)
@@ -329,7 +286,6 @@ internal static class ExtensionMembersEmitter
             new(duplicates));
     }
 
-    // The setup member of one extension, and the delegate its registration passes
     private static ExtensionEntry GetEntry(ExtensionIndex.Extension e, string receiverType)
     {
         var parameters = e.Parameters;
@@ -355,7 +311,7 @@ internal static class ExtensionMembersEmitter
             implementation,
             MembersEmitter.IsOblivious(method.Parameters, method.ReturnsVoid ? null : method.ReturnType));
 
-        // The registration's delegate has the implementation's own parameter types, receiver first
+        // The implementation's own parameter types, receiver first
         var registrationTypes = string.Join(", ", method.Parameters.Select(static p => p.Type.ToDisplayString(_format)).Concat(method.ReturnsVoid ? [] : [returnType]));
         var registration = $"new global::System.{(method.ReturnsVoid ? "Action" : "Func")}<{registrationTypes}>({implementation})";
         return new ExtensionEntry(
@@ -376,17 +332,10 @@ internal static class ExtensionMembersEmitter
         _ => false,
     };
 
-    /// <summary>
-    /// The extensions of a mocked type, for each receiver type it converts to that has any.
-    /// </summary>
     internal sealed record ExtensionSet(EquatableArray<ReceiverExtensions> Receivers);
 
-    /// <summary>
-    /// The extensions of one receiver type: <paramref name="Key"/> is its fully qualified name, without nullable
-    /// annotations, <paramref name="Display"/> its name for messages and <paramref name="TypeOf"/> for a typeof.
-    /// <paramref name="Model"/> and <paramref name="Source"/> have the setup members of <paramref name="Entries"/>, the
-    /// extensions without duplicates; <paramref name="Duplicates"/> are those that have some.
-    /// </summary>
+    // Key is the fully qualified name without nullable annotations; Display is for messages. Entries are the
+    // non-duplicates.
     internal sealed record ReceiverExtensions(
         string Key,
         string Display,
@@ -396,59 +345,27 @@ internal static class ExtensionMembersEmitter
         EquatableList<ExtensionEntry> Entries,
         EquatableList<DuplicateGroup> Duplicates);
 
-    /// <summary>
-    /// One extension: its name, whether it is a property, the static class that declares it, its number of parameters
-    /// after the receiver and how many of those a call must pass, its setup member, and the delegate to it that its
-    /// registration passes.
-    /// </summary>
     internal sealed record ExtensionEntry(string Name, bool IsProperty, string Class, int Parameters, int Required, ExtensionMemberModel Member, string Registration);
 
-    /// <summary>
-    /// Extensions of several classes with the same name and parameters for one receiver type, identified by
-    /// <paramref name="Id"/> within it.
-    /// </summary>
+    // Same name and parameters from several classes for one receiver
     internal sealed record DuplicateGroup(string Id, string Name, bool IsProperty, int Parameters, int Required, EquatableList<ExtensionEntry> Candidates);
 
-    /// <summary>
-    /// A call of <c>SetupExtension</c> or <c>VerifyExtension</c>: the mocked type's extensions, and the duplicates that
-    /// are in scope at the call.
-    /// </summary>
     internal sealed record ExtensionUse(ExtensionSet Set, EquatableArray<ScopedCandidate> InScope);
 
-    /// <summary>
-    /// A duplicate, by its class, of the group <paramref name="Group"/> of the receiver type <paramref name="Receiver"/>.
-    /// </summary>
     internal sealed record ScopedCandidate(string Receiver, string Group, string Class);
 
-    /// <summary>
-    /// <c>e.Name</c> in a lambda: the extensions of the mocked type, the name, whether it is called and with how many
-    /// arguments, and where.
-    /// </summary>
     internal sealed record NamedExtension(ExtensionSet Set, string Name, bool IsCall, int Arguments, LocationInfo Location);
 
-    /// <summary>
-    /// <c>e.Name</c> in a lambda, without where, for the registration, which doesn't change when the name moves.
-    /// </summary>
+    // Without the location, so the registration doesn't change when the name moves
     internal sealed record NamedUse(ExtensionSet Set, string Name);
 
-    /// <summary>
-    /// A location in a source file, compared by value.
-    /// </summary>
+    // Compared by value
     internal sealed record LocationInfo(string Path, TextSpan Span, LinePositionSpan Lines);
 
-    /// <summary>
-    /// The setup members to generate, by receiver type, and the duplicates that got none.
-    /// </summary>
     internal sealed record ResolvedExtensions(EquatableArray<GeneratedReceiver> Receivers, EquatableArray<Ambiguity> Ambiguities);
 
-    /// <summary>
-    /// The extensions of one receiver type that get a setup member, and the source with those members.
-    /// </summary>
     internal sealed record GeneratedReceiver(string Key, string TypeOf, EquatableList<ExtensionEntry> Entries, SourceModel Source);
 
-    /// <summary>
-    /// Duplicates that got no setup member: the receiver type, by key and for messages, the name, whether they are
-    /// properties, their parameter counts, and the classes that declare them.
-    /// </summary>
+    // Duplicates that got no setup member
     internal sealed record Ambiguity(string Receiver, string ReceiverName, string Name, bool IsProperty, int Parameters, int Required, string Classes);
 }

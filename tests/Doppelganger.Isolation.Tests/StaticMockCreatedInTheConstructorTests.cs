@@ -8,17 +8,17 @@ public sealed class StaticMockCreatedInTheConstructorTests : IDisposable
     public StaticMockCreatedInTheConstructorTests() => _clock.Setup(s => s.Now.Returns(LifetimeClock.FixedNow));
 
     [Fact]
-    public void Is_active_in_a_synchronous_test() => Assert.Equal(LifetimeClock.FixedNow, LifetimeClock.Stamp());
+    public void StaticMock_SynchronousTest_IsActive() => Assert.Equal(LifetimeClock.FixedNow, LifetimeClock.Stamp());
 
     [Fact]
-    public async Task Is_active_in_an_async_test()
+    public async Task StaticMock_AsyncTest_IsActive()
     {
         await Task.Yield();
         Assert.Equal(LifetimeClock.FixedNow, LifetimeClock.Stamp());
     }
 
     [Fact]
-    public void Can_be_set_up_further_in_the_test()
+    public void Setup_InTheTest_AddsToTheMock()
     {
         var later = LifetimeClock.FixedNow.AddHours(1);
         _clock.Setup(s => s.Now.Returns(later));

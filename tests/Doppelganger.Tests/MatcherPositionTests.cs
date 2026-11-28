@@ -11,7 +11,7 @@ public class MatcherPositionTests
     private static readonly SettingDefinition<int> _validMinutes = new("SmsCodeValidMinutes", 10);
 
     [Fact]
-    public void Plain_default_value_before_a_matcher()
+    public void Setup_DefaultValueBeforeMatcher_MatchesExactly()
     {
         var formId = 0;
         var mock = new Mock<ICalculator>();
@@ -25,7 +25,7 @@ public class MatcherPositionTests
     }
 
     [Fact]
-    public void Plain_default_values_only()
+    public void Setup_DefaultValuesOnly_MatchExactly()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -36,7 +36,7 @@ public class MatcherPositionTests
     }
 
     [Fact]
-    public void Params_elements_mixed_with_default_values()
+    public void Setup_ParamsElementsWithDefaultValues_MatchByPosition()
     {
         var mock = new Mock<IAccountService>();
         var service = mock.Instance;
@@ -48,7 +48,7 @@ public class MatcherPositionTests
     }
 
     [Fact]
-    public void Out_and_ref_arguments_mixed_with_default_values()
+    public void Setup_OutAndRefWithDefaultValues_MatchByPosition()
     {
         var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
@@ -66,7 +66,7 @@ public class MatcherPositionTests
     }
 
     [Fact]
-    public void Generic_method_with_a_matcher()
+    public void Setup_GenericMethodWithMatcher_Matches()
     {
         var mock = new Mock<IRealWorld>();
         var world = mock.Instance;
@@ -76,7 +76,7 @@ public class MatcherPositionTests
     }
 
     [Fact]
-    public void Indexer_with_a_matcher()
+    public void Setup_IndexerWithMatcher_Matches()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -87,7 +87,7 @@ public class MatcherPositionTests
     }
 
     [Fact]
-    public void Matcher_in_a_helper_is_reported()
+    public void Setup_MatcherInAHelper_IsReported()
     {
         var mock = new Mock<ICalculator>();
 
@@ -96,7 +96,7 @@ public class MatcherPositionTests
     }
 
     [Fact]
-    public void Named_argument_in_position_before_a_matcher()
+    public void Setup_NamedArgumentBeforeMatcher_MatchesByPosition()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -107,7 +107,7 @@ public class MatcherPositionTests
     }
 
     [Fact]
-    public void Generic_code_with_a_plain_default_value_before_a_matcher()
+    public void Setup_GenericCodeWithDefaultValueBeforeMatcher_MatchesExactly()
     {
         var mock = new Mock<IKeyedCalculator<string>>();
 
@@ -120,7 +120,7 @@ public class MatcherPositionTests
     }
 
     [Fact]
-    public void Generic_code_with_a_generic_method()
+    public void Setup_GenericCodeWithGenericMethod_MatchesByPosition()
     {
         var mock = new Mock<IKeyedCalculator<int>>();
 
@@ -131,7 +131,7 @@ public class MatcherPositionTests
     }
 
     [Fact]
-    public void Matchers_for_some_arguments_need_an_intercepted_call()
+    public void Setup_MatchersWithoutInterceptedCall_Throws()
     {
         var mock = new Mock<ICalculator>();
 

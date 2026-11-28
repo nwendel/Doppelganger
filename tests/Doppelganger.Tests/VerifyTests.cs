@@ -5,7 +5,7 @@ namespace Doppelganger.Tests;
 public class VerifyTests
 {
     [Fact]
-    public void Verify_counts_matching_calls()
+    public void Verify_MatchingCalls_AreCounted()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -20,7 +20,7 @@ public class VerifyTests
     }
 
     [Fact]
-    public void Verify_failure_lists_the_calls()
+    public void Verify_Failure_ListsTheCalls()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -36,7 +36,7 @@ public class VerifyTests
     }
 
     [Fact]
-    public void Verify_failure_describes_Not_and_Any()
+    public void Verify_Failure_DescribesNotAndAny()
     {
         var mock = new Mock<ICalculator>();
 
@@ -45,7 +45,7 @@ public class VerifyTests
     }
 
     [Fact]
-    public void Verify_property_getter()
+    public void Verify_PropertyGetter_IsCounted()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -56,7 +56,7 @@ public class VerifyTests
     }
 
     [Fact]
-    public void Verify_async_method()
+    public void Verify_AsyncMethod_IsCounted()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -67,7 +67,7 @@ public class VerifyTests
     }
 
     [Fact]
-    public void VerifyNoOtherCalls_passes_when_everything_was_verified()
+    public void VerifyNoOtherCalls_EverythingVerified_Passes()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -82,7 +82,7 @@ public class VerifyTests
     }
 
     [Fact]
-    public void VerifyNoOtherCalls_lists_unverified_calls()
+    public void VerifyNoOtherCalls_UnverifiedCalls_AreListed()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -97,7 +97,7 @@ public class VerifyTests
     }
 
     [Fact]
-    public void Setup_and_verify_lambdas_are_not_recorded_as_calls()
+    public void Verify_SetupAndVerifyLambdas_AreNotRecordedAsCalls()
     {
         var mock = new Mock<ICalculator>();
         mock.Setup(b => b.Add(1, 2).Returns(3));

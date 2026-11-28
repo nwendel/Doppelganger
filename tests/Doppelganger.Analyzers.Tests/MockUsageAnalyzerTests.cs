@@ -32,7 +32,7 @@ public class MockUsageAnalyzerTests
     [InlineData("http.Verify(r => r.Get(Any<string>()), Times.Once);")]
     [InlineData("var numbers = new Mock<System.Collections.Generic.IEnumerable<int>>(); numbers.SetupExtension(e => e.Contains(Any<int>()).Returns(true));")]
     [InlineData("var numbers = new Mock<System.Collections.Generic.IEnumerable<int>>(); numbers.VerifyExtension(e => e.Any(Any<Func<int, bool>>()), Times.Once);")]
-    public async Task Valid_usage_reports_nothing(string body)
+    public async Task Analyze_ValidUsage_ReportsNothing(string body)
         => Assert.Empty(await AnalyzerRunner.RunAsync(body));
 
     [Theory]
@@ -43,7 +43,7 @@ public class MockUsageAnalyzerTests
     [InlineData("http.Setup(r => { return r.Get(\"a\").Returns(System.Net.HttpStatusCode.OK); });")]
     [InlineData("var numbers = new Mock<System.Collections.Generic.IEnumerable<int>>(); numbers.SetupExtension(e => { return e.Any().Returns(true); });")]
     [InlineData("var numbers = new Mock<System.Collections.Generic.IEnumerable<int>>(); numbers.VerifyExtension(e => { return e.Any(); }, Times.Once);")]
-    public async Task Lambda_not_an_expression(string body)
+    public async Task Analyze_LambdaNotAnExpression_ReportsDoppel001(string body)
         => Assert.Equal(["DOPPEL001"], await AnalyzerRunner.RunAsync(body));
 
     [Theory]
@@ -63,7 +63,7 @@ public class MockUsageAnalyzerTests
     [InlineData("http.Setup(r => r.Get(\"a\"));", "CS0266")]
     [InlineData("http.Setup(r => r.Post(\"a\").Returns(System.Net.HttpStatusCode.OK));", "CS7036")]
     [InlineData("http.Verify(r => r.Get(\"a\").Returns(System.Net.HttpStatusCode.OK), Times.Once);", "CS0266")]
-    public async Task Misuse_does_not_compile(string body, string error)
+    public async Task Analyze_Misuse_DoesNotCompile(string body, string error)
         => Assert.Contains(error, await AnalyzerRunner.CompileErrorsAsync(body));
 
     [Theory]
@@ -76,7 +76,7 @@ public class MockUsageAnalyzerTests
     [InlineData("mock.Setup(b => b.Add(Math.Max(Any<int>(), 1), 1).Returns(1));")]
     [InlineData("http.Setup(r => r.Get(\"a\").Returns(System.Net.HttpStatusCode.OK, Any<int>()));")]
     [InlineData("var numbers = new Mock<System.Collections.Generic.IEnumerable<int>>(); numbers.SetupExtension(e => e.Contains(1).Returns(Any<bool>()));")]
-    public async Task Matcher_outside_a_lambda(string body)
+    public async Task Analyze_MatcherOutsideALambda_ReportsDoppel002(string body)
         => Assert.Equal(["DOPPEL002"], await AnalyzerRunner.RunAsync(body));
 
     [Theory]
@@ -85,30 +85,30 @@ public class MockUsageAnalyzerTests
     [InlineData("using var file = new System.IO.FileStaticMock(); file.Setup(s => s.ReadAllTextAsync(Any<string>(), default).ReturnsUsing((path, token) => path));")]
     [InlineData("using var file = new System.IO.FileStaticMock(); file.Verify(s => s.Delete(System.IO.Path.Combine(\"a\", \"b\")), Times.Once);")]
     [InlineData("using var environment = new EnvironmentStaticMock(); environment.Setup(s => s.ExitCode.Set(Any<int>()));")]
-    public async Task Generated_static_class_mocks_report_nothing(string body)
+    public async Task Analyze_GeneratedStaticClassMocks_ReportNothing(string body)
         => Assert.Empty(await AnalyzerRunner.RunAsync(body));
 
     [Theory]
     [InlineData("using var file = new StaticMock<System.IO.File>();")]
     [InlineData("StaticMock<System.IO.File>? file = null;")]
-    public async Task Static_mock_of_a_static_class_points_to_its_mock_class(string body)
+    public async Task Analyze_StaticMockOfAStaticClass_PointsToItsMockClass(string body)
     {
         Assert.Contains("CS0718", await AnalyzerRunner.CompileErrorsAsync(body));
         Assert.Equal(["DOPPEL003"], await AnalyzerRunner.RunWithErrorsAsync(body));
     }
 
     [Fact]
-    public async Task Static_mock_of_a_type_that_can_be_a_type_argument_reports_nothing()
+    public async Task Analyze_StaticMockOfAValidTypeArgument_ReportsNothing()
         => Assert.Empty(await AnalyzerRunner.RunAsync("using var clock = new StaticMock<DateTime>();"));
 
     [Fact]
-    public async Task Lambda_not_an_expression_on_a_generated_static_class_mock()
+    public async Task Analyze_LambdaNotAnExpressionOnStaticClassMock_ReportsDoppel001()
         => Assert.Equal(["DOPPEL001"], await AnalyzerRunner.RunAsync("using var file = new System.IO.FileStaticMock(); file.Setup(s => { return s.ReadAllText(\"a\").Returns(\"t\"); });"));
 
     [Theory]
     [InlineData("mock.Setup(b => b.Add(Any<int>(), Any<int>()));")]
     [InlineData("mock.Setup(b => b.Add(Any<int>(), Any<int>()).Returns(\"3\"));")]
     [InlineData("mock.Verify(c => c.Add(Any<int>(), Any<int>(v => v > 1)).Returns(3), Times.Once);")]
-    public async Task Matchers_in_a_Setup_that_does_not_compile_report_nothing(string body)
+    public async Task Analyze_MatchersInSetupThatDoesNotCompile_ReportNothing(string body)
         => Assert.Empty(await AnalyzerRunner.RunWithErrorsAsync(body));
 }

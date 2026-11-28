@@ -5,9 +5,6 @@ using Simulacra;
 
 namespace Doppelganger.Setups;
 
-/// <summary>
-/// A setup that returns nothing, or a task without a result. Exceptions become faulted tasks for async members.
-/// </summary>
 internal sealed class VoidSetup<TAction, TThrowFunction>(Func<CallMatcher> record, object? root, ResultKind kind)
     : CallSetup(record, root, kind), IVoidSetup<TAction, TThrowFunction>
     where TAction : Delegate
@@ -50,7 +47,6 @@ internal sealed class VoidSetup<TAction, TThrowFunction>(Func<CallMatcher> recor
         return this;
     }
 
-    // An exception from the setup's delegate, or the one it throws, is the call's result: thrown, or a faulted task
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Any exception from the setup's delegates must be surfaced as the configured result")]
     private IMethodReturn Respond(IMethodInvocation invocation, object?[] arguments, Action action)
     {

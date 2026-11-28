@@ -8,7 +8,7 @@ public class SignatureTests
     private static readonly string[] _names = ["a", "b"];
 
     [Fact]
-    public void Params_member_can_be_set_up_with_any()
+    public void Params_Any_MatchesAnyArguments()
     {
         var mock = new Mock<IAccountService>();
         var service = mock.Instance;
@@ -19,7 +19,7 @@ public class SignatureTests
     }
 
     [Fact]
-    public void Params_member_matches_array_contents()
+    public void Params_Array_MatchesByContents()
     {
         var mock = new Mock<IAccountService>();
         var service = mock.Instance;
@@ -32,7 +32,7 @@ public class SignatureTests
     }
 
     [Fact]
-    public void Params_member_with_leading_parameters()
+    public void Params_WithLeadingParameters_Matches()
     {
         var mock = new Mock<IAccountService>();
         var service = mock.Instance;
@@ -42,7 +42,7 @@ public class SignatureTests
     }
 
     [Fact]
-    public void Params_member_takes_separate_values_and_matchers()
+    public void Params_SeparateValuesAndMatchers_Match()
     {
         var mock = new Mock<IAccountService>();
         var service = mock.Instance;
@@ -60,7 +60,7 @@ public class SignatureTests
     }
 
     [Fact]
-    public void Params_member_with_no_arguments_matches_an_empty_call()
+    public void Params_NoArguments_MatchesEmptyCall()
     {
         var mock = new Mock<IAccountService>();
         var service = mock.Instance;
@@ -72,7 +72,7 @@ public class SignatureTests
     }
 
     [Fact]
-    public void Params_member_with_null_matches_a_null_array()
+    public void Params_Null_MatchesNullArray()
     {
         var mock = new Mock<IAccountService>();
         var service = mock.Instance;
@@ -83,7 +83,7 @@ public class SignatureTests
     }
 
     [Fact]
-    public void Params_member_after_optional_parameters()
+    public void Params_AfterOptionalParameters_Matches()
     {
         var mock = new Mock<IAccountService>();
         var service = mock.Instance;
@@ -97,7 +97,7 @@ public class SignatureTests
     }
 
     [Fact]
-    public void Params_collection_takes_separate_values()
+    public void Params_Collection_TakesSeparateValues()
     {
         var mock = new Mock<IAccountService>();
         var service = mock.Instance;
@@ -112,7 +112,7 @@ public class SignatureTests
 
     [Fact]
     [SuppressMessage("Usage", "xUnit1051:Calls to methods which accept CancellationToken should use TestContext.Current.CancellationToken", Justification = "The test omits the optional cancellation token on purpose")]
-    public async Task Optional_parameters_can_be_omitted_in_setups()
+    public async Task Setup_OptionalParameters_CanBeOmitted()
     {
         var mock = new Mock<IAccountService>();
         var service = mock.Instance;
@@ -131,7 +131,7 @@ public class SignatureTests
     }
 
     [Fact]
-    public async Task Nullable_parameters_and_results_take_null()
+    public async Task Setup_NullableParametersAndResults_TakeNull()
     {
         var mock = new Mock<IAccountService>();
         var service = mock.Instance;
@@ -141,7 +141,7 @@ public class SignatureTests
     }
 
     [Fact]
-    public void Members_of_generic_base_interfaces()
+    public void Setup_GenericBaseInterfaceMembers_Apply()
     {
         var mock = new Mock<IScheduledActionRepository>();
         var repository = mock.Instance;
@@ -160,7 +160,7 @@ public class SignatureTests
     }
 
     [Fact]
-    public void Members_of_several_constructions_of_a_generic_base_interface()
+    public void Setup_SeveralConstructionsOfGenericBaseInterface_Apply()
     {
         var mock = new Mock<IHandlers>();
         var handlers = mock.Instance;

@@ -11,7 +11,7 @@ public class StaticClassMockTests
     private string InFolder(string name) => Path.Combine(_folder, name);
 
     [Fact]
-    public void Mocks_a_static_method_of_a_static_class_until_disposed()
+    public void Setup_StaticMethod_AppliesUntilDisposed()
     {
         var service = new TemplateService(_folder);
 
@@ -27,7 +27,7 @@ public class StaticClassMockTests
     }
 
     [Fact]
-    public void Void_statics_do_nothing_once_set_up_and_run_typed_callbacks()
+    public void Setup_VoidStatic_DoesNothingAndRunsTypedCallbacks()
     {
         var archived = new List<string>();
         using var settings = new AppSettingsStaticMock();
@@ -45,7 +45,7 @@ public class StaticClassMockTests
     }
 
     [Fact]
-    public void Throws_from_a_static()
+    public void Throws_Static_Throws()
     {
         using var file = new FileStaticMock();
         file.Setup(s => s.Delete(Any<string>()).Throws<IOException>());
@@ -54,7 +54,7 @@ public class StaticClassMockTests
     }
 
     [Fact]
-    public async Task Returns_the_result_of_async_statics()
+    public async Task Returns_AsyncStatic_ReturnsTheResult()
     {
         using var file = new FileStaticMock();
         file.Setup(s => s.ReadAllTextAsync(Any<string>(), Any<CancellationToken>()).Returns("{}"));
@@ -63,7 +63,7 @@ public class StaticClassMockTests
     }
 
     [Fact]
-    public void Computes_responses_from_the_arguments()
+    public void ReturnsUsing_Static_ComputesFromTheArguments()
     {
         using var path = new PathStaticMock();
         using var file = new FileStaticMock();
@@ -74,7 +74,7 @@ public class StaticClassMockTests
     }
 
     [Fact]
-    public void Mocks_extension_methods_with_their_receiver_as_the_first_argument()
+    public void Setup_ExtensionMethod_TakesReceiverAsFirstArgument()
     {
         using var settings = new AppSettingsStaticMock();
         settings.Setup(s => s.Shout(Any<string>()).Returns("LOUD"));
@@ -84,7 +84,7 @@ public class StaticClassMockTests
     }
 
     [Fact]
-    public void Verifies_a_static_without_a_setup_whose_real_code_runs()
+    public void Verify_StaticWithoutSetup_RunsRealCodeAndVerifies()
     {
         using var file = new FileStaticMock();
 
@@ -95,7 +95,7 @@ public class StaticClassMockTests
     }
 
     [Fact]
-    public void Throws_for_unmatched_arguments_when_strict()
+    public void Strict_UnmatchedArguments_Throws()
     {
         using var file = new FileStaticMock(MockBehavior.Strict);
         file.Setup(s => s.ReadAllText(InFolder("a.txt")).Returns("a"));
@@ -105,7 +105,7 @@ public class StaticClassMockTests
     }
 
     [Fact]
-    public void Verify_no_other_calls_covers_the_statics_the_mock_named()
+    public void VerifyNoOtherCalls_NamedStatics_AreCovered()
     {
         using var file = new FileStaticMock();
         file.Setup(s => s.ReadAllText(Any<string>()).Returns("t"));

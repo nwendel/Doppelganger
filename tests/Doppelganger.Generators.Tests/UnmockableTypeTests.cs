@@ -14,7 +14,7 @@ public class UnmockableTypeTests
     [InlineData("new Mock<SealedService>()", "it is a sealed class")]
     [InlineData("new Mock<SealedService>(MockBehavior.Strict)", "it is a sealed class")]
     [InlineData("new Mock<Person>()", "it is a record")]
-    public void Unmockable_type_is_reported_once_at_the_call(string call, string reason)
+    public void Generate_UnmockableType_IsReportedOnceAtTheCall(string call, string reason)
     {
         var (diagnostics, generated) = Run($$"""
             using Doppelganger;
@@ -39,7 +39,7 @@ public class UnmockableTypeTests
     }
 
     [Fact]
-    public void Interfaces_and_delegates_report_nothing()
+    public void Generate_InterfacesAndDelegates_ReportNothing()
     {
         var (diagnostics, generated) = Run("""
             using System;
@@ -67,7 +67,7 @@ public class UnmockableTypeTests
     }
 
     [Fact]
-    public void Unmarked_generic_helper_is_reported_at_its_creation()
+    public void Generate_UnmarkedGenericHelper_IsReportedAtItsCreation()
     {
         var (diagnostics, _) = Run("""
             using Doppelganger;
@@ -94,7 +94,7 @@ public class UnmockableTypeTests
     }
 
     [Fact]
-    public void Marked_generic_helper_gets_simulacra_and_checks_at_its_callers()
+    public void Generate_MarkedGenericHelper_GetsSimulacraAndChecksAtItsCallers()
     {
         var (diagnostics, generated) = Run("""
             using Doppelganger;

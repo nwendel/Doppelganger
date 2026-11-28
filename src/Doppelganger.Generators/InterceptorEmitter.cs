@@ -6,11 +6,8 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Doppelganger.Generators;
 
-/// <summary>
-/// Intercepts the calls to setup members in <c>Setup</c> and <c>Verify</c> lambdas, to tell the runtime which arguments
-/// are written as matchers. A matcher returns a placeholder, so without this the runtime pairs matchers with arguments
-/// by their values, which can't tell a plain <c>0</c> from the placeholder of <c>Any&lt;int&gt;()</c>.
-/// </summary>
+// Tells the runtime which arguments of a setup member call are matchers. Matchers return placeholders, so otherwise a
+// plain 0 can't be told from Any<int>().
 internal static class InterceptorEmitter
 {
     public const string Namespace = "Doppelganger.Interceptors";
@@ -22,11 +19,8 @@ internal static class InterceptorEmitter
         => node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax } invocation
             && invocation.Ancestors().Any(static a => a is LambdaExpressionSyntax);
 
-    /// <summary>
-    /// The interceptor for a call on <c>IMockedMembers&lt;T&gt;</c>, or null when the call is not one of a setup member
-    /// that can be intercepted. The generated setup members are not part of this compilation yet, so the call is bound
-    /// on the mocked interface itself, whose members they mirror.
-    /// </summary>
+    // The setup members aren't generated yet in this compilation, so bind on the mocked interface, whose members they
+    // mirror
     public static InterceptorModel? GetInterceptor(GeneratorSyntaxContext context, CancellationToken cancellationToken)
     {
         var invocation = (InvocationExpressionSyntax)context.Node;
@@ -56,10 +50,9 @@ internal static class InterceptorEmitter
             return null;
         }
 
-        // An interface constructed with type parameters, as in generic code, gets the setup members of its definition,
-        // a generic extension block. Its interceptor is generic the same way: the interface's type parameters, then the
-        // method's, which the compiler substitutes with the intercepted call's type arguments
-        // A class has the members of its base classes on its own receiver, and none in generic code
+        // An interface constructed with type parameters gets its definition's members as a generic extension block, so
+        // the interceptor is generic the same way: interface type parameters first, then the method's
+        // A class has its base classes' members on its own receiver, and none in generic code
         if (mocked.TypeKind == TypeKind.Class)
         {
             if (ContainsTypeParameter(mocked))
@@ -103,18 +96,15 @@ internal static class InterceptorEmitter
 
         var signature = $"{setupType} {{0}}{typeParameters}(this global::Doppelganger.IMockedMembers<{receiverInterface.ToDisplayString(_format)}> __members{declarations}){MembersEmitter.FormatConstraints(allTypeParameters)}";
 
-        // A generic method of a generic extension block can't be given only its own type arguments, so it is called in
-        // its static form, with the interface's type arguments first
+        // A generic method of a generic extension block can't take only its own type arguments, so call it in static
+        // form
         var call = generic && methodTypeParameters.Length > 0
             ? $"global::Doppelganger.{MembersEmitter.GetClassName(receiverInterface)}.{name}{typeParameters}(__members{(arguments.Length > 0 ? ", " + arguments : string.Empty)})"
             : $"__members.{name}{callTypeArguments}({arguments})";
         return new InterceptorModel(location.GetInterceptsLocationAttributeSyntax(), signature, call, positions);
     }
 
-    /// <summary>
-    /// The interceptor for a call on <c>IStaticMembers&lt;T&gt;</c>, or on the members of the mock class generated for a
-    /// static class, bound as a call of the static on the type itself. <paramref name="receiver"/> is the members' type.
-    /// </summary>
+    // Bound as a call of the static on the type itself
     private static InterceptorModel? GetStaticInterceptor(SemanticModel model, InvocationExpressionSyntax invocation, MemberAccessExpressionSyntax access, INamedTypeSymbol type, string receiver, CancellationToken cancellationToken)
     {
         if (ContainsTypeParameter(type) || model.GetSymbolInfo(invocation, cancellationToken).Symbol is not null)
@@ -141,9 +131,6 @@ internal static class InterceptorEmitter
         return new InterceptorModel(location.GetInterceptsLocationAttributeSyntax(), signature, $"__members.{Escape(method.Name)}({arguments})", positions);
     }
 
-    /// <summary>
-    /// The source of the interceptors: one method for each member and matcher positions, for all its calls.
-    /// </summary>
     public static string Emit(IEnumerable<InterceptorModel> interceptors)
     {
         var text = new StringBuilder()
@@ -203,11 +190,7 @@ internal static class InterceptorEmitter
         };
     }
 
-    /// <summary>
-    /// The positions of the arguments written as matchers, in the order they are evaluated: <c>"1"</c> for the second
-    /// parameter, <c>"2.0"</c> for the first element of a params parameter, separated by <c>";"</c>. <c>out</c>
-    /// arguments are left out, as the runtime finds their matchers by the variable.
-    /// </summary>
+    // out arguments are left out; the runtime finds their matchers by variable
     private static ImmutableArray<IParameterSymbol> GetParameters(ISymbol member) => member switch
     {
         IMethodSymbol method => method.ConstructedFrom.Parameters,
@@ -238,7 +221,7 @@ internal static class InterceptorEmitter
             }
             else
             {
-                // An unnamed argument is in its position, also after a named one, which must be in position too
+                // Unnamed arguments are positional, also after a named one (which must be in position too)
                 parameter = i < parameters.Count || paramsIndex >= 0 ? Math.Min(i, parameters.Count - 1) : -1;
             }
 
@@ -255,7 +238,7 @@ internal static class InterceptorEmitter
         return string.Join(";", positions);
     }
 
-    // A params argument is expanded unless a single argument for it converts to the params collection, as in a call
+    // Expanded unless a single argument converts to the params collection, as in a real call
     private static bool IsExpanded(SemanticModel model, SeparatedSyntaxList<ArgumentSyntax> arguments, IParameterSymbol parameter, int index, CancellationToken cancellationToken)
     {
         if (arguments.Count != index + 1)
@@ -273,8 +256,7 @@ internal static class InterceptorEmitter
             || !model.Compilation.ClassifyConversion(type, parameter.Type).IsImplicit;
     }
 
-    // Any, Not and Out from Arguments written as the argument, or inside Ref for a ref argument. They are found by
-    // symbol, so a bare call through using static is recognized as well as Arguments.Any
+    // By symbol, so bare calls through using static are recognized too
     private static bool IsMatcher(SemanticModel model, ExpressionSyntax expression, CancellationToken cancellationToken)
     {
         while (expression is ParenthesizedExpressionSyntax or PostfixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.SuppressNullableWarningExpression })

@@ -5,7 +5,7 @@ namespace Doppelganger.Tests;
 public class ThrowsTests
 {
     [Fact]
-    public void Throws_an_instance_throws_the_same_one_on_every_call()
+    public void Throws_Instance_ThrowsSameOneEveryCall()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -17,7 +17,7 @@ public class ThrowsTests
     }
 
     [Fact]
-    public void Throws_a_type_throws_a_new_one_on_every_call()
+    public void Throws_Type_ThrowsNewOneEveryCall()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -29,7 +29,7 @@ public class ThrowsTests
     }
 
     [Fact]
-    public void ThrowsUsing_without_parameters_makes_a_new_exception_on_every_call()
+    public void ThrowsUsing_NoParameters_MakesNewExceptionEveryCall()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -41,7 +41,7 @@ public class ThrowsTests
     }
 
     [Fact]
-    public void ThrowsUsing_takes_the_arguments_of_the_call()
+    public void ThrowsUsing_Arguments_AreTheCallsArguments()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -57,7 +57,7 @@ public class ThrowsTests
     }
 
     [Fact]
-    public async Task Async_members_return_faulted_tasks()
+    public async Task Throws_AsyncMember_ReturnsFaultedTask()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -80,7 +80,7 @@ public class ThrowsTests
     }
 
     [Fact]
-    public void Properties_and_indexers_throw()
+    public void Throws_PropertiesAndIndexers_Throw()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -96,7 +96,7 @@ public class ThrowsTests
     }
 
     [Fact]
-    public void Throws_applies_to_derived_generic_type_arguments()
+    public void Throws_DerivedGenericTypeArguments_Applies()
     {
         var mock = new Mock<IConsents>();
         var consents = mock.Instance;
@@ -108,7 +108,7 @@ public class ThrowsTests
     }
 
     [Fact]
-    public void Calls_that_throw_are_still_verified()
+    public void Verify_CallsThatThrow_AreCounted()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;

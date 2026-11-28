@@ -6,10 +6,6 @@ using System.Text.Json;
 
 namespace Doppelganger.Http;
 
-/// <summary>
-/// A request setup made in a <c>Setup</c> or <c>Verify</c> lambda: a request matcher and, for a setup, its callback and
-/// response.
-/// </summary>
 internal abstract class HttpSetup(IRequestMatcher matcher)
 {
     public IRequestMatcher Matcher { get; } = matcher;
@@ -18,9 +14,7 @@ internal abstract class HttpSetup(IRequestMatcher matcher)
 
     protected Func<HttpCall, HttpResponseMessage>? Response { get; set; }
 
-    /// <summary>
-    /// Runs the callback, then makes the response. Exceptions are left to the caller, which faults the task.
-    /// </summary>
+    // Exceptions are left to the caller, which faults the task
     public HttpResponseMessage Respond(HttpCall call)
     {
         CallbackAction?.Invoke(call);
@@ -32,11 +26,6 @@ internal abstract class HttpSetup(IRequestMatcher matcher)
     public override string ToString() => Matcher.ToString()!;
 }
 
-/// <summary>
-/// A request setup whose delegates take the request member's parameters. <paramref name="invokeFunction"/>,
-/// <paramref name="invokeAction"/> and <paramref name="invokeThrowFunction"/> call a delegate with those parameters,
-/// taken from a request.
-/// </summary>
 [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Responses are handed to the client, which owns them")]
 [SuppressMessage("StyleCop.CSharp.MaintainabilityRules", "SA1402:FileMayOnlyContainASingleType", Justification = "Generic and non-generic types with the same name share a file")]
 internal sealed class HttpSetup<TFunction, TAction, TThrowFunction>(

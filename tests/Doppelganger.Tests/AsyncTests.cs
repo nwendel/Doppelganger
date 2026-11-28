@@ -5,7 +5,7 @@ namespace Doppelganger.Tests;
 public class AsyncTests
 {
     [Fact]
-    public async Task Async_setup_takes_the_result()
+    public async Task Returns_AsyncMethod_TakesTheResult()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -15,7 +15,7 @@ public class AsyncTests
     }
 
     [Fact]
-    public async Task Async_throws_returns_a_faulted_task()
+    public async Task Throws_AsyncMethod_ReturnsFaultedTask()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -28,7 +28,7 @@ public class AsyncTests
     }
 
     [Fact]
-    public async Task Async_without_result()
+    public async Task Callback_AsyncMethodWithoutResult_Runs()
     {
         var called = false;
         var mock = new Mock<ICalculator>();
@@ -41,7 +41,7 @@ public class AsyncTests
     }
 
     [Fact]
-    public async Task ValueTask_setup_takes_the_result()
+    public async Task Returns_ValueTaskMethod_TakesTheResult()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -51,7 +51,7 @@ public class AsyncTests
     }
 
     [Fact]
-    public async Task Loose_async_members_return_completed_tasks()
+    public async Task Loose_AsyncMembersWithoutSetup_ReturnCompletedTasks()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;

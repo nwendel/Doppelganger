@@ -5,40 +5,25 @@ using Microsoft.CodeAnalysis;
 
 namespace Doppelganger.Generators;
 
-/// <summary>
-/// Finds the extension methods that apply to a mocked type: every classic <c>this</c> extension method, and every
-/// instance method and property of a C# 14 extension block, declared in a top-level, non-generic static class of a
-/// referenced assembly that the project can access, whether or not a <c>using</c> brings it into scope. The test file
-/// usually doesn't call the extension method itself, the code under test does, so a <c>using</c> for it would look
-/// unused. The project's own extension methods, such as test helpers, are not included, as for static class mocks.
-/// </summary>
-/// <remarks>
-/// <para>
-/// The work is split by what it depends on. Each referenced assembly is read once for its extension members, indexed by
-/// the definition of their receiver type, such as <c>IEnumerable&lt;T&gt;</c>, and kept while the assembly symbol is
-/// (see <see cref="StaticClassMocks"/> for why that is as long as the reference doesn't change). The extensions of one
-/// receiver type, such as <c>IEnumerable&lt;int&gt;</c>, are worked out from those indexes and kept, by the receiver's
-/// name, for as long as the compilation has the same referenced assemblies and assembly name; one that involves a type
-/// declared in the project is worked out again for every compilation. A mocked type's extensions are those of the
-/// receiver types it converts to, put together for each compilation.
-/// </para>
-/// </remarks>
+// Classic and C# 14 block extension members from accessible top-level, non-generic static classes in referenced
+// assemblies, with or without a using (the code under test calls them, not the test, so a using would look unused). The
+// project's own extensions aren't included.
+//
+// Caching: each assembly is read once and indexed by receiver definition (e.g. IEnumerable<T>), kept as long as the
+// assembly symbol (see StaticClassMocks). Extensions of a receiver (e.g. IEnumerable<int>) are kept by name while the
+// references and assembly name stay the same; receivers involving project types are redone every compilation.
 internal static class ExtensionIndex
 {
     private static readonly ConditionalWeakTable<IAssemblySymbol, AssemblyExtensions> _assemblies = new();
 
-    // Stands for an assembly symbol in a context, so a context doesn't keep the assembly alive
+    // So a context doesn't keep the assembly alive
     private static readonly ConditionalWeakTable<IAssemblySymbol, object> _tokens = new();
 
     private static readonly ConditionalWeakTable<Compilation, Scope> _scopes = new();
 
-    // The extensions of a receiver type that only involves types of referenced assemblies, by its name
+    // Receivers that only involve referenced types, by name
     private static readonly ConcurrentDictionary<string, Entry> _receivers = new(StringComparer.Ordinal);
 
-    /// <summary>
-    /// The extensions that apply to <paramref name="mocked"/> in <paramref name="compilation"/>, for each receiver type
-    /// it converts to that has any, with <paramref name="create"/> making each receiver's model from its extensions.
-    /// </summary>
     public static ImmutableArray<TReceiver> Get<TReceiver>(INamedTypeSymbol mocked, Compilation compilation, Func<INamedTypeSymbol, IReadOnlyList<Extension>, Compilation, TReceiver?> create)
         where TReceiver : class
     {
@@ -50,7 +35,7 @@ internal static class ExtensionIndex
             object? value;
             if (IsFromReferences(receiver, compilation.Assembly))
             {
-                // Kept across compilations, which give the same value while they have the same references
+                // Same references, same value
                 if (_receivers.TryGetValue(key, out var entry) && entry.Context.Equals(scope.Context))
                 {
                     value = entry.Value;
@@ -75,13 +60,9 @@ internal static class ExtensionIndex
         return result.ToImmutable();
     }
 
-    /// <summary>
-    /// The extensions of the referenced assemblies whose receiver unifies with <paramref name="receiver"/>, constructed
-    /// with the type arguments that gives, that a setup member can be generated for. Of extensions with the same name and
-    /// parameters, C# prefers the one with the fewest type parameters, so only those are kept; one with the signature of a
-    /// member of the receiver itself is left out, as the member wins. Several that are still left for one name and
-    /// signature are duplicates, for the caller to choose between.
-    /// </summary>
+    // C# prefers the fewest type parameters among same-signature extensions, so only those are kept. Ones matching a
+    // member of the receiver lose to the member. What's left with the same signature are duplicates for the caller to
+    // resolve.
     private static List<Extension> Find(INamedTypeSymbol receiver, Compilation compilation, Scope scope)
     {
         var key = GetKey(receiver);
@@ -127,9 +108,7 @@ internal static class ExtensionIndex
             })];
     }
 
-    /// <summary>
-    /// The types whose extensions apply to a mocked type: itself, its interfaces and base types, and object.
-    /// </summary>
+    // Itself, its interfaces and base types, and object
     private static IEnumerable<INamedTypeSymbol> GetReceivers(INamedTypeSymbol type, Compilation compilation)
     {
         var receivers = new List<INamedTypeSymbol> { type };
@@ -145,8 +124,7 @@ internal static class ExtensionIndex
             .Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default);
     }
 
-    // Whether no type of the receiver, its type arguments included, is declared in the project, whose types are new
-    // symbols, and may have changed, in every compilation
+    // Project types are new symbols every compilation
     private static bool IsFromReferences(ITypeSymbol type, IAssemblySymbol source) => type switch
     {
         IArrayTypeSymbol array => IsFromReferences(array.ElementType, source),
@@ -156,11 +134,9 @@ internal static class ExtensionIndex
         _ => true,
     };
 
-    // The definition of a receiver type, by which the extensions of an assembly are indexed
     private static string GetKey(INamedTypeSymbol type) => type.OriginalDefinition.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
 
-    // Accessible, callable, not hidden or experimental, satisfying its constraints, with a signature the mock can box,
-    // and few enough parameters for a Func with the receiver
+    // Also needs few enough parameters for a Func with the receiver
     private static bool IsSupported(Extension extension, ISymbol member, Compilation compilation)
     {
         var method = extension.Implementation;
@@ -207,8 +183,7 @@ internal static class ExtensionIndex
         return true;
     }
 
-    // A constraint type is satisfied through an identity, reference or boxing conversion, not a user-defined one: JToken
-    // converts from int, but int doesn't satisfy where T : JToken
+    // Identity, reference or boxing only. JToken converts from int, but int doesn't satisfy where T : JToken.
     private static bool SatisfiesConstraintType(ITypeSymbol argument, ITypeSymbol constraint, Compilation compilation)
     {
         var conversion = compilation.ClassifyCommonConversion(argument, constraint);
@@ -223,11 +198,7 @@ internal static class ExtensionIndex
         _ => type,
     };
 
-    /// <summary>
-    /// The type arguments for <paramref name="typeParameters"/> that make <paramref name="pattern"/>, an extension's
-    /// receiver type, the same as <paramref name="receiver"/>, or null when there are none, or some type parameter is not
-    /// in the pattern.
-    /// </summary>
+    // Null when there's no match, or a type parameter doesn't appear in the pattern
     private static ImmutableArray<ITypeSymbol>? Unify(INamedTypeSymbol pattern, INamedTypeSymbol receiver, ImmutableArray<ITypeParameterSymbol> typeParameters)
     {
         var map = new Dictionary<ITypeParameterSymbol, ITypeSymbol>(SymbolEqualityComparer.Default);
@@ -270,27 +241,21 @@ internal static class ExtensionIndex
         _ => false,
     };
 
-    /// <summary>
-    /// An extension member that applies to <paramref name="Receiver"/>: a method, or a property for its getter, of
-    /// <paramref name="Class"/>, with the static method that implements it, constructed for the receiver.
-    /// </summary>
+    // A method, or a property for its getter, with the implementing static method constructed for the receiver
     internal sealed record Extension(INamedTypeSymbol Receiver, INamedTypeSymbol Class, string Name, IMethodSymbol Implementation, bool IsProperty, int TypeParameterCount)
     {
-        /// <summary>The parameters after the receiver.</summary>
         public ImmutableArray<IParameterSymbol> Parameters => Implementation.Parameters.RemoveAt(0);
 
-        /// <summary>The types of the parameters after the receiver, which tell overloads apart.</summary>
+        // Tells overloads apart
         public string Signature => string.Join(",", Parameters.Select(static p => p.Type.ToDisplayString()));
     }
 
-    // An extension member of an assembly, before it is matched with a receiver: the pattern its receiver must unify with,
-    // and the type parameters that may take part
+    // Before matching a receiver
     private sealed record Candidate(INamedTypeSymbol Class, ISymbol Member, IMethodSymbol Implementation, INamedTypeSymbol Receiver, ImmutableArray<ITypeParameterSymbol> TypeParameters);
 
     private sealed record Entry(Context Context, object? Value);
 
-    // What of the compilation a receiver's extensions depend on: its assembly name, which decides what internals it can
-    // see, and its referenced assemblies, each by a token that stands for the symbol
+    // Assembly name (decides which internals are visible) and referenced assemblies, each as a token
     private sealed class Context(string assembly, ImmutableArray<object> assemblies) : IEquatable<Context>
     {
         public bool Equals(Context? other)
@@ -306,7 +271,7 @@ internal static class ExtensionIndex
         private ImmutableArray<object> Assemblies { get; } = assemblies;
     }
 
-    // What one compilation has worked out
+    // Per compilation
     private sealed class Scope
     {
         private readonly Compilation _compilation;
@@ -327,14 +292,14 @@ internal static class ExtensionIndex
 
         public ConcurrentDictionary<string, object?> Receivers { get; } = new(StringComparer.Ordinal);
 
-        // Which members of an assembly are accessible depends on the compilation only when it can see its internals
+        // Only depends on the compilation when it can see the assembly's internals
         public AssemblyExtensions GetIndex(IAssemblySymbol assembly)
             => assembly.GivesAccessTo(_compilation.Assembly)
                 ? _indexes.GetOrAdd(assembly, a => AssemblyExtensions.Read(a, _compilation, internals: true))
                 : _assemblies.GetValue(assembly, a => AssemblyExtensions.Read(a, _compilation, internals: false));
     }
 
-    // The extension members of one assembly, by the definition of their receiver type
+    // By receiver definition
     private sealed class AssemblyExtensions(Dictionary<string, List<Candidate>> byReceiver)
     {
         public Dictionary<string, List<Candidate>> ByReceiver { get; } = byReceiver;
@@ -386,11 +351,11 @@ internal static class ExtensionIndex
             return new AssemblyExtensions(byReceiver);
         }
 
-        // A receiver that is a type parameter, a value type or an array never unifies with a mocked type: the mock can't
-        // tell a type parameter's calls apart, and mocked types are classes, interfaces and delegates
+        // Type parameters, value types and arrays never unify with a mocked type (always a class, interface or
+        // delegate)
         private static void ReadClass(INamedTypeSymbol type, Func<ISymbol, bool> isVisible, Action<Candidate> add)
         {
-            // The methods that implement extension block members, which metadata also shows as classic extension methods
+            // Metadata also shows block members' implementations as classic extension methods
             var implementations = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
             foreach (var block in type.GetTypeMembers().Where(static t => t.IsExtension))
             {
@@ -424,7 +389,7 @@ internal static class ExtensionIndex
             }
         }
 
-        // The static method that implements an extension block's method or property getter, as compiled
+        // As compiled
         private static IMethodSymbol? GetImplementation(ISymbol member) => member switch
         {
             IMethodSymbol { MethodKind: MethodKind.Ordinary } method => method.AssociatedExtensionImplementation,

@@ -6,39 +6,29 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Doppelganger.Generators;
 
-/// <summary>
-/// The static classes that get a generated mock class, such as <c>System.IO.FileStaticMock</c> for <c>File</c>, in the
-/// class's own namespace: every top-level, non-generic static class of a referenced assembly, the code under test, that
-/// the test project can access and that has statics of its own, not only extension methods. The test project's own static
-/// classes, such as test data helpers, get none. Static classes can't be type arguments, so they can't use
-/// <c>StaticMock&lt;T&gt;</c>. The mock class is generated up front, as a shell; its setup members only for the classes
-/// whose mock the project names.
-/// </summary>
+// Mock classes such as System.IO.FileStaticMock for File, in the class's own namespace, for every accessible top-level,
+// non-generic static class of a referenced assembly that has statics of its own (not just extension methods). The test
+// project's own static classes get none.
+// Static classes can't be type arguments, so StaticMock<T> doesn't work for them. The class is generated up front as a
+// shell; setup members only once the project names it.
 internal static class StaticClassMocks
 {
     public const string Suffix = "StaticMock";
 
-    // The base of the generated mock classes, in Doppelganger.Isolation, which the mock classes need
+    // Lives in Doppelganger.Isolation
     private const string _baseTypeName = "Doppelganger.StaticClassMock`1";
 
-    // EditorBrowsableState.Never
     private const int _editorBrowsableNever = 1;
 
-    // The eligible classes of a referenced assembly that gives this compilation no access to its internals, and the
-    // names of its public types that end with the suffix. Neither depends on the compilation, and metadata assembly
-    // symbols are reused across compilations while the references don't change, so each assembly is read once
+    // Only for assemblies that don't grant internals to this compilation, so the result doesn't depend on it. Metadata
+    // symbols are reused while references don't change, so each assembly is read once.
     private static readonly ConditionalWeakTable<IAssemblySymbol, AssemblyIndex> _cache = new();
 
-    /// <summary>
-    /// Whether mock classes are generated: only with Doppelganger.Isolation, which has their base.
-    /// </summary>
+    // Only with Doppelganger.Isolation, which has the base class
     public static bool IsEnabled(Compilation compilation) => compilation.GetTypeByMetadataName(_baseTypeName) is not null;
 
-    /// <summary>
-    /// The eligible classes of the compilation's references, ordered by full name. A class whose full name two
-    /// assemblies, or an assembly and the project's own source, declare is left out, as is one whose mock class name
-    /// is already taken.
-    /// </summary>
+    // Ordered by full name. Classes declared twice (two assemblies, or an assembly and the project) are left out, as
+    // are ones whose mock class name is taken.
     public static EquatableArray<StaticClassInfo> GetReferenced(Compilation compilation, CancellationToken cancellationToken)
     {
         if (!IsEnabled(compilation))
@@ -54,7 +44,7 @@ internal static class StaticClassMocks
             var index = GetIndex(assembly, compilation);
             foreach (var info in index.Classes)
             {
-                // Declared by two assemblies, the name is ambiguous
+                // Ambiguous when two assemblies declare it
                 classes[info.FullName] = classes.ContainsKey(info.FullName) ? null : info;
             }
 
@@ -72,11 +62,8 @@ internal static class StaticClassMocks
             .OrderBy(static info => info.FullMockName, StringComparer.Ordinal)]);
     }
 
-    /// <summary>
-    /// The referenced static class whose mock class <paramref name="identifier"/>, such as <c>FileStaticMock</c>, names, or
-    /// null. The mock classes aren't part of the compilation the generator sees, so the name doesn't bind; one that does
-    /// names some other symbol.
-    /// </summary>
+    // Mock classes aren't in the compilation the generator sees, so the name doesn't bind; if it does, it's something
+    // else
     public static INamedTypeSymbol? Resolve(SemanticModel model, IdentifierNameSyntax identifier, CancellationToken cancellationToken)
     {
         var info = model.GetSymbolInfo(identifier, cancellationToken);
@@ -91,7 +78,7 @@ internal static class StaticClassMocks
             return null;
         }
 
-        // System.IO.FileStaticMock: in the namespace on the left
+        // System.IO.FileStaticMock: namespace on the left
         ExpressionSyntax? left = identifier.Parent switch
         {
             QualifiedNameSyntax qualified when qualified.Right == identifier => qualified.Left,
@@ -107,11 +94,7 @@ internal static class StaticClassMocks
         return Lookup(model, identifier.SpanStart, name);
     }
 
-    /// <summary>
-    /// The static class whose mock class is named <paramref name="mockName"/> as written at <paramref name="position"/>,
-    /// or null: the class of that name in scope there, or, when there is none, the one eligible class of that name.
-    /// <paramref name="namespace"/> is the namespace the name was qualified with, if any.
-    /// </summary>
+    // The class of that name in scope, or else the one eligible class with that name
     public static INamedTypeSymbol? Resolve(SemanticModel model, int position, string mockName, INamespaceSymbol? @namespace)
     {
         if (Strip(mockName) is not { } name || !IsEnabled(model.Compilation))
@@ -122,15 +105,8 @@ internal static class StaticClassMocks
         return @namespace is { IsGlobalNamespace: false } ? Find(@namespace, name, model.Compilation) : Lookup(model, position, name);
     }
 
-    /// <summary>
-    /// Whether <paramref name="type"/> gets a mock class: a top-level, non-generic static class of a referenced assembly
-    /// that the compilation can access, with a name C# can write, not experimental, obsolete as an error or hidden from
-    /// IntelliSense, with at least one static that gets a setup member and isn't an extension.
-    /// </summary>
-    /// <remarks>
-    /// The checks go cheapest first. Most static classes that get none only have extension methods, which their members
-    /// show, so the attributes of those are never read.
-    /// </remarks>
+    // Cheapest checks first. Most static classes that fail only have extension methods, so their attributes are never
+    // read.
     public static bool IsEligible(INamedTypeSymbol type, Compilation compilation)
         => type is { IsStatic: true, TypeKind: TypeKind.Class, ContainingType: null, IsGenericType: false, IsFileLocal: false }
             && !SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly)
@@ -159,7 +135,7 @@ internal static class StaticClassMocks
             return found is [var type] && IsEligible(type, compilation) ? type : null;
         }
 
-        // Not in scope, as before its using is added: the one eligible class of that name, if there is exactly one
+        // Not in scope yet (no using): the one eligible class of that name, if exactly one
         var candidates = GetReferencedAssemblies(compilation)
             .SelectMany(assembly => GetIndex(assembly, compilation).Types)
             .Where(t => t.Name == name)
@@ -169,7 +145,7 @@ internal static class StaticClassMocks
         return candidates is [var only] ? only : null;
     }
 
-    // The assemblies of the references visible in the global namespace: one with only extern aliases isn't
+    // Skips references with only extern aliases
     internal static IEnumerable<IAssemblySymbol> GetReferencedAssemblies(Compilation compilation)
     {
         var seen = new HashSet<IAssemblySymbol>(SymbolEqualityComparer.Default);
@@ -184,13 +160,13 @@ internal static class StaticClassMocks
         }
     }
 
-    // Which types of an assembly are accessible depends on the compilation only when it can see the assembly's internals
+    // Only depends on the compilation when it can see the assembly's internals
     private static AssemblyIndex GetIndex(IAssemblySymbol assembly, Compilation compilation)
         => assembly.GivesAccessTo(compilation.Assembly)
             ? AssemblyIndex.Read(assembly, compilation, internals: true)
             : _cache.GetValue(assembly, a => AssemblyIndex.Read(a, compilation, internals: false));
 
-    // The names of the namespace and class can be written in C#: no keywords and no metadata names
+    // No keywords or metadata-only names
     internal static bool IsWritable(INamedTypeSymbol type)
     {
         if (type.MetadataName != type.Name || !IsIdentifier(type.Name))
@@ -211,29 +187,28 @@ internal static class StaticClassMocks
 
     private static bool IsIdentifier(string name) => SyntaxFacts.IsValidIdentifier(name) && SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None;
 
-    // Naming an experimental type is an error unless the project opts in
+    // An error unless the project opts in
     internal static bool IsExperimental(INamedTypeSymbol type)
         => HasExperimental(type) || HasExperimental(type.ContainingAssembly.GetAttributes()) || HasExperimental(type.ContainingModule.GetAttributes());
 
-    // Using a member marked experimental is an error unless the project opts in
+    // An error unless the project opts in
     internal static bool HasExperimental(ISymbol symbol) => HasExperimental(symbol.GetAttributes());
 
     private static bool HasExperimental(ImmutableArray<AttributeData> attributes)
         => attributes.Any(static a => a.AttributeClass?.ToDisplayString() == "System.Diagnostics.CodeAnalysis.ExperimentalAttribute");
 
-    // Naming a type or member marked [Obsolete(..., true)] doesn't compile, even with warnings off
+    // Doesn't compile even with warnings off
     internal static bool IsObsoleteError(ISymbol symbol)
         => symbol.GetAttributes().Any(static a => a.AttributeClass?.ToDisplayString() == "System.ObsoleteAttribute"
             && a.ConstructorArguments.Length == 2 && a.ConstructorArguments[1].Value is true);
 
-    // [EditorBrowsable(EditorBrowsableState.Never)] marks plumbing, such as Doppelganger.Generated.MockSupport, whose mock
-    // class would only clutter completion
+    // Plumbing like Doppelganger.Generated.MockSupport; a mock class would only clutter completion
     internal static bool IsHidden(ISymbol symbol)
         => symbol.GetAttributes().Any(static a => a.AttributeClass?.ToDisplayString() == "System.ComponentModel.EditorBrowsableAttribute"
             && a.ConstructorArguments is [{ Value: _editorBrowsableNever }]);
 
-    // A class of only extension methods, classic or in extension blocks, has nothing to mock on its own. Whether a member
-    // is an extension is told apart before the costlier check of whether it gets a setup member, which stops at the first
+    // Classes of only extension methods have nothing of their own to mock. The cheap extension check runs before the
+    // expensive setup member check.
     private static bool HasOwnStatics(INamedTypeSymbol type, Compilation compilation)
     {
         if (!StaticMembersEmitter.HasSupportedMembers(type))
@@ -265,7 +240,7 @@ internal static class StaticClassMocks
 
         bool IsOwn(ISymbol member) => member switch
         {
-            // A generic method gets no setup member, and telling whether a method is an extension reads its signature
+            // Generic methods get no setup member, and the extension check reads the signature
             IMethodSymbol { IsStatic: true, MethodKind: MethodKind.Ordinary, IsGenericMethod: false } method => !method.IsExtensionMethod && !implementations.Contains(method.OriginalDefinition),
             IPropertySymbol { IsStatic: true, IsIndexer: false } => true,
             _ => false,
@@ -280,7 +255,7 @@ internal static class StaticClassMocks
 
         public ImmutableArray<StaticClassInfo> Classes { get; } = classes;
 
-        // Full names of the accessible types named like a mock class, which keep that mock class from being generated
+        // Types named like a mock class block that mock class from being generated
         public ImmutableArray<string> MockNames { get; } = mockNames;
 
         public static AssemblyIndex Read(IAssemblySymbol assembly, Compilation compilation, bool internals)

@@ -3,19 +3,12 @@ using Microsoft.CodeAnalysis;
 
 namespace SourceGeneration;
 
-/// <summary>
-/// Which members of a class a proxy of it handles, and how. The one place that decides it, shared by the Simulacra
-/// generator, which overrides or hooks them, and the Doppelganger generator, which gives the mockable ones setup members.
-/// A proxy derives from the class and overrides what it can; with the isolation package, a profiler hooks the rest.
-/// </summary>
+// The one place that decides which class members a proxy overrides (or, with isolation, hooks). Shared by both
+// generators.
 internal static class ClassMembers
 {
-    /// <summary>
-    /// The members of <paramref name="class"/> and its base classes that a proxy generated in <paramref name="within"/>
-    /// handles, most derived first, with how each is handled. <paramref name="isolated"/> is whether the isolation
-    /// package is referenced. An abstract member whose signature a proxy can't handle, such as a ref return, is still
-    /// returned, for the caller to report.
-    /// </summary>
+    // Most derived first. Abstract members a proxy can't handle (e.g. ref returns) are still returned, for the caller
+    // to report.
     public static IEnumerable<(ISymbol Member, ClassMemberKind Kind)> Get(INamedTypeSymbol @class, IAssemblySymbol within, bool isolated)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -23,7 +16,7 @@ internal static class ClassMembers
         {
             foreach (var member in type.GetMembers())
             {
-                // Every member hides the ones of base classes with its signature, overridable or not
+                // A member hides base members with the same signature, overridable or not
                 if (member is IMethodSymbol { MethodKind: not MethodKind.Ordinary } || member.IsImplicitlyDeclared || GetSignature(member) is not { } signature || !seen.Add(signature))
                 {
                     continue;
@@ -37,11 +30,8 @@ internal static class ClassMembers
         }
     }
 
-    /// <summary>
-    /// The accessor a proxy overrides or hooks for a property it handles, or null: an override may override only some of
-    /// the accessors, so each is looked up along the overridden properties. Accessors that aren't mockable keep their
-    /// implementation, unless they are abstract.
-    /// </summary>
+    // An override may only override some accessors, so each is looked up along the overridden properties. Non-mockable
+    // accessors keep their implementation unless abstract.
     public static IMethodSymbol? GetAccessor(IPropertySymbol property, bool getter, IAssemblySymbol within)
     {
         for (var current = property; current is not null; current = current.OverriddenProperty)
@@ -57,11 +47,7 @@ internal static class ClassMembers
         return null;
     }
 
-    /// <summary>
-    /// Whether test code in <paramref name="within"/> can call the member, so it can be set up: public members, and
-    /// internal ones of the same assembly or one that grants it [InternalsVisibleTo]. Protected and private members
-    /// can't be.
-    /// </summary>
+    // Public, or internal and visible to within. Protected and private can't be called from a test.
     public static bool IsMockable(ISymbol member, IAssemblySymbol within) => member.DeclaredAccessibility switch
     {
         Accessibility.Public => true,
@@ -69,14 +55,10 @@ internal static class ClassMembers
         _ => false,
     };
 
-    /// <summary>
-    /// Mockable: callable by the test (<see cref="IsMockable(ISymbol, IAssemblySymbol)"/>), and virtual, abstract or a
-    /// non-sealed override of a class that can be derived from. With the isolation package, also hooked: callable,
-    /// non-virtual or sealed instance members, and every member of a sealed class, when the profiler can hook them.
-    /// Everything else keeps its implementation: static members, members that aren't callable, and the members of
-    /// <see cref="object"/>, so Equals, GetHashCode and ToString keep working on the proxy. Abstract members have no
-    /// implementation to keep, so the proxy must override those whatever their accessibility.
-    /// </summary>
+    // Mockable: callable by the test, and virtual, abstract or a non-sealed override. With isolation, also callable
+    // non-virtual or sealed members, and everything in a sealed class, if the profiler can hook them.
+    // Statics, uncallable members and object's members (Equals, GetHashCode, ToString) keep their implementation.
+    // Abstract members have none to keep, so they're always overridden.
     private static ClassMemberKind? GetKind(ISymbol member, INamedTypeSymbol @class, IAssemblySymbol within, bool isolated)
     {
         if (member.IsStatic || OverridesObject(member))
@@ -90,8 +72,7 @@ internal static class ClassMembers
             return isolated && IsMockable(member, within) && IsHookable(member) ? ClassMemberKind.Hooked : null;
         }
 
-        // A virtual member with a signature a proxy can't handle keeps its implementation; an abstract one is the
-        // caller's to report
+        // Virtual: keep the implementation. Abstract: the caller reports it.
         if (!member.IsAbstract && !Signatures.IsSupported(member))
         {
             return null;
@@ -107,9 +88,8 @@ internal static class ClassMembers
             : null;
     }
 
-    // The profiler's prologue boxes the arguments and hands over the instance: generic methods and members of generic
-    // types (whose type arguments it doesn't know), by-reference parameters (which need writing back) and anything a
-    // proxy can't box are left alone
+    // The prologue boxes arguments and passes the instance, so skip generics (type arguments unknown), by-ref
+    // parameters (need write-back) and anything unboxable
     private static bool IsHookable(ISymbol member)
     {
         if (!Signatures.IsSupported(member) || IsGeneric(member.ContainingType))
@@ -150,10 +130,7 @@ internal static class ClassMembers
         return method?.ContainingType.SpecialType == SpecialType.System_Object;
     }
 
-    /// <summary>
-    /// What a member of a derived class with the same signature hides or overrides. Method type parameters count by
-    /// position, as an override may rename them.
-    /// </summary>
+    // Method type parameters count by position, since an override may rename them
     private static string? GetSignature(ISymbol member)
     {
         static string Parameters(ImmutableArray<IParameterSymbol> parameters)
@@ -170,20 +147,17 @@ internal static class ClassMembers
     }
 }
 
-/// <summary>
-/// How a proxy of a class handles one of its members, from <see cref="ClassMembers.Get"/>.
-/// </summary>
 internal enum ClassMemberKind
 {
-    /// <summary>Overridden, and set up and verified through the mock.</summary>
+    // Overridden and mockable
     Mockable,
 
-    /// <summary>Abstract and not callable by the test: overridden, as it must be, but not mockable.</summary>
+    // Abstract but not callable by the test: overridden, not mockable
     Required,
 
-    /// <summary>Abstract and not accessible from the proxy's assembly, so no proxy can derive from the class.</summary>
+    // Abstract and inaccessible from the proxy's assembly: the class can't be derived from
     Inaccessible,
 
-    /// <summary>Can't be overridden, so hooked by the isolation profiler, and set up and verified through the mock.</summary>
+    // Can't be overridden: hooked by the profiler instead
     Hooked,
 }

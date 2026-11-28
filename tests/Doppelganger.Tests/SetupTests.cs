@@ -5,7 +5,7 @@ namespace Doppelganger.Tests;
 public class SetupTests
 {
     [Fact]
-    public void Mock_only_shows_mock_members()
+    public void Mock_PublicMembers_AreOnlyMockMembers()
     {
         var members = typeof(Mock<ICalculator>)
             .GetMembers(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly)
@@ -19,7 +19,7 @@ public class SetupTests
     }
 
     [Fact]
-    public void Returns_value_for_matching_arguments()
+    public void Returns_MatchingArguments_ReturnsValue()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -30,7 +30,7 @@ public class SetupTests
     }
 
     [Fact]
-    public void Arguments_can_come_from_variables()
+    public void Setup_ArgumentsFromVariables_Match()
     {
         var (first, second) = (1, 2);
         var mock = new Mock<ICalculator>();
@@ -41,7 +41,7 @@ public class SetupTests
     }
 
     [Fact]
-    public void Matches_with_matchers()
+    public void Setup_Matchers_Match()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -52,7 +52,7 @@ public class SetupTests
     }
 
     [Fact]
-    public void Matches_with_qualified_matchers()
+    public void Setup_QualifiedMatchers_Match()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -63,7 +63,7 @@ public class SetupTests
     }
 
     [Fact]
-    public void Not_matches_other_values()
+    public void Not_OtherValues_Match()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -75,7 +75,7 @@ public class SetupTests
     }
 
     [Fact]
-    public void Not_matches_null_when_its_value_is_not_null()
+    public void Not_NullWhenValueIsNotNull_Matches()
     {
         var mock = new Mock<IGreeter>();
         var greeter = mock.Instance;
@@ -87,7 +87,7 @@ public class SetupTests
     }
 
     [Fact]
-    public void Latest_setup_wins()
+    public void Setup_SeveralMatching_LatestWins()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -102,7 +102,7 @@ public class SetupTests
     }
 
     [Fact]
-    public void Returns_from_function_of_arguments()
+    public void ReturnsUsing_Arguments_ComputeTheResult()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -112,7 +112,7 @@ public class SetupTests
     }
 
     [Fact]
-    public void Returns_function_is_called_on_every_call()
+    public void ReturnsUsing_EveryCall_CallsTheFunction()
     {
         var count = 0;
         var mock = new Mock<ICalculator>();
@@ -126,7 +126,7 @@ public class SetupTests
     // The analyzer reports block lambdas at compile time; these tests cover the runtime checks behind it
 #pragma warning disable DOPPEL001
     [Fact]
-    public void A_setup_has_one_response()
+    public void Setup_SecondResponse_Throws()
     {
         var mock = new Mock<ICalculator>();
 
@@ -139,7 +139,7 @@ public class SetupTests
     }
 
     [Fact]
-    public void A_setup_lambda_makes_one_setup()
+    public void Setup_Lambda_MakesOneSetup()
     {
         var mock = new Mock<ICalculator>();
 
@@ -153,7 +153,7 @@ public class SetupTests
 #pragma warning restore DOPPEL001
 
     [Fact]
-    public void A_setup_lambda_returns_its_setup()
+    public void Setup_Lambda_ReturnsItsSetup()
     {
         var mock = new Mock<ICalculator>();
         var other = new Mock<ICalculator>();
@@ -165,7 +165,7 @@ public class SetupTests
     }
 
     [Fact]
-    public void Throws_exception()
+    public void Throws_Exception_ThrowsIt()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -176,7 +176,7 @@ public class SetupTests
     }
 
     [Fact]
-    public void Callback_runs_with_arguments()
+    public void Callback_Arguments_RunsWithThem()
     {
         string? saved = null;
         var repositoryMock = new Mock<IRepository<string>>();
@@ -189,7 +189,7 @@ public class SetupTests
     }
 
     [Fact]
-    public void Exceptions_from_delegates_reach_the_caller()
+    public void ReturnsUsing_DelegateThrows_ReachesTheCaller()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -199,7 +199,7 @@ public class SetupTests
     }
 
     [Fact]
-    public void Matchers_and_values_can_be_mixed()
+    public void Setup_MatchersAndValues_CanBeMixed()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -212,7 +212,7 @@ public class SetupTests
     }
 
     [Fact]
-    public void A_default_value_next_to_a_matcher_of_its_type()
+    public void Setup_DefaultValueNextToMatcherOfItsType_MatchesExactly()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -225,7 +225,7 @@ public class SetupTests
     }
 
     [Fact]
-    public void Out_arguments_get_a_plain_value()
+    public void Out_PlainValue_IsAssigned()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -238,7 +238,7 @@ public class SetupTests
     }
 
     [Fact]
-    public void Out_arguments_match_anything()
+    public void Out_AnyArgument_Matches()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -250,7 +250,7 @@ public class SetupTests
     }
 
     [Fact]
-    public void Ref_arguments_are_matched_by_their_value()
+    public void Ref_Argument_IsMatchedByValue()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -264,7 +264,7 @@ public class SetupTests
     }
 
     [Fact]
-    public void Out_arguments_can_be_computed_from_the_inputs()
+    public void Out_ComputedFromInputs_IsAssigned()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -276,7 +276,7 @@ public class SetupTests
     }
 
     [Fact]
-    public void Ref_arguments_can_be_assigned()
+    public void Ref_Argument_CanBeAssigned()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -292,7 +292,7 @@ public class SetupTests
     }
 
     [Fact]
-    public void Out_arguments_take_no_predicates()
+    public void Out_WithPredicate_Throws()
     {
         var mock = new Mock<ICalculator>();
 

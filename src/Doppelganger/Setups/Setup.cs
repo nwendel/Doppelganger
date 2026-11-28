@@ -4,22 +4,14 @@ using Simulacra;
 
 namespace Doppelganger.Setups;
 
-/// <summary>
-/// A registered setup: a call matcher and the response to calls it matches. <paramref name="canRespond"/> says whether
-/// the response fits a matching call, which a call with derived generic type arguments may not.
-/// </summary>
+// canRespond is false when a call with derived generic type arguments can't take the response
 internal sealed class Setup(CallMatcher matcher, Response response, Func<MethodInfo, bool> canRespond)
 {
     public CallMatcher Matcher { get; } = matcher;
 
-    /// <summary>
-    /// Whether the setup responds to <paramref name="invocation"/>: its call matches, and its response fits the call.
-    /// </summary>
     public bool Applies(IMethodInvocation invocation) => Matcher.Matches(invocation) && canRespond(invocation.Method);
 
-    /// <summary>
-    /// Responds to a matching call. Fixed <c>out</c> values are assigned first, so a delegate can still change them.
-    /// </summary>
+    // Fixed out values first, so a delegate can still change them
     public IMethodReturn Respond(IMethodInvocation invocation)
     {
         var arguments = invocation.Arguments.ToArray();
@@ -35,8 +27,5 @@ internal sealed class Setup(CallMatcher matcher, Response response, Func<MethodI
     }
 }
 
-/// <summary>
-/// Produces the result of a call from its invocation and its arguments. <c>out</c> and <c>ref</c> values left in
-/// the arguments reach the caller.
-/// </summary>
+// out and ref values left in arguments reach the caller
 internal delegate IMethodReturn Response(IMethodInvocation invocation, object?[] arguments);

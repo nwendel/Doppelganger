@@ -21,7 +21,7 @@ public sealed class BehaviorPipeline
     {
         ArgumentNullException.ThrowIfNull(invocation);
 
-        // Snapshot so behaviors may change the list for later calls without affecting this one
+        // Snapshot, so behaviors can change the list for later calls
         var behaviors = Behaviors.ToArray();
         return Next(0)(invocation);
 

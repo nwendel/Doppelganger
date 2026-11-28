@@ -3,10 +3,8 @@ using Silhouette;
 
 namespace Simulacra.Isolation.Profiler;
 
-/// <summary>
-/// What Simulacra.Isolation calls after attaching: the profiler is already loaded in the process, so the managed
-/// side loads the same library again and calls these exports directly.
-/// </summary>
+// Called by Simulacra.Isolation after attaching. The profiler is already loaded, so the managed side loads the same
+// library and calls these directly.
 internal static unsafe class Exports
 {
     [UnmanagedCallersOnly(EntryPoint = "simulacra_set_hooks")]
@@ -31,8 +29,7 @@ internal static unsafe class Exports
 
         var path = new string(modulePath, 0, modulePathLength);
 
-        // As in Silhouette's sample, ReJIT is requested from a thread of the profiler's own runtime, not from the calling
-        // thread of the instrumented runtime
+        // Like Silhouette's sample: request ReJIT from a profiler thread, not the instrumented runtime's calling thread
         return Task.Run(() => profiler.Rewrite(path, methodToken, methodId)).Result;
     }
 

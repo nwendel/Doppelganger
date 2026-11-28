@@ -2,9 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Doppelganger.Http;
 
-/// <summary>
-/// The mock's client. Disposing it does nothing, so code under test that disposes its clients can be given it again.
-/// </summary>
+// Dispose does nothing, so code that disposes its clients can be handed the same one again
 internal sealed class MockHttpClient : HttpClient
 {
     public MockHttpClient(HttpMessageHandler handler)

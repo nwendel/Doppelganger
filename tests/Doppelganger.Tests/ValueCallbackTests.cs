@@ -5,7 +5,7 @@ namespace Doppelganger.Tests;
 public class ValueCallbackTests
 {
     [Fact]
-    public async Task Callback_without_a_response_returns_the_default()
+    public async Task Callback_WithoutResponse_ReturnsDefault()
     {
         var mock = new Mock<IAccountService>();
         var world = new Mock<IRealWorld>();
@@ -21,7 +21,7 @@ public class ValueCallbackTests
     }
 
     [Fact]
-    public void Callback_then_Returns()
+    public void Callback_ThenReturns_RunsBoth()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -34,7 +34,7 @@ public class ValueCallbackTests
     }
 
     [Fact]
-    public void Callback_then_ReturnsUsing()
+    public void Callback_ThenReturnsUsing_RunsCallbackFirst()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -52,7 +52,7 @@ public class ValueCallbackTests
     }
 
     [Fact]
-    public async Task Callback_then_Throws_still_runs_the_callback()
+    public async Task Callback_ThenThrows_StillRunsTheCallback()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -68,7 +68,7 @@ public class ValueCallbackTests
     }
 
     [Fact]
-    public async Task Callback_on_an_async_member_then_Returns()
+    public async Task Callback_AsyncMemberThenReturns_RunsBoth()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -80,7 +80,7 @@ public class ValueCallbackTests
     }
 
     [Fact]
-    public void Callback_with_out_and_ref_parameters()
+    public void Callback_OutAndRefParameters_AssignsThem()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -95,7 +95,7 @@ public class ValueCallbackTests
     }
 
     [Fact]
-    public void Calls_with_a_callback_are_still_verified()
+    public void Verify_CallsWithCallback_AreCounted()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -107,7 +107,7 @@ public class ValueCallbackTests
     }
 
     [Fact]
-    public void ThrowsUsing_without_parameters_works_for_members_with_parameters()
+    public void ThrowsUsing_NoParametersOnMemberWithParameters_Throws()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;

@@ -20,7 +20,7 @@ internal static class GeneratorRunner
         MetadataReference.CreateFromFile(typeof(Simulacra.Simulacrum).Assembly.Location),
     ];
 
-    // What the Doppelganger.Isolation package brings: its own assembly, with StaticMock<T>, and Simulacra.Isolation
+    // What Doppelganger.Isolation brings: StaticMock<T> and Simulacra.Isolation
     private static readonly ImmutableArray<MetadataReference> _isolationReferences =
     [
         MetadataReference.CreateFromFile(typeof(StaticMock<>).Assembly.Location),
@@ -62,9 +62,8 @@ internal static class GeneratorRunner
     /// </summary>
     public static SyntaxTree Parse(string source)
     {
-        // The interceptors' InterceptsLocation data holds a checksum of the source text and a character offset, so the
-        // snapshots depend on its line endings. A raw string literal takes them from the test file as checked out (CRLF
-        // with core.autocrlf on Windows, LF elsewhere), so normalize them to keep the snapshots the same everywhere
+        // InterceptsLocation holds a checksum and offset, so the snapshots depend on line endings. Raw strings take
+        // them from the checkout (CRLF with autocrlf on Windows), so normalize.
         return CSharpSyntaxTree.ParseText(source.ReplaceLineEndings("\n"), _parseOptions);
     }
 

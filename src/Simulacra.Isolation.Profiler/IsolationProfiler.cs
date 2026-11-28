@@ -6,17 +6,15 @@ using Silhouette.IL;
 
 namespace Simulacra.Isolation.Profiler;
 
-/// <summary>
-/// Rewrites the methods Simulacra.Isolation asks for, through ReJIT, with one fixed prologue:
-/// <code>
-/// if (ShouldIntercept(id, this)) return (TResult)Intercept(id, this, new object[] { arg0, arg1, ... });
-/// // original body
-/// </code>
-/// Both hooks are managed methods in Simulacra.Isolation, called through function pointers it hands over, so the
-/// rewritten module needs no reference to Simulacra. All decisions (which instance, which replacement) are made by
-/// the hooks; the profiler only rewrites. A static method passes its first argument in place of <c>this</c> when that is
-/// an object reference, and <see langword="null"/> otherwise.
-/// </summary>
+// Rewrites the methods Simulacra.Isolation asks for, through ReJIT, with one fixed prologue:
+//
+//     if (ShouldIntercept(id, this)) return (TResult)Intercept(id, this, new object[] { arg0, arg1, ... });
+//     // original body
+//
+// Both hooks are managed methods in Simulacra.Isolation, called through function pointers it hands over, so the
+// rewritten module needs no reference to Simulacra. All decisions (which instance, which replacement) are made by
+// the hooks; the profiler only rewrites. A static method passes its first argument in place of this when that is
+// an object reference, and null otherwise.
 [Profiler("5D0B4A3E-8F0C-4C3B-9C55-7E2B1D3C9A61")]
 internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
 {
@@ -31,8 +29,7 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
 
     protected override HResult Initialize(int iCorProfilerInfoVersion)
     {
-        // Loaded at startup through the CORECLR_* environment variables: works the same, ReJIT is still how methods
-        // get rewritten
+        // Also works when loaded at startup via CORECLR_* variables
         return Start(iCorProfilerInfoVersion);
     }
 
@@ -50,7 +47,7 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
 
         Instance = this;
 
-        // ReJIT is one of the few things a profiler may still enable after attach
+        // ReJIT is one of the few things that can still be enabled after attach
         return ICorProfilerInfo.SetEventMask(COR_PRF_MONITOR.COR_PRF_ENABLE_REJIT);
     }
 
@@ -128,8 +125,8 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
         var parameters = metadata.ReadParameters(methodDef);
         var arguments = parameters.Where(p => !p.IsHiddenThisParameter).ToList();
 
-        // Not supported: ref / out parameters (need write-back). Value-type instance methods are not checked
-        // for ('this' would be a managed pointer); the managed side only accepts methods declared on classes
+        // ref/out not supported (needs write-back). Value-type instance methods aren't checked here ('this' would be a
+        // managed pointer); the managed side only accepts class methods
         if (arguments.Any(p => p.Type.IsByRef))
         {
             LastError = $"Unsupported signature for 0x{methodDef.Value:x8}";
@@ -142,8 +139,8 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
         var originalStart = method.Body.Instructions[0];
         var prologue = new List<Instruction>();
 
-        // The instance the hooks decide on: 'this', or for a static method whose first parameter is a reference type, the
-        // first argument, so a mocked extension method is only taken over for the mock it was called on
+        // 'this', or for a static whose first parameter is a reference type, the first argument, so a mocked extension
+        // method only applies to its own mock
         void LoadThis()
         {
             prologue.Add(parameters.Count > arguments.Count
@@ -204,8 +201,7 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
 
     private static bool NeedsBox(TypeSig type) => type.IsValueType || type.IsGenericParameter;
 
-    // A parameter that holds an object reference as it is: not a value type, a type parameter (which may be one), a
-    // pointer or a reference. Simulacra.Isolation's SimulacrumHooks.PassesFirstArgument applies the same rule
+    // Same rule as SimulacrumHooks.PassesFirstArgument
     private static bool IsReference(TypeSig type)
     {
         type = type.RemovePinnedAndModifiers();
@@ -220,13 +216,13 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
             return metadata.GetTypeSpec(type);
         }
 
-        // Silhouette.IL resolves a CorLib type the module has no TypeRef for (often System.Int32: signatures use
-        // element types) to a placeholder without a token. An instruction operand needs a real token, so add the TypeRef
+        // Silhouette.IL gives CorLib types the module has no TypeRef for (often Int32) a placeholder without a token;
+        // operands need a real one
         if (type is CorLibTypeSig && typeDefOrRef.MDToken.Rid == 0)
         {
             var fullName = typeDefOrRef.FullName;
 
-            // Rewriting CoreLib itself (DateTime.Now): it has no reference to itself, its types are TypeDefs
+            // Rewriting CoreLib itself (DateTime.Now): its types are TypeDefs
             if (metadata.CorLibTypes.AssemblyRef is null)
             {
                 return metadata.GetTypeDef(fullName);

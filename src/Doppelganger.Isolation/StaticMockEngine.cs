@@ -8,16 +8,13 @@ using Simulacra.Isolation;
 
 namespace Doppelganger;
 
-/// <summary>
-/// What <see cref="StaticMock{T}"/> and the generated <see cref="StaticClassMock{TMembers}"/> classes share: a mock core, the scope the mock is active
-/// in (the test that created it, when the test platform identifies it, or else its async flow), and the statics it
-/// intercepts through the profiler.
-/// </summary>
+// Shared by StaticMock<T> and generated static class mocks. Active in the test that created it if the platform
+// identifies tests, otherwise in its async flow.
 internal sealed class StaticMockEngine : IDisposable
 {
     private static readonly ExecuteNext _unhandled = static i => throw new InvalidOperationException($"{i.Method.Name} was not handled.");
 
-    // The mocks that intercept each static, in any flow
+    // Any flow
     private static readonly ConcurrentDictionary<MethodInfo, ImmutableList<StaticMockEngine>> _active = new();
 
     private static long _created;
@@ -25,7 +22,7 @@ internal sealed class StaticMockEngine : IDisposable
     [ThreadStatic]
     private static bool _handling;
 
-    // Orders the mocks of one static: the one created last decides
+    // The mock created last decides
     private readonly long _id = Interlocked.Increment(ref _created);
     private readonly string _name;
     private readonly StaticTarget _target;
@@ -46,29 +43,21 @@ internal sealed class StaticMockEngine : IDisposable
         Core = new MockCore(behavior);
         _target = new StaticTarget(Core);
 
-        // Created in this synchronous constructor, so that the flow it marks is the caller's
+        // Created in this synchronous constructor so it marks the caller's flow
         _scope = new InterceptionScope();
     }
 
     public MockCore Core { get; }
 
-    /// <summary>
-    /// Stands for the mock in its invocations and its lambdas' state.
-    /// </summary>
     public object Target => _target;
 
-    /// <summary>
-    /// The statics a method with a body can have intercepted: not generic, and with arguments that can be boxed.
-    /// </summary>
+    // Not generic, and with boxable arguments
     public static bool CanIntercept(MethodInfo? method)
         => method is { IsStatic: true, IsAbstract: false, ContainsGenericParameters: false }
             && !method.ReturnType.IsByRef && !method.ReturnType.IsByRefLike && !method.ReturnType.IsPointer
             && method.GetParameters().All(static p => p.ParameterType is { IsByRef: false, IsByRefLike: false, IsPointer: false });
 
-    /// <summary>
-    /// The static methods of <paramref name="type"/> called <paramref name="name"/>, or the accessors of its static property
-    /// of that name; internal ones included, for a type whose assembly grants the test [InternalsVisibleTo].
-    /// </summary>
+    // Internals included, for assemblies that grant the test [InternalsVisibleTo]
     public static IEnumerable<MethodInfo> FindMembers(Type type, string name)
     {
         const BindingFlags statics = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly;
@@ -79,9 +68,6 @@ internal sealed class StaticMockEngine : IDisposable
         return methods.Where(CanIntercept);
     }
 
-    /// <summary>
-    /// Runs a <c>Setup</c> or <c>Verify</c> lambda. Every matcher it makes must be an argument of the call it makes.
-    /// </summary>
     public static TResult Run<TMembers, TResult>(Func<TMembers, TResult> lambda, TMembers members, string method)
     {
         MatcherCapture.Clear();
@@ -101,9 +87,6 @@ internal sealed class StaticMockEngine : IDisposable
         }
     }
 
-    /// <summary>
-    /// Throws unless the mock can record calls here: it isn't disposed, and it's active in the calling test or flow.
-    /// </summary>
     public void CheckActive(string method)
     {
         lock (_lock)
@@ -111,7 +94,7 @@ internal sealed class StaticMockEngine : IDisposable
             ObjectDisposedException.ThrowIf(_disposed, this);
         }
 
-        // Recording a call where the mock isn't active would run the real static
+        // Recording where the mock isn't active would run the real static
         if (!_scope.IsActive)
         {
             throw new MockException(_scope.TestName is { } test
@@ -120,10 +103,7 @@ internal sealed class StaticMockEngine : IDisposable
         }
     }
 
-    /// <summary>
-    /// Intercepts <paramref name="methods"/>, unless they already are. <paramref name="named"/> is true for statics this
-    /// mock's own lambdas name, which <see cref="VerifyNoOtherCalls"/> covers.
-    /// </summary>
+    // named: statics this mock's own lambdas name, which VerifyNoOtherCalls covers
     public void Intercept(IEnumerable<MethodInfo> methods, bool named)
     {
         lock (_lock)
@@ -200,16 +180,12 @@ internal sealed class StaticMockEngine : IDisposable
         }
     }
 
-    /// <summary>
-    /// Handles a call to an intercepted static in this mock's scope. While a lambda of this mock runs, the call is recorded.
-    /// Otherwise the latest mock of the static active here decides for all of them, and the others pass the call
-    /// on: every one of them counts it, the latest with a matching setup answers it, or else the latest with any setup
-    /// for the member gives its default value or, when strict, throws. A static none has a setup for runs its real code.
-    /// </summary>
+    // While one of this mock's lambdas runs, the call is recorded. Otherwise the latest active mock decides for all:
+    // each counts the call, the latest with a matching setup answers, else the latest with any setup returns the
+    // default (or throws when strict). With no setups at all, the real code runs.
     private object? Handle(MethodInfo method, object?[] arguments, Func<object?[], object?> next)
     {
-        // A static the mock's own work calls, such as a hooked Environment member inside a lock or a setup's callback,
-        // runs as it is rather than re-entering the mock
+        // Calls from the mock's own work (e.g. Environment inside a lock or a callback) run as-is
         if (_handling)
         {
             return next(arguments);
@@ -219,7 +195,6 @@ internal sealed class StaticMockEngine : IDisposable
         return passOn ? next(arguments) : result;
     }
 
-    // What the mock answers, or whether it passes the call on, with re-entry blocked on this thread
     private (object? Result, bool PassOn) Decide(MethodInfo method, object?[] arguments, Func<object?[], object?> next)
     {
         _handling = true;
@@ -231,7 +206,7 @@ internal sealed class StaticMockEngine : IDisposable
                 return (Core.Execute(invocation, _unhandled).ReturnValue, false);
             }
 
-            // A lambda of another mock is recording its call
+            // Another mock's lambda is recording
             if (MockCore.IsRecordingAny)
             {
                 return (null, true);
@@ -262,9 +237,7 @@ internal sealed class StaticMockEngine : IDisposable
         }
     }
 
-    /// <summary>
-    /// Stands for the static type in the mock's invocations, which need a target.
-    /// </summary>
+    // Invocations need a target
     private sealed class StaticTarget(MockCore core) : ISimulacrum
     {
         public IList<ISimulacrumBehavior> Behaviors { get; } = [core];

@@ -6,7 +6,7 @@ namespace Doppelganger.HttpClient.Tests;
 public class VerifyTests
 {
     [Fact]
-    public async Task Verify_counts_matching_requests()
+    public async Task Verify_MatchingRequests_AreCounted()
     {
         var http = new HttpClientMock();
 
@@ -18,7 +18,7 @@ public class VerifyTests
     }
 
     [Fact]
-    public async Task Verify_with_a_body_matcher()
+    public async Task Verify_BodyMatcher_MatchesBody()
     {
         var http = new HttpClientMock();
 
@@ -29,7 +29,7 @@ public class VerifyTests
     }
 
     [Fact]
-    public async Task Verify_failure_lists_the_requests_sent()
+    public async Task Verify_Failure_ListsTheRequestsSent()
     {
         var http = new HttpClientMock();
         await http.Instance.PostAsJsonAsync(new Uri("users", UriKind.Relative), new CreateUser("Eve"), cancellationToken: TestContext.Current.CancellationToken);
@@ -41,7 +41,7 @@ public class VerifyTests
     }
 
     [Fact]
-    public async Task VerifyNoOtherCalls_fails_for_unverified_requests()
+    public async Task VerifyNoOtherCalls_UnverifiedRequests_Fails()
     {
         var http = new HttpClientMock();
         await http.Instance.GetAsync(new Uri("users", UriKind.Relative), cancellationToken: TestContext.Current.CancellationToken);

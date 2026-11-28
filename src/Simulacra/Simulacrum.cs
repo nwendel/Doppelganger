@@ -132,8 +132,7 @@ public static class Simulacrum
                 throw new ArgumentException("At least one interface type must be provided", nameof(types));
             }
 
-            // A delegate type or a class is simulated on its own; anything else must be a set of interfaces. Whether a
-            // sealed class can be is the generator's to check: only the isolation profiler can hook it
+            // Sealed classes are the generator's to check: only the isolation profiler can hook them
             if (set is not [{ IsClass: true }] && set.FirstOrDefault(static t => !t.IsInterface) is { } notInterface)
             {
                 throw new ArgumentException($"{notInterface.FullName} is not an interface, or a delegate type or class on its own", nameof(types));

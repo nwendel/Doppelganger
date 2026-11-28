@@ -7,10 +7,7 @@ using Simulacra.Behaviors;
 
 namespace Doppelganger.Setups;
 
-/// <summary>
-/// A setup that returns a value. For async members the value is wrapped in a task, and exceptions become faulted tasks.
-/// A callback runs before the response, and without a response the call returns the default value.
-/// </summary>
+// Async results are wrapped in tasks and exceptions become faulted tasks
 internal class ValueSetup<TResult, TFunction, TAction, TThrowFunction>(Func<CallMatcher> record, object? root, ResultKind kind)
     : CallSetup(record, root, kind), ISetup<TResult, TFunction, TAction, TThrowFunction>, ICallbackSetup<TResult, TFunction, TThrowFunction>
     where TFunction : Delegate
@@ -21,12 +18,11 @@ internal class ValueSetup<TResult, TFunction, TAction, TThrowFunction>(Func<Call
     private static readonly MethodInfo _fromException = typeof(Task).GetMethods().Single(static m => m.Name == nameof(Task.FromException) && m.IsGenericMethod);
     private static readonly DefaultValueBehavior _defaultValues = new();
 
-    // What the response returns, when a call with derived generic type arguments may expect a derived result
+    // A call with derived generic type arguments may expect a derived result
     private Func<Type, bool> _fitsResult = static _ => true;
 
     private TAction? _callback;
 
-    // Without a response, a callback leaves the default value as the result
     protected override Response? DefaultResponse => _callback is null
         ? null
         : (invocation, arguments) => Respond(invocation, arguments, () => _defaultValues.Execute(invocation, static _ => null!).ReturnValue, wrap: false);
@@ -81,10 +77,8 @@ internal class ValueSetup<TResult, TFunction, TAction, TThrowFunction>(Func<Call
         return this;
     }
 
-    /// <summary>
-    /// A call whose generic type arguments derive from the setup's may expect a derived result. A fixed value must fit
-    /// it, and a function, whose result is not known before it runs, applies only to calls with the setup's own types.
-    /// </summary>
+    // A fixed value must fit the derived result. A function's result isn't known up front, so it only applies to the
+    // setup's own types.
     protected override bool CanRespondTo(MethodInfo method)
     {
         if (Accessors.IsSameMethod(Matcher.Method, method) || !method.IsGenericMethod || !method.GetGenericMethodDefinition().ReturnType.ContainsGenericParameters)
@@ -98,10 +92,7 @@ internal class ValueSetup<TResult, TFunction, TAction, TThrowFunction>(Func<Call
 
     private static Type ResultType(IMethodInvocation invocation) => invocation.Method.ReturnType.GetGenericArguments()[0];
 
-    /// <summary>
-    /// Runs the callback, then makes the result. An exception from either is the call's result: thrown, or for an async
-    /// member a faulted task. <paramref name="wrap"/> is false for a result that is already of the member's type.
-    /// </summary>
+    // wrap is false when the result already has the member's type
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Any exception from the setup's delegates must be surfaced as the configured result")]
     private IMethodReturn Respond(IMethodInvocation invocation, object?[] arguments, Func<object?> result, bool wrap = true)
     {
@@ -121,7 +112,6 @@ internal class ValueSetup<TResult, TFunction, TAction, TThrowFunction>(Func<Call
         }
     }
 
-    // The task the call returns, whose result type can derive from TResult when its generic type arguments do
     private object? Wrap(IMethodInvocation invocation, TResult value) => Kind switch
     {
         ResultKind.Task when invocation.Method.ReturnType == typeof(Task<TResult>) => Task.FromResult(value),

@@ -2,10 +2,7 @@ using Doppelganger.Matching;
 
 namespace Doppelganger.Http;
 
-/// <summary>
-/// Matches a request's absolute URL: a plain URL or <c>Not(url)</c>, resolved against the client's base address when it
-/// is relative, or another matcher, which gets the absolute URL.
-/// </summary>
+// Relative URLs resolve against the client's base address; other matchers get the absolute URL
 internal sealed class UrlMatcher
 {
     private readonly string? _url;
@@ -16,7 +13,6 @@ internal sealed class UrlMatcher
 
     public UrlMatcher(IArgumentMatcher matcher)
     {
-        // Not("health") resolves like a plain URL, and matches any other
         if (matcher is NotMatcher { Value: string url })
         {
             _url = url;

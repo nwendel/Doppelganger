@@ -7,7 +7,7 @@ public class CreationTests
     private readonly Mock<ICreatedService> _field = new();
 
     [Fact]
-    public void New_creates_a_mock()
+    public void New_Interface_CreatesMock()
     {
         var mock = new Mock<ICreatedService>(MockBehavior.Strict);
         mock.Setup(b => b.Name().Returns("explicit"));
@@ -17,7 +17,7 @@ public class CreationTests
     }
 
     [Fact]
-    public void Target_typed_new_creates_a_mock()
+    public void New_TargetTyped_CreatesMock()
     {
         Mock<ICreatedService> local = new();
         local.Setup(b => b.Count().Returns(2));
@@ -29,7 +29,7 @@ public class CreationTests
     }
 
     [Fact]
-    public void New_creates_a_delegate_mock()
+    public void New_Delegate_CreatesMock()
     {
         var mock = new Mock<Func<string, int>>();
         mock.Setup(x => x.Invoke("a").Returns(1));

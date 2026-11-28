@@ -8,7 +8,7 @@ namespace Doppelganger.Tests;
 public class GenericTypeArgumentTests
 {
     [Fact]
-    public void Void_method_called_with_a_derived_type_argument()
+    public void Callback_DerivedTypeArgumentOnVoidMethod_Runs()
     {
         var mock = new Mock<IConsents>();
         var consents = mock.Instance;
@@ -22,7 +22,7 @@ public class GenericTypeArgumentTests
     }
 
     [Fact]
-    public void Matchers_typed_with_the_setup_type_argument_apply()
+    public void Setup_MatchersTypedWithTheTypeArgument_Apply()
     {
         var mock = new Mock<IConsents>();
         var consents = mock.Instance;
@@ -33,7 +33,7 @@ public class GenericTypeArgumentTests
     }
 
     [Fact]
-    public void Latest_matching_setup_wins_between_exact_and_derived_type_arguments()
+    public void Setup_ExactAndDerivedTypeArguments_LatestWins()
     {
         var mock = new Mock<IConsents>();
         var consents = mock.Instance;
@@ -48,7 +48,7 @@ public class GenericTypeArgumentTests
     }
 
     [Fact]
-    public void Value_type_arguments_match_exactly()
+    public void Setup_ValueTypeArguments_MatchExactly()
     {
         var mock = new Mock<IConsents>();
         var consents = mock.Instance;
@@ -61,7 +61,7 @@ public class GenericTypeArgumentTests
     }
 
     [Fact]
-    public async Task Returned_value_must_fit_the_call_type_argument()
+    public async Task Returns_ValueNotFittingTheCallTypeArgument_IsNotReturned()
     {
         var mock = new Mock<IConsents>();
         var consents = mock.Instance;
@@ -78,7 +78,7 @@ public class GenericTypeArgumentTests
     }
 
     [Fact]
-    public void Function_returning_the_type_argument_applies_to_exact_calls_only()
+    public void ReturnsUsing_FunctionReturningTheTypeArgument_AppliesToExactCallsOnly()
     {
         var mock = new Mock<IConsents>();
         var consents = mock.Instance;
@@ -89,7 +89,7 @@ public class GenericTypeArgumentTests
     }
 
     [Fact]
-    public void Verify_counts_calls_with_derived_type_arguments()
+    public void Verify_DerivedTypeArguments_AreCounted()
     {
         var mock = new Mock<IConsents>();
         var consents = mock.Instance;
@@ -102,7 +102,7 @@ public class GenericTypeArgumentTests
     }
 
     [Fact]
-    public void Strict_mock_uses_derived_type_argument_matches()
+    public void Strict_DerivedTypeArgumentMatch_IsUsed()
     {
         var mock = new Mock<IConsents>(MockBehavior.Strict);
         var consents = mock.Instance;

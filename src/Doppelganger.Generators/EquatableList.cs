@@ -1,10 +1,6 @@
 namespace Doppelganger.Generators;
 
-/// <summary>
-/// A list compared by its items, for the lists of the template models, so a model built again for an unchanged type
-/// equals the one before and the incremental pipeline doesn't render it again. A <see cref="List{T}"/> to the templates,
-/// as the models always gave them; it is filled when created and not changed after.
-/// </summary>
+// Compared by items so a model rebuilt for an unchanged type isn't rendered again. Filled once, never changed.
 internal sealed class EquatableList<T> : List<T>, IEquatable<EquatableList<T>>
 {
     public EquatableList()

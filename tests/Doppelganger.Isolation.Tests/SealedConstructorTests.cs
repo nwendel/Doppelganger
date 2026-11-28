@@ -10,7 +10,7 @@ namespace Doppelganger.Isolation.Tests;
 public class SealedConstructorTests
 {
     [Fact]
-    public void The_constructor_does_not_run()
+    public void New_SealedClass_DoesNotRunTheConstructor()
     {
         // The real constructor throws for a missing room, and reads the sensor, whose real Read throws
         var thermostat = new Mock<Thermostat>(MockBehavior.Strict);
@@ -20,7 +20,7 @@ public class SealedConstructorTests
     }
 
     [Fact]
-    public void Setups_and_verification_work()
+    public void SetupAndVerify_SealedClass_Work()
     {
         var thermostat = new Mock<Thermostat>();
         thermostat.Setup(b => b.Read().Returns(21.5m));
@@ -32,7 +32,7 @@ public class SealedConstructorTests
     }
 
     [Fact]
-    public void Derived_class_mock_skips_the_constructor_too()
+    public void New_DerivedClass_SkipsTheConstructorToo()
     {
         var repository = new Mock<InvoiceRepository>();
 

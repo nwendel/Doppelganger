@@ -5,7 +5,7 @@ namespace Doppelganger.Tests;
 public class DerivedMatcherTests
 {
     [Fact]
-    public void Matcher_of_a_derived_type_matches_only_that_type()
+    public void Any_DerivedType_MatchesOnlyThatType()
     {
         var mock = new Mock<ICommandBus>();
         var bus = mock.Instance;
@@ -25,7 +25,7 @@ public class DerivedMatcherTests
     }
 
     [Fact]
-    public void Plain_values_and_matchers_of_the_parameter_type_still_work()
+    public void Setup_ParameterTypeValuesAndMatchers_StillMatch()
     {
         var mock = new Mock<ICommandBus>();
         var bus = mock.Instance;
@@ -42,7 +42,7 @@ public class DerivedMatcherTests
     }
 
     [Fact]
-    public void Matcher_of_a_derived_type_mixes_with_plain_values_of_sealed_types()
+    public void Any_DerivedTypeWithSealedPlainValues_Mixes()
     {
         var mock = new Mock<ICommandBus>();
         var bus = mock.Instance;
@@ -54,7 +54,7 @@ public class DerivedMatcherTests
     }
 
     [Fact]
-    public void Generic_method_infers_its_type_argument_from_a_matcher_of_a_derived_type()
+    public void Any_DerivedTypeOnGenericMethod_InfersTheTypeArgument()
     {
         var mock = new Mock<ICommandBus>();
         var bus = mock.Instance;

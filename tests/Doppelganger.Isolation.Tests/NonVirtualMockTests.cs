@@ -12,7 +12,7 @@ public class NonVirtualMockTests
     private static readonly Invoice _invoice = new(42, 100m);
 
     [Fact]
-    public void Non_virtual_methods_are_set_up_and_called_from_production_code()
+    public void Setup_NonVirtualMethod_AppliesToCallsFromProductionCode()
     {
         var repository = new Mock<InvoiceRepository>();
         var taxes = new Mock<TaxTable>();
@@ -29,7 +29,7 @@ public class NonVirtualMockTests
     }
 
     [Fact]
-    public void Loose_non_virtual_members_without_setup_return_defaults()
+    public void Loose_NonVirtualMemberWithoutSetup_ReturnsDefault()
     {
         var repository = new Mock<InvoiceRepository>();
 
@@ -41,7 +41,7 @@ public class NonVirtualMockTests
     }
 
     [Fact]
-    public void Strict_non_virtual_members_without_setup_throw()
+    public void Strict_NonVirtualMemberWithoutSetup_Throws()
     {
         var taxes = new Mock<TaxTable>(MockBehavior.Strict);
 
@@ -50,7 +50,7 @@ public class NonVirtualMockTests
     }
 
     [Fact]
-    public void Non_virtual_properties_and_internal_members()
+    public void Setup_NonVirtualPropertiesAndInternalMembers_Apply()
     {
         var repository = new Mock<InvoiceRepository>();
         repository.Setup(b => b.Pending().Returns(3));
@@ -64,7 +64,7 @@ public class NonVirtualMockTests
     }
 
     [Fact]
-    public void Real_instances_keep_running_the_real_code()
+    public void Instance_RealInstances_RunTheRealCode()
     {
         var repository = new Mock<InvoiceRepository>();
         repository.Setup(b => b.Load(42).Returns(_invoice));
@@ -75,7 +75,7 @@ public class NonVirtualMockTests
     }
 
     [Fact]
-    public void Sealed_class_mock_is_an_instance_of_the_class_created_without_a_constructor()
+    public void New_SealedClass_IsCreatedWithoutAConstructor()
     {
         var taxes = new Mock<TaxTable>();
 
@@ -85,7 +85,7 @@ public class NonVirtualMockTests
     }
 
     [Fact]
-    public void Equals_GetHashCode_and_ToString_keep_the_real_implementation()
+    public void Instance_EqualsGetHashCodeAndToString_KeepRealImplementation()
     {
         var repository = new Mock<InvoiceRepository>();
         var taxes = new Mock<TaxTable>();
@@ -99,7 +99,7 @@ public class NonVirtualMockTests
     }
 
     [Fact]
-    public void Non_virtual_events_are_raised_through_the_mock()
+    public void Event_NonVirtual_IsRaisedThroughTheMock()
     {
         var taxes = new Mock<TaxTable>();
         decimal? changed = null;
@@ -111,7 +111,7 @@ public class NonVirtualMockTests
     }
 
     [Fact]
-    public void Throws_and_callbacks_work_on_non_virtual_members()
+    public void Setup_ThrowsAndCallbacksOnNonVirtualMembers_Apply()
     {
         var repository = new Mock<InvoiceRepository>();
         int? loaded = null;
@@ -124,7 +124,7 @@ public class NonVirtualMockTests
     }
 
     [Fact]
-    public async Task Setups_hold_across_await_and_threads()
+    public async Task Setup_AcrossAwaitAndThreads_Holds()
     {
         var repository = new Mock<InvoiceRepository>();
         repository.Setup(b => b.Load(42).Returns(_invoice));
@@ -136,7 +136,7 @@ public class NonVirtualMockTests
     }
 
     [Fact]
-    public void CallOriginal_runs_the_real_non_virtual_member()
+    public void CallOriginal_NonVirtualMember_RunsTheRealMember()
     {
         var calls = new List<string>();
         var original = new OriginalBehavior(calls);

@@ -4,13 +4,13 @@ namespace Doppelganger.Generators.Tests;
 
 public class MockMembersGeneratorTests
 {
-    // The mock classes of every static class the references have depend on the SDK and are too many to keep as a
-    // snapshot; the runner still checks that they compile
+    // Mock classes for every static class in the references depend on the SDK and are too many to snapshot; the runner
+    // still checks they compile
     private static SettingsTask VerifyIsolated(GeneratorDriver driver)
         => Verify(driver).IgnoreGeneratedResult(static r => r.HintName == MockMembersGenerator.ReferencedStaticClassMocksHintName);
 
     [Fact]
-    public Task No_mocks_generate_nothing()
+    public Task Generate_NoMocks_GeneratesNothing()
         => Verify(GeneratorRunner.Run("""
             namespace Tests;
 
@@ -21,7 +21,7 @@ public class MockMembersGeneratorTests
             """));
 
     [Fact]
-    public Task Static_mocks_get_setup_members_for_the_type_s_statics()
+    public Task Generate_StaticMock_GetsSetupMembersForTheTypesStatics()
         => VerifyIsolated(GeneratorRunner.RunIsolated("""
             using System;
             using System.Threading.Tasks;
@@ -69,9 +69,9 @@ public class MockMembersGeneratorTests
             """));
 
     [Fact]
-    public Task Static_classes_get_a_mock_class_in_their_namespace_and_setup_members_when_used()
+    public Task Generate_StaticClass_GetsMockClassInItsNamespaceAndSetupMembersWhenUsed()
     {
-        // The static classes are the code under test's, in a referenced library: the project's own get no mock class
+        // Static classes have to come from a referenced library; the project's own get no mock class
         var library = GeneratorRunner.CompileLibrary("""
             using System.Threading.Tasks;
 
@@ -139,7 +139,7 @@ public class MockMembersGeneratorTests
     }
 
     [Fact]
-    public Task Methods()
+    public Task Generate_Methods_GetSetupMembers()
         => Verify(GeneratorRunner.Run("""
             using System.Threading.Tasks;
             using Doppelganger;
@@ -167,7 +167,7 @@ public class MockMembersGeneratorTests
             """));
 
     [Fact]
-    public Task Classes_get_setup_members_for_overridable_members_and_New_members_for_constructors()
+    public Task Generate_Class_GetsSetupMembersForOverridablesAndNewMembersForConstructors()
         => Verify(GeneratorRunner.Run("""
             using System;
             using Doppelganger;
@@ -229,7 +229,7 @@ public class MockMembersGeneratorTests
             """));
 
     [Fact]
-    public Task Out_and_ref_parameters_get_their_own_delegates()
+    public Task Generate_OutAndRefParameters_GetTheirOwnDelegates()
         => Verify(GeneratorRunner.Run("""
             using Doppelganger;
 
@@ -251,7 +251,7 @@ public class MockMembersGeneratorTests
             """));
 
     [Fact]
-    public Task Properties_and_indexers()
+    public Task Generate_PropertiesAndIndexers_GetSetupMembers()
         => Verify(GeneratorRunner.Run("""
             using Doppelganger;
 
@@ -274,7 +274,7 @@ public class MockMembersGeneratorTests
             """));
 
     [Fact]
-    public Task Generic_interfaces_keep_their_constraints()
+    public Task Generate_GenericInterfaces_KeepTheirConstraints()
         => Verify(GeneratorRunner.Run("""
             using Doppelganger;
 
@@ -298,7 +298,7 @@ public class MockMembersGeneratorTests
             """));
 
     [Fact]
-    public Task Unsupported_members_are_skipped()
+    public Task Generate_UnsupportedMembers_AreSkipped()
         => Verify(GeneratorRunner.Run("""
             using System;
             using Doppelganger;
@@ -322,7 +322,7 @@ public class MockMembersGeneratorTests
             """));
 
     [Fact]
-    public void Interfaces_with_more_members_than_the_template_loop_limit()
+    public void Generate_MoreMembersThanTheTemplateLoopLimit_GeneratesAll()
     {
         var members = string.Join(Environment.NewLine, Enumerable.Range(0, 1200).Select(static i => $"    global::System.Collections.Generic.Dictionary<string, global::System.Collections.Generic.List<int>> Method{i}(string first, int second, global::System.Collections.Generic.IReadOnlyList<string> third, long fourth, global::System.Collections.Generic.Dictionary<string, global::System.Collections.Generic.List<int>> fifth);"));
         var sources = GeneratorRunner.RunSources($$"""
@@ -350,7 +350,7 @@ public class MockMembersGeneratorTests
     }
 
     [Fact]
-    public Task Params_parameters()
+    public Task Generate_ParamsParameters_KeepParams()
         => Verify(GeneratorRunner.Run("""
             using System.Collections.Generic;
             using Doppelganger;
@@ -391,7 +391,7 @@ public class MockMembersGeneratorTests
             """));
 
     [Fact]
-    public Task Optional_parameters_keep_their_defaults()
+    public Task Generate_OptionalParameters_KeepTheirDefaults()
         => Verify(GeneratorRunner.Run("""
             using System.Threading;
             using System.Threading.Tasks;
@@ -424,7 +424,7 @@ public class MockMembersGeneratorTests
             """));
 
     [Fact]
-    public Task Nullable_annotations_are_kept()
+    public Task Generate_NullableAnnotations_AreKept()
         => Verify(GeneratorRunner.Run("""
             using System;
             using System.Collections.Generic;
@@ -490,7 +490,7 @@ public class MockMembersGeneratorTests
             """));
 
     [Fact]
-    public Task Generic_base_interfaces_are_generated_for_their_construction()
+    public Task Generate_GenericBaseInterfaces_AreGeneratedForTheirConstruction()
         => Verify(GeneratorRunner.Run("""
             using System.Collections.Generic;
             using Doppelganger;
@@ -558,7 +558,7 @@ public class MockMembersGeneratorTests
             """));
 
     [Fact]
-    public Task Matchers_of_derived_types()
+    public Task Generate_MatchersOfDerivedTypes_Compile()
         => Verify(GeneratorRunner.Run("""
             using Doppelganger;
             using static Doppelganger.Arguments;
@@ -604,7 +604,7 @@ public class MockMembersGeneratorTests
             """));
 
     [Fact]
-    public Task Overloads_with_the_same_arity_get_typed_placeholders()
+    public Task Generate_OverloadsWithSameArity_GetTypedPlaceholders()
         => Verify(GeneratorRunner.Run("""
             using System.Collections.Generic;
             using Doppelganger;
@@ -659,7 +659,7 @@ public class MockMembersGeneratorTests
             """));
 
     [Fact]
-    public Task Experimental_and_obsolete_members_compile_without_warnings()
+    public Task Generate_ExperimentalAndObsoleteMembers_CompileWithoutWarnings()
         => Verify(GeneratorRunner.Run("""
             using System;
             using System.Diagnostics.CodeAnalysis;
@@ -694,7 +694,7 @@ public class MockMembersGeneratorTests
             """));
 
     [Fact]
-    public Task Setup_member_calls_in_generic_code_get_generic_interceptors()
+    public Task Generate_SetupMemberCallsInGenericCode_GetGenericInterceptors()
         => Verify(GeneratorRunner.Run("""
             using Doppelganger;
             using static Doppelganger.Arguments;
@@ -727,7 +727,7 @@ public class MockMembersGeneratorTests
             """));
 
     [Fact]
-    public Task Setup_member_calls_are_intercepted_with_their_matcher_positions()
+    public Task Generate_SetupMemberCalls_AreInterceptedWithMatcherPositions()
         => Verify(GeneratorRunner.Run("""
             using System.Collections.Generic;
             using Doppelganger;
@@ -781,7 +781,7 @@ public class MockMembersGeneratorTests
             """));
 
     [Fact]
-    public Task Delegates_are_mocked_as_their_Invoke_method()
+    public Task Generate_Delegate_IsMockedAsItsInvokeMethod()
         => Verify(GeneratorRunner.Run("""
             using System;
             using Doppelganger;
@@ -811,7 +811,7 @@ public class MockMembersGeneratorTests
             """));
 
     [Fact]
-    public Task Each_interface_is_generated_once()
+    public Task Generate_InterfaceUsedSeveralTimes_IsGeneratedOnce()
         => Verify(GeneratorRunner.Run("""
             using Doppelganger;
 

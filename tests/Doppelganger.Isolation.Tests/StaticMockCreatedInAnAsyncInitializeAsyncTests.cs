@@ -2,8 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Doppelganger.Isolation.Tests;
 
-// An async method's AsyncLocal changes end when it returns, so a mock created in an async InitializeAsync is only
-// active inside it, not in the test
+// AsyncLocal changes end when an async method returns, so the mock is only active inside InitializeAsync
 public sealed class StaticMockCreatedInAnAsyncInitializeAsyncTests : IAsyncLifetime
 {
     private StaticMock<DateTime>? _clock;
@@ -17,10 +16,10 @@ public sealed class StaticMockCreatedInAnAsyncInitializeAsyncTests : IAsyncLifet
     }
 
     [Fact]
-    public void Is_not_active_in_the_test() => Assert.NotEqual(LifetimeClock.FixedNow, LifetimeClock.Stamp());
+    public void StaticMock_InTheTest_IsNotActive() => Assert.NotEqual(LifetimeClock.FixedNow, LifetimeClock.Stamp());
 
     [Fact]
-    public void Throws_when_set_up_in_the_test()
+    public void Setup_InTheTest_Throws()
         => Assert.Throws<MockException>(() => _clock!.Setup(s => s.Now.Returns(LifetimeClock.FixedNow)));
 
     public ValueTask DisposeAsync()

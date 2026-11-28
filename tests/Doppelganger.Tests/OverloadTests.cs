@@ -5,7 +5,7 @@ namespace Doppelganger.Tests;
 public class OverloadTests
 {
     [Fact]
-    public void Overloads_with_the_same_arity_are_set_up_separately()
+    public void Setup_OverloadsWithSameArity_AreSeparate()
     {
         var mock = new Mock<IOverloads>();
         var overloads = mock.Instance;
@@ -26,7 +26,7 @@ public class OverloadTests
     }
 
     [Fact]
-    public void Overloads_that_differ_in_out_parameter_types()
+    public void Setup_OverloadsDifferingInOutParameterTypes_AreSeparate()
     {
         var mock = new Mock<IOverloads>();
         var overloads = mock.Instance;
@@ -42,7 +42,7 @@ public class OverloadTests
     }
 
     [Fact]
-    public void Overloads_that_differ_only_in_out_are_set_up_separately()
+    public void Setup_OverloadsDifferingOnlyInOut_AreSeparate()
     {
         var mock = new Mock<IOverloads>();
         var overloads = mock.Instance;
@@ -58,7 +58,7 @@ public class OverloadTests
     }
 
     [Fact]
-    public void Overloads_that_differ_only_in_in_or_ref_are_set_up_separately()
+    public void Setup_OverloadsDifferingOnlyInInOrRef_AreSeparate()
     {
         var mock = new Mock<IOverloads>();
         var overloads = mock.Instance;
@@ -80,7 +80,7 @@ public class OverloadTests
     }
 
     [Fact]
-    public void Overloaded_indexers_are_set_up_separately()
+    public void Setup_OverloadedIndexers_AreSeparate()
     {
         var mock = new Mock<IOverloads>();
         var overloads = mock.Instance;

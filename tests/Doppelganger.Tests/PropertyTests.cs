@@ -5,7 +5,7 @@ namespace Doppelganger.Tests;
 public class PropertyTests
 {
     [Fact]
-    public void Loose_properties_remember_values()
+    public void Loose_Property_RemembersValue()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -16,7 +16,7 @@ public class PropertyTests
     }
 
     [Fact]
-    public void Getter_setup_wins_over_remembered_value()
+    public void Setup_Getter_WinsOverRememberedValue()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -28,7 +28,7 @@ public class PropertyTests
     }
 
     [Fact]
-    public void Indexer_setup()
+    public void Setup_Indexer_ReturnsPerKey()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -39,7 +39,7 @@ public class PropertyTests
     }
 
     [Fact]
-    public void Verify_setter_checks_assigned_value()
+    public void Verify_Setter_ChecksAssignedValue()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -52,7 +52,7 @@ public class PropertyTests
     }
 
     [Fact]
-    public void Verify_indexer_setter()
+    public void Verify_IndexerSetter_ChecksKeyAndValue()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;

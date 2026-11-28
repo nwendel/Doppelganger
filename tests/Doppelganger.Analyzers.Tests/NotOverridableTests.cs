@@ -42,7 +42,7 @@ public class NotOverridableTests
     [InlineData("new Mock<Repository>(x => x.New()).Setup(b => b.Load(1).Returns(2));")]
     [InlineData("new Mock<Repository>(x => x.New()).Setup(b => b.Name.Returns(\"a\"));")]
     [InlineData("new Mock<Derived>(x => x.New()).Setup(b => b.Count().Returns(2));")]
-    public async Task Non_virtual_member_without_the_package_does_not_compile(string body)
+    public async Task Setup_NonVirtualMemberWithoutPackage_DoesNotCompile(string body)
     {
         var diagnostics = await AnalyzerRunner.RunSourceAsync(_types.Replace("{{BODY}}", body, StringComparison.Ordinal), isolated: false);
 
@@ -52,7 +52,7 @@ public class NotOverridableTests
     }
 
     [Fact]
-    public async Task Virtual_member_without_the_package_reports_nothing()
+    public async Task Setup_VirtualMemberWithoutPackage_ReportsNothing()
         => Assert.Empty(await AnalyzerRunner.RunSourceAsync(_types.Replace("{{BODY}}", "new Mock<Repository>(x => x.New()).Setup(b => b.Count().Returns(2));", StringComparison.Ordinal), isolated: false));
 
     [Theory]
@@ -61,6 +61,6 @@ public class NotOverridableTests
     [InlineData("new Mock<Derived>().Setup(b => b.Count().Returns(2));")]
     [InlineData("new Mock<Clock>().Setup(b => b.Now().Returns(DateTime.MinValue));")]
     [InlineData("Mock<Clock> clock = new(); clock.Setup(b => b.Now().Returns(DateTime.MinValue));")]
-    public async Task With_the_package_non_virtual_members_and_sealed_classes_are_set_up(string body)
+    public async Task Setup_NonVirtualMembersAndSealedClassesWithPackage_AreSetUp(string body)
         => Assert.Empty(await AnalyzerRunner.RunSourceAsync(_types.Replace("{{BODY}}", body, StringComparison.Ordinal), isolated: true));
 }

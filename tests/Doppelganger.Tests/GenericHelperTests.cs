@@ -6,7 +6,7 @@ namespace Doppelganger.Tests;
 public class GenericHelperTests
 {
     [Fact]
-    public void Marked_generic_helper_creates_mocks_that_can_be_set_up()
+    public void New_MarkedGenericHelper_CreatesMocksThatCanBeSetUp()
     {
         var mock = MockOf<IGreeter>();
         mock.Setup(b => b.Greet(Any<string>()).ReturnsUsing(name => $"Hello {name}"));

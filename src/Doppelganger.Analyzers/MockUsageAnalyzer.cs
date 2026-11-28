@@ -37,7 +37,7 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
     {
         var invocation = (InvocationExpressionSyntax)context.Node;
 
-        // Arguments.Any<int>(), or Any<int>() and Not(0) through using static
+        // Arguments.Any<int>(), or Any<int>() and Not(0) via using static
         var name = invocation.Expression switch
         {
             MemberAccessExpressionSyntax access => access.Name.Identifier.ValueText,
@@ -57,7 +57,6 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        // Only a single expression can't reach the members twice
         if (invocation.ArgumentList.Arguments.FirstOrDefault()?.Expression is { } argument
             && argument is not LambdaExpressionSyntax { ExpressionBody: not null })
         {
@@ -65,8 +64,7 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    // StaticMock<File>: a static class can't be a type argument, which the compiler reports without saying what to use
-    // instead, the generated mock class
+    // StaticMock<File>: the compiler error doesn't say to use the generated mock class instead
     private static void AnalyzeStaticMockOfStaticClass(SyntaxNodeAnalysisContext context)
     {
         var name = (GenericNameSyntax)context.Node;
@@ -91,7 +89,6 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
         context.ReportDiagnostic(Diagnostic.Create(DoppelgangerDiagnostics.StaticClassAsTypeArgument, argument.GetLocation(), type.Name));
     }
 
-    // A matcher belongs in an argument of a mock member called in a lambda passed to Setup or Verify, which takes it
     private static void AnalyzeMatcher(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation)
     {
         if (context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken).Symbol is not IMethodSymbol matcher
@@ -106,7 +103,7 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
 
         var outer = lambda?.Parent is ArgumentSyntax { Parent: ArgumentListSyntax list } ? list.Parent as InvocationExpressionSyntax : null;
 
-        // A Setup or Verify that does not compile already has an error, and its lambda may not have bound either
+        // Already an error, and the lambda may not have bound
         if (outer is not null && IsFailedSetupOrVerify(context, outer))
         {
             return;
@@ -119,8 +116,8 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    // Written directly as an argument of a mock member, or inside Arguments.Ref for a ref argument, where the generated
-    // interceptor sees it; anywhere else its placeholder can't be told from a plain value
+    // Must be a direct argument (or inside Arguments.Ref) for the interceptor to see it; elsewhere the placeholder
+    // looks like a plain value
     private static bool IsArgumentOfMember(SyntaxNodeAnalysisContext context, ExpressionSyntax expression)
     {
         SyntaxNode node = expression;
@@ -145,8 +142,7 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
             && IsArgumentOfMember(context, call);
     }
 
-    // The mock's members, and the setters of its properties and indexers, which take arguments. They are recognized by
-    // name rather than by their type parameters, which grow as setups gain features
+    // By name, since the type parameters grow as setups gain features
     private static bool IsMemberReceiver(ITypeSymbol? type)
         => type is INamedTypeSymbol named
             && new[] { named }.Concat(named.AllInterfaces).Any(static t => t.ContainingNamespace?.ToDisplayString() == "Doppelganger"
@@ -161,8 +157,7 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
     private static bool IsSetupOrVerifyMethod(IMethodSymbol method)
         => method.Name is "Setup" or "Verify" or "SetupExtension" or "VerifyExtension" && IsMock(GetMockType(method));
 
-    // The type a method is called on: for Doppelganger.Isolation's SetupExtension and VerifyExtension, C# 14 extension
-    // members of Mock<T>, the type their extension block extends
+    // SetupExtension and VerifyExtension are C# 14 extension members, so use the extended type
     private static INamedTypeSymbol? GetMockType(IMethodSymbol method) => method switch
     {
         { ContainingType: { IsExtension: true, ExtensionParameter.Type: INamedTypeSymbol receiver } } => receiver,
@@ -183,8 +178,6 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
         return true;
     }
 
-    // Mock<T>, StaticMock<T>, the mock classes generated for static classes (derived from StaticClassMock), and
-    // HttpClientMock from Doppelganger.HttpClient, whose lambdas work the same way
     private static bool IsMock(INamedTypeSymbol? type)
     {
         for (var current = type; current is not null; current = current.BaseType)

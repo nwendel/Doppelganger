@@ -125,7 +125,7 @@ internal static class AnalyzerRunner
             _references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
 
-        // The generated members are what the lambdas call, as in a project that uses Doppelganger
+        // The lambdas call generated members, as in a real project
         CSharpGeneratorDriver.Create([new MockMembersGenerator().AsSourceGenerator()], parseOptions: parseOptions)
             .RunGeneratorsAndUpdateCompilation(compilation, out var generated, out _);
 

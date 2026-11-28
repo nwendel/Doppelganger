@@ -24,14 +24,8 @@ public readonly struct Slot
 
     internal Type Type { get; }
 
-    /// <summary>
-    /// The matcher of an <c>out</c> argument, which is known without pairing.
-    /// </summary>
     internal IArgumentMatcher? Matcher { get; }
 
-    /// <summary>
-    /// The element type of a params parameter, whose elements are paired one by one.
-    /// </summary>
     internal Type? ElementType { get; }
 
     internal bool IsOut => Matcher is not null;
@@ -51,8 +45,5 @@ public readonly struct Slot
     /// </summary>
     public static Slot Params<TCollection, TElement>(TCollection items) => new(items, typeof(TCollection), null, typeof(TElement));
 
-    /// <summary>
-    /// The elements of a params argument, or null when it is null or not a params argument.
-    /// </summary>
     internal IReadOnlyList<object?>? Elements => ElementType is not null && Argument is IEnumerable items ? [.. items.Cast<object?>()] : null;
 }

@@ -28,7 +28,7 @@ internal static class DoppelgangerDiagnostics
         messageFormat: "{0} is a static class, which can't be a type argument; use new {0}StaticMock() instead",
         category: _category,
 
-        // Beside the compiler's CS0718 error, which already fails the build, this only says what to write instead
+        // CS0718 already fails the build; this only says what to write instead
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
         description: "A static class, such as File, can't be a type argument, so StaticMock<T> can't mock it. Doppelganger.Isolation generates a mock class for it instead, such as FileStaticMock, in the class's namespace.");

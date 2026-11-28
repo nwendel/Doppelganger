@@ -17,10 +17,7 @@ public static class Interception
     /// </summary>
     public static string? Failure => ProfilerBridge.Failure;
 
-    /// <summary>
-    /// Makes calls to <paramref name="method"/> on <paramref name="instance"/> run <paramref name="replacement"/>
-    /// instead, until the returned handle is disposed. Calls on other instances run the real method.
-    /// </summary>
+    // Only for this instance; other instances run the real method
     internal static IDisposable Replace(object instance, MethodInfo method, Func<object?[], object?> replacement)
     {
         ArgumentNullException.ThrowIfNull(instance);
@@ -35,11 +32,8 @@ public static class Interception
         return Add(method, new SimulacrumHooks.Replacement(instance, null, (_, arguments, _) => replacement(arguments)));
     }
 
-    /// <summary>
-    /// Makes calls to <paramref name="method"/>, a static method or property accessor, or a constructor, run
-    /// <paramref name="replacement"/> instead, for code running in the current async flow, until the returned handle is
-    /// disposed. A replaced constructor does not run its body.
-    /// </summary>
+    // Static methods, accessors or constructors, for the current async flow. A replaced constructor doesn't run its
+    // body.
     internal static IDisposable Replace(MethodBase method, Func<object?, object?[], object?> replacement)
     {
         ArgumentNullException.ThrowIfNull(method);

@@ -3,9 +3,7 @@ using System.Collections.Immutable;
 
 namespace Simulacra.Generators;
 
-/// <summary>
-/// An immutable array with value equality, so incremental generator models compare by content.
-/// </summary>
+// Compared by items so incremental generator models compare by content
 internal readonly struct EquatableArray<T>(ImmutableArray<T> items) : IEquatable<EquatableArray<T>>, IEnumerable<T>
     where T : IEquatable<T>
 {

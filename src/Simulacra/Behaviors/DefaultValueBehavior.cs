@@ -44,7 +44,6 @@ public sealed class DefaultValueBehavior : ISimulacrumBehavior
             return null;
         }
 
-        // Completed tasks rather than null, so async members can be awaited
         if (type == typeof(Task))
         {
             return Task.CompletedTask;
@@ -105,7 +104,7 @@ public sealed class DefaultValueBehavior : ISimulacrumBehavior
 
     private static object? GetEmptyCollection(Type type, Type definition, Type[] arguments)
     {
-        // Read-only views share one empty array; anything that can be changed is new on every call
+        // Read-only views share one empty array; mutable ones are new every call
         if (definition == typeof(IEnumerable<>) || definition == typeof(IReadOnlyCollection<>) || definition == typeof(IReadOnlyList<>))
         {
             return _emptyArray.MakeGenericMethod(arguments[0]).Invoke(null, null);

@@ -2,10 +2,7 @@ using Doppelganger.Matching;
 
 namespace Doppelganger.Http;
 
-/// <summary>
-/// The requests a <c>Setup</c> or <c>Verify</c> lambda can make. Each one pairs the matchers <see cref="Arguments"/> made with
-/// its arguments, in order: the URL is a matcher when it is null, and the body when a matcher is left.
-/// </summary>
+// The URL is a matcher when null, and the body when a matcher is left over
 internal sealed class HttpRequests : IHttpRequests
 {
     private readonly List<HttpSetup> _made = [];
@@ -73,7 +70,6 @@ internal sealed class HttpRequests : IHttpRequests
             static (function, call) => function(call.Url, call.ReadBody<T>()));
     }
 
-    // A URL is never null, so a null URL is a matcher's placeholder
     private static UrlMatcher TakeUrl(string url, List<CapturedMatcher> matchers, ref int index)
     {
         if (url is not null)

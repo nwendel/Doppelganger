@@ -6,36 +6,25 @@ using Simulacra;
 
 namespace Doppelganger.Setups;
 
-/// <summary>
-/// One call made in a <c>Setup</c> or <c>Verify</c> lambda. The call is recorded against the mock only once the
-/// lambda has returned, so a setup is complete before it is registered.
-/// </summary>
+// Recorded only once the lambda returns, so the setup is complete when it's registered
 internal abstract class CallSetup(Func<CallMatcher> record, object? root, ResultKind kind) : ICall
 {
     private CallMatcher? _matcher;
     private Response? _response;
 
-    /// <summary>
-    /// The member handle this setup came from: itself, or the property or indexer it sets.
-    /// </summary>
+    // Itself, or the property or indexer it sets
     public object Root => root ?? this;
 
     public CallMatcher Matcher => _matcher ??= record();
 
     protected ResultKind Kind { get; } = kind;
 
-    /// <summary>
-    /// The response without <c>Returns</c>, <c>Callback</c> or <c>Throws</c>, or null when the setup needs one.
-    /// </summary>
+    // Null when the setup needs Returns, Callback or Throws
     protected abstract Response? DefaultResponse { get; }
 
     public Setup CreateSetup()
         => new(Matcher, _response ?? DefaultResponse ?? throw new MockException($"The setup of {Matcher} has no Returns or Throws."), CanRespondTo);
 
-    /// <summary>
-    /// Whether the response fits a call of <paramref name="method"/>, which matched the setup's method or derives its
-    /// generic type arguments from it.
-    /// </summary>
     protected virtual bool CanRespondTo(MethodInfo method) => true;
 
     protected void SetResponse(Response response)
@@ -48,10 +37,7 @@ internal abstract class CallSetup(Func<CallMatcher> record, object? root, Result
         _response = response;
     }
 
-    /// <summary>
-    /// Runs a delegate the setup was given with the call's arguments: those after the receiver, for an extension method
-    /// called on the mock, as the delegate has the setup member's parameters.
-    /// </summary>
+    // Extension calls on the mock leave out the receiver, as the delegate has the setup member's parameters
     protected object? Invoke(Delegate function, object?[] arguments)
     {
         try

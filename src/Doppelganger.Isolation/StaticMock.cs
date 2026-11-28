@@ -6,24 +6,14 @@ using Doppelganger.Setups;
 namespace Doppelganger;
 
 /// <summary>
-/// Mocks the static members of <typeparamref name="T"/>, such as <c>DateTime.Now</c>, for code running in the test, or
-/// the async flow, that created it, until it is disposed: <c>using var clock = new StaticMock&lt;DateTime&gt;();</c>. The package's
-/// profiler intercepts the statics. Static classes, which can't be type arguments, get a generated mock class instead, such
-/// as <c>new FileStaticMock()</c> for <c>File</c>, in the class's namespace.
+/// Mocks the static members of <typeparamref name="T"/>, such as <c>DateTime.Now</c>, until disposed:
+/// <c>using var clock = new StaticMock&lt;DateTime&gt;();</c>. Static classes can't be type arguments, so they get a
+/// generated mock class instead, such as <c>FileStaticMock</c>.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <c>Setup</c> and <c>Verify</c> lambdas receive <typeparamref name="T"/>'s static methods and properties, generated with
-/// their own signatures, as on <see cref="Mock{T}"/>. A static is taken over once it has a setup; every other static runs
-/// its real code, but calls to the statics the test project's lambdas name are still recorded for <c>Verify</c>.
-/// </para>
-/// <para>
-/// The mock is active in the flow that created it and in work started from it, such as awaits and <c>Task.Run</c>, but
-/// not in other tests running in parallel. When Microsoft.Testing.Platform identifies the running test (MSTest with the
-/// platform's diagnostics on), it is also active anywhere in the test that created it, such as in the test after an
-/// <see langword="async"/> initialize method that created it. When several mocks of one static are active, the one
-/// created last with a matching setup responds.
-/// </para>
+/// A static is taken over once it has a setup; others run their real code but are still recorded for <c>Verify</c>. The
+/// mock is active in the test (or async flow) that created it, not in tests running in parallel. With several mocks of
+/// one static, the latest with a matching setup answers. See docs/isolation.md.
 /// </remarks>
 public sealed class StaticMock<T> : IDisposable
 {

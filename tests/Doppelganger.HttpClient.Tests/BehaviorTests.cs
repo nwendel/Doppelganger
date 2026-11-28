@@ -5,7 +5,7 @@ namespace Doppelganger.HttpClient.Tests;
 public class BehaviorTests
 {
     [Fact]
-    public async Task Loose_answers_requests_without_a_setup_with_not_found()
+    public async Task Loose_RequestWithoutSetup_ReturnsNotFound()
     {
         var http = new HttpClientMock();
 
@@ -15,7 +15,7 @@ public class BehaviorTests
     }
 
     [Fact]
-    public async Task Can_be_created_with_a_target_typed_new()
+    public async Task New_TargetTyped_CreatesMock()
     {
         HttpClientMock http = new();
         http.Setup(r => r.Get("users").Returns(HttpStatusCode.OK));
@@ -26,7 +26,7 @@ public class BehaviorTests
     }
 
     [Fact]
-    public async Task Strict_throws_for_requests_without_a_setup()
+    public async Task Strict_RequestWithoutSetup_Throws()
     {
         var http = new HttpClientMock(MockBehavior.Strict);
         http.Setup(r => r.Get("users/1").Returns(HttpStatusCode.OK));
@@ -38,7 +38,7 @@ public class BehaviorTests
     }
 
     [Fact]
-    public async Task Can_be_handed_out_by_a_mocked_factory()
+    public async Task Instance_FromMockedFactory_SendsThroughTheMock()
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Get("ping").Returns(HttpStatusCode.OK));

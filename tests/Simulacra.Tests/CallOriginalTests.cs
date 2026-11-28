@@ -12,7 +12,7 @@ public class CallOriginalTests
     private static readonly SimulacrumConstructor _constructor = new("M:Simulacra.Tests.Contracts.Account.#ctor", []);
 
     [Fact]
-    public void CallOriginal_runs_the_base_implementation_of_every_kind_of_member()
+    public void CallOriginal_EveryKindOfMember_RunsTheBaseImplementation()
     {
         var account = Simulacrum.Create<Account>(_constructor, new AnonymousBehavior(static (invocation, _) => invocation.CallOriginal(), static invocation => invocation.CanCallOriginal));
 
@@ -28,7 +28,7 @@ public class CallOriginalTests
     }
 
     [Fact]
-    public void CallOriginal_returns_the_exception_the_original_throws()
+    public void CallOriginal_OriginalThrows_ReturnsTheException()
     {
         var account = Simulacrum.Create<Account>(_constructor, new AnonymousBehavior(static (invocation, _) => invocation.CallOriginal()));
 
@@ -36,7 +36,7 @@ public class CallOriginalTests
     }
 
     [Fact]
-    public void Abstract_generic_and_interface_members_have_no_original()
+    public void CallOriginal_AbstractGenericAndInterfaceMembers_HaveNoOriginal()
     {
         var seen = new List<(string Name, bool CanCallOriginal)>();
         var behavior = new AnonymousBehavior((invocation, next) =>

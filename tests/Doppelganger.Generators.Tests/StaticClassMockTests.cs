@@ -12,7 +12,7 @@ public class StaticClassMockTests
     private const string _referenced = MockMembersGenerator.ReferencedStaticClassMocksHintName;
 
     [Fact]
-    public void Framework_static_classes_get_a_mock_class_and_setup_members_only_when_used()
+    public void Generate_FrameworkStaticClass_GetsMockClassAndSetupMembersOnlyWhenUsed()
     {
         var sources = GeneratorRunner.RunIsolatedSources("""
             using Doppelganger;
@@ -48,7 +48,7 @@ public class StaticClassMockTests
     }
 
     [Fact]
-    public void A_mock_class_named_through_a_using_gets_setup_members()
+    public void Generate_MockClassNamedThroughUsing_GetsSetupMembers()
     {
         var sources = GeneratorRunner.RunIsolatedSources("""
             using System.IO;
@@ -66,7 +66,7 @@ public class StaticClassMockTests
     }
 
     [Fact]
-    public void The_project_s_own_static_classes_get_no_mock_class()
+    public void Generate_ProjectsOwnStaticClasses_GetNoMockClass()
     {
         // A test data helper isn't code under test
         var compilation = GeneratorRunner.CreateCompilation(
@@ -97,7 +97,7 @@ public class StaticClassMockTests
     }
 
     [Fact]
-    public void Static_classes_hidden_from_IntelliSense_get_no_mock_class()
+    public void Generate_StaticClassesHiddenFromIntelliSense_GetNoMockClass()
     {
         var library = GeneratorRunner.CompileLibrary("""
             using System.ComponentModel;
@@ -121,7 +121,7 @@ public class StaticClassMockTests
     }
 
     [Fact]
-    public void Referenced_static_classes_without_statics_of_their_own_get_no_mock_class()
+    public void Generate_StaticClassesWithoutOwnStatics_GetNoMockClass()
     {
         var library = GeneratorRunner.CompileLibrary(_ownlessClasses);
         var shells = GeneratorRunner.RunIsolatedSources("namespace Other;", library)[_referenced];
@@ -135,7 +135,7 @@ public class StaticClassMockTests
     }
 
     [Fact]
-    public void Static_classes_whose_mock_class_name_the_project_takes_or_whose_name_it_declares_are_skipped()
+    public void Generate_MockClassNameTakenByTheProject_IsSkipped()
     {
         var library = GeneratorRunner.CompileLibrary("""
             namespace Tests;
@@ -173,7 +173,7 @@ public class StaticClassMockTests
     }
 
     [Fact]
-    public void Referenced_static_classes_whose_mock_class_name_is_taken_or_declared_twice_are_skipped()
+    public void Generate_MockClassNameTakenOrDeclaredTwiceInReferences_IsSkipped()
     {
         var first = GeneratorRunner.CompileLibrary(
             """
@@ -201,7 +201,7 @@ public class StaticClassMockTests
     }
 
     [Fact]
-    public void Without_the_isolation_package_nothing_is_generated()
+    public void Generate_WithoutIsolationPackage_GeneratesNothing()
     {
         var sources = GeneratorRunner.RunSources("""
             namespace Tests;
@@ -216,7 +216,7 @@ public class StaticClassMockTests
     }
 
     [Fact]
-    public void The_referenced_mock_classes_are_not_generated_again_for_an_unrelated_edit()
+    public void Generate_UnrelatedEdit_DoesNotRegenerateReferencedMockClasses()
     {
         var compilation = GeneratorRunner.CreateCompilation(
             """

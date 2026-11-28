@@ -3,10 +3,6 @@ using System.Text;
 
 namespace Doppelganger.Http;
 
-/// <summary>
-/// The state of an <see cref="HttpClientMock"/>: its setups and the requests sent. Every request is handled here: it
-/// is recorded, then the latest matching setup responds, or the loose or strict fallback.
-/// </summary>
 internal sealed class HttpMockCore(MockBehavior behavior)
 {
     private readonly Lock _lock = new();
@@ -23,7 +19,7 @@ internal sealed class HttpMockCore(MockBehavior behavior)
 
     public async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, Uri? baseAddress, CancellationToken cancellationToken)
     {
-        // Buffered, so the code under test, the matchers and the delegates can all read the content
+        // Buffered so the code under test, matchers and delegates can all read it
         string? body = null;
         if (request.Content is not null)
         {
@@ -39,7 +35,6 @@ internal sealed class HttpMockCore(MockBehavior behavior)
             setups = [.. _setups];
         }
 
-        // The latest matching setup wins
         for (var i = setups.Length - 1; i >= 0; i--)
         {
             if (setups[i].Matcher.Matches(call))

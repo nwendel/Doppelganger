@@ -2,20 +2,10 @@ using Microsoft.CodeAnalysis;
 
 namespace SourceGeneration;
 
-/// <summary>
-/// Which types can be proxied: a set of interfaces, a single delegate type, or a single class that can be derived from,
-/// or with the isolation package, a sealed one. Whether the class has a constructor to call is <see cref="Constructors"/>'s
-/// to say. Shared by the Simulacra generator, which
-/// reports the types it can't simulate, and the Doppelganger generator, which generates setup members only for the
-/// types it can mock.
-/// </summary>
+// Interfaces, one delegate, or one derivable class (or sealed, with isolation). Shared by both generators.
 internal static class Proxyability
 {
-    /// <summary>
-    /// Whether <paramref name="types"/> can be proxied together. <see cref="ProxyCheck.Deferred"/> means a type
-    /// parameter is among them, as in a generic factory, whose own callers are checked instead. <paramref name="isolated"/>
-    /// is whether the isolation package is referenced, whose profiler hooks sealed classes.
-    /// </summary>
+    // Deferred means a type parameter is involved, as in a generic factory; its callers get checked instead
     public static ProxyCheck Check(IReadOnlyList<ITypeSymbol> types, out string? reason, bool isolated = false)
     {
         reason = null;

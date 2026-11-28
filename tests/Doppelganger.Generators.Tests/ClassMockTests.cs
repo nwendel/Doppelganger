@@ -17,7 +17,7 @@ public class ClassMockTests
         .WithFeatures([new("InterceptorsNamespaces", "Doppelganger.Interceptors")]);
 
     [Fact]
-    public void New_lambda_compiles_and_picks_the_constructor_that_takes_it()
+    public void Generate_NewLambda_PicksTheConstructorThatTakesIt()
     {
         var result = Run("""
             using Doppelganger;
@@ -69,7 +69,7 @@ public class ClassMockTests
     }
 
     [Fact]
-    public void Interfaces_and_delegates_have_no_New_members()
+    public void Generate_InterfacesAndDelegates_HaveNoNewMembers()
     {
         var result = Run("""
             using System;
@@ -95,7 +95,7 @@ public class ClassMockTests
     }
 
     [Fact]
-    public void Constructors_of_another_class_or_its_base_class_are_not_offered()
+    public void Generate_ConstructorsOfAnotherOrBaseClass_AreNotOffered()
     {
         var result = Run("""
             using Doppelganger;
@@ -123,7 +123,7 @@ public class ClassMockTests
     [InlineData("new Mock<Service>(x => x.New()).Setup(b => b.NonVirtual().Returns(1))")]
     [InlineData("new Mock<Derived>(x => x.New()).Setup(b => b.Virtual().Returns(1))")]
     [InlineData("new Mock<Derived>(x => x.New()).Setup(b => b.Hidden().Returns(1))")]
-    public void Non_virtual_sealed_and_hiding_members_get_no_setup_members(string setup)
+    public void Generate_NonVirtualSealedAndHidingMembers_GetNoSetupMembers(string setup)
     {
         var result = Run($$"""
             using Doppelganger;
@@ -163,7 +163,7 @@ public class ClassMockTests
     [InlineData("new Mock<Parameterless>(MockBehavior.Strict)", "SIMULACRA006", "'new Mock<Parameterless>(MockBehavior.Strict)'")]
     [InlineData("Helpers.MockOf<Parameterless>()", "SIMULACRA006", "'Helpers.MockOf<Parameterless>()'")]
     [InlineData("Simulacra.Simulacrum.Create<Parameterless>()", "SIMULACRA006", "'Simulacra.Simulacrum.Create<Parameterless>()'")]
-    public void Classes_that_cannot_be_mocked_are_reported_at_the_creation(string call, string id, string message)
+    public void Generate_UnmockableClass_IsReportedAtTheCreation(string call, string id, string message)
     {
         var result = Run($$"""
             using Doppelganger;
@@ -200,7 +200,7 @@ public class ClassMockTests
     }
 
     [Fact]
-    public void Static_classes_do_not_compile_as_type_arguments()
+    public void Generate_StaticClassAsTypeArgument_DoesNotCompile()
     {
         var result = Run("""
             using Doppelganger;
@@ -220,7 +220,7 @@ public class ClassMockTests
     }
 
     [Fact]
-    public void Internal_constructors_of_the_same_assembly_can_be_called()
+    public void Generate_InternalConstructorsOfSameAssembly_CanBeCalled()
     {
         var result = Run("""
             using Doppelganger;
@@ -251,7 +251,7 @@ public class ClassMockTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Internal_constructors_of_another_assembly_need_InternalsVisibleTo(bool visible)
+    public void Generate_InternalConstructorsOfAnotherAssembly_NeedInternalsVisibleTo(bool visible)
     {
         var library = CompileLibrary($$"""
             {{(visible ? "[assembly: System.Runtime.CompilerServices.InternalsVisibleTo(\"Tests\")]" : string.Empty)}}
@@ -297,7 +297,7 @@ public class ClassMockTests
     }
 
     [Fact]
-    public void Inaccessible_abstract_members_of_another_assembly_are_reported()
+    public void Generate_InaccessibleAbstractMembersOfAnotherAssembly_AreReported()
     {
         var library = CompileLibrary("""
             namespace Library;
@@ -329,7 +329,7 @@ public class ClassMockTests
     }
 
     [Fact]
-    public void With_isolation_non_virtual_members_and_sealed_classes_are_hooked()
+    public void Generate_NonVirtualMembersAndSealedClassesWithIsolation_AreHooked()
     {
         var result = Run(
             """
@@ -389,8 +389,8 @@ public class ClassMockTests
         Assert.Contains("Create(global::Simulacra.SimulacrumConstructor? constructor,", repository, StringComparison.Ordinal);
         Assert.Contains("GetUninitializedObject(typeof(RepositorySimulacrum))", repository, StringComparison.Ordinal);
 
-        // A sealed class is created as itself: without a constructor, uninitialized and registered with its pipeline;
-        // with one, registered, then its constructor is run on it
+        // Sealed classes are created as themselves: without a constructor, uninitialized and registered; with one,
+        // registered and then constructed
         Assert.Contains("internal static class ClockSimulacrum", clock, StringComparison.Ordinal);
         Assert.Contains("return global::Simulacra.Isolation.SimulacrumHooks.CreateUninitialized(typeof(global::Tests.Clock), pipeline);", clock, StringComparison.Ordinal);
         Assert.Contains("__constructor0 = global::Simulacra.SimulacrumReflection.GetConstructor(typeof(global::Tests.Clock), []);", clock, StringComparison.Ordinal);
@@ -402,7 +402,7 @@ public class ClassMockTests
     }
 
     [Fact]
-    public void With_isolation_classes_get_no_New_members()
+    public void Generate_ClassesWithIsolation_GetNoNewMembers()
     {
         var result = Run(
             """
@@ -429,7 +429,7 @@ public class ClassMockTests
     }
 
     [Fact]
-    public void With_isolation_classes_are_created_without_naming_a_constructor()
+    public void Generate_ClassesWithIsolation_AreCreatedWithoutNamingAConstructor()
     {
         var result = Run(
             """
@@ -475,7 +475,7 @@ public class ClassMockTests
     [InlineData("b.Increment(ref Arguments.Ref(1)).Returns(1)")]
     [InlineData("b.Static().Returns(1)")]
     [InlineData("b.Protected().Returns(1)")]
-    public void With_isolation_members_the_profiler_cannot_hook_get_no_setup_members(string setup)
+    public void Generate_MembersTheProfilerCannotHook_GetNoSetupMembers(string setup)
     {
         var result = Run(
             $$"""
@@ -503,7 +503,7 @@ public class ClassMockTests
     }
 
     [Fact]
-    public void Without_isolation_a_sealed_class_points_to_the_package()
+    public void Generate_SealedClassWithoutIsolation_PointsToThePackage()
     {
         var result = Run("""
             using Doppelganger;

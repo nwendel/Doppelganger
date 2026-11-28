@@ -8,7 +8,7 @@ public class StaticAndConstructorTests
     private static readonly DateTime _fixedNow = new(2026, 11, 4, 9, 0, 0, DateTimeKind.Local);
 
     [Fact]
-    public void Replaces_DateTime_Now_called_from_production_code()
+    public void Replace_DateTimeNow_ReplacesCallsFromProductionCode()
     {
         var service = new InvoiceService(new Calculator());
         var now = typeof(DateTime).GetProperty(nameof(DateTime.Now))!.GetMethod!;
@@ -22,7 +22,7 @@ public class StaticAndConstructorTests
     }
 
     [Fact]
-    public async Task Replaced_static_flows_with_the_test_but_not_to_other_work()
+    public async Task Replace_Static_FlowsWithTheTestButNotToOtherWork()
     {
         var service = new InvoiceService(new Calculator());
         var now = typeof(DateTime).GetProperty(nameof(DateTime.Now))!.GetMethod!;
@@ -32,8 +32,7 @@ public class StaticAndConstructorTests
             await Task.Yield();
             Assert.Equal(_fixedNow, await Task.Run(service.Stamp));
 
-            // Work that doesn't flow the test's ExecutionContext, like another test running in parallel, sees the
-            // real clock
+            // Work that doesn't flow the test's ExecutionContext (e.g. a parallel test) sees the real clock
             var outside = new TaskCompletionSource<DateTime>();
             ThreadPool.UnsafeQueueUserWorkItem(_ => outside.SetResult(service.Stamp()), null);
             Assert.NotEqual(_fixedNow, await outside.Task.ConfigureAwait(true));
@@ -41,7 +40,7 @@ public class StaticAndConstructorTests
     }
 
     [Fact]
-    public void Replaces_a_constructor_called_with_new_in_production_code()
+    public void Replace_Constructor_ReplacesNewInProductionCode()
     {
         var service = new InvoiceService(new Calculator());
         var constructor = typeof(Mailer).GetConstructor([typeof(string)])!;
@@ -49,8 +48,8 @@ public class StaticAndConstructorTests
         var hosts = new List<object?>();
         var sent = new List<object?[]>();
 
-        // The replacement runs instead of the constructor body, gets the new (uninitialized) object, and replaces
-        // its methods: the code under test talks to a fake it created itself
+        // Runs instead of the constructor body on the uninitialized object and replaces its methods, so the code under
+        // test talks to a fake it created itself
         using (Interception.Replace(constructor, (mailer, arguments) =>
         {
             hosts.Add(arguments[0]);

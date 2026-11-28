@@ -66,8 +66,7 @@ public static class ExtensionMockSupport
         return state.Add(new ValueSetup<TValue, Func<TValue>, Action, Func<Exception>>(() => state.Core.Record(call, CallKind.Call, []), null, ResultKind.Value));
     }
 
-    // The extension is intercepted for the mock's instance before anything records a call to it, which would otherwise
-    // run its real code. The call passes the instance and a default value for every other parameter
+    // Intercept before recording, or recording would run the real extension
     private static (MockedMembers State, Action Call) Prepare<TMock>(IMockedExtensions<TMock> extensions, Delegate extension)
         where TMock : class
     {

@@ -3,26 +3,13 @@ using System.Diagnostics;
 namespace Simulacra.Isolation;
 
 /// <summary>
-/// Which calls an interception applies to: the calls made in the test that created the scope, when the test platform
-/// identifies the test, and otherwise the calls made in the async flow that created it.
+/// Which calls an interception applies to: those made in the test that created the scope, when the test platform
+/// identifies tests, otherwise those made in the async flow that created it.
 /// </summary>
 /// <remarks>
-/// <para>
-/// Microsoft.Testing.Platform identifies the running test for frameworks that use its <c>TestExecution</c> API (MSTest
-/// 4.5 and later), once its diagnostics are on: add the Microsoft.Testing.Extensions.OpenTelemetry package and register
-/// it with <c>AddTestingPlatformDiagnostics</c>. A scope created in such a test is active anywhere in it, including
-/// after an <see langword="async"/> initialize method that created it has returned.
-/// </para>
-/// <para>
-/// Otherwise, and in addition, the scope is active in the async flow that created it: in the code that created it, and
-/// in what that code calls, awaits and starts afterwards, but not in other tests running in parallel. An
-/// <see langword="async"/> method's changes to the flow end when it returns, so a scope created in one is only active
-/// until then.
-/// </para>
-/// <para>
-/// Neither reaches work that doesn't flow the <see cref="ExecutionContext"/>, such as
-/// <see cref="ThreadPool.UnsafeQueueUserWorkItem(WaitCallback, object?)"/>.
-/// </para>
+/// Microsoft.Testing.Platform identifies tests for MSTest 4.5+ with its diagnostics on
+/// (Microsoft.Testing.Extensions.OpenTelemetry). Otherwise the scope follows the async flow, so one created in an async
+/// method ends when it returns. Work that doesn't flow the <see cref="ExecutionContext"/> is never covered.
 /// </remarks>
 public sealed class InterceptionScope
 {
@@ -35,7 +22,7 @@ public sealed class InterceptionScope
     /// </summary>
     public InterceptionScope()
     {
-        // AsyncLocal changes made in a synchronous constructor stay visible to its caller, and flow into what it awaits
+        // AsyncLocal set in a synchronous constructor stays visible to the caller and flows into what it awaits
         _flow.Value = true;
         _test = TestSpan.Current;
     }

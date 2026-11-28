@@ -5,7 +5,7 @@ namespace Doppelganger.Tests;
 public class EventTests
 {
     [Fact]
-    public void Raising_passes_the_mock_as_sender()
+    public void Event_EventHandler_GetsTheMockAsSender()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -18,7 +18,7 @@ public class EventTests
     }
 
     [Fact]
-    public void Raising_rejects_an_explicit_sender()
+    public void Event_ExplicitSender_Throws()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -27,7 +27,7 @@ public class EventTests
     }
 
     [Fact]
-    public void Raising_an_event_without_sender()
+    public void Event_WithoutSender_ReachesHandlers()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;
@@ -40,7 +40,7 @@ public class EventTests
     }
 
     [Fact]
-    public void Unsubscribed_handlers_are_not_called()
+    public void Event_UnsubscribedHandler_IsNotCalled()
     {
         var mock = new Mock<ICalculator>();
         var calculator = mock.Instance;

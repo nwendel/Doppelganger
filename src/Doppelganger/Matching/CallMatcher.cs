@@ -3,9 +3,6 @@ using Simulacra;
 
 namespace Doppelganger.Matching;
 
-/// <summary>
-/// Matches calls to one member with arguments that satisfy one matcher each.
-/// </summary>
 internal sealed class CallMatcher
 {
     public CallMatcher(MethodInfo method, IReadOnlyList<IArgumentMatcher> arguments)
@@ -23,10 +20,7 @@ internal sealed class CallMatcher
 
     public IReadOnlyList<IArgumentMatcher> Arguments { get; }
 
-    /// <summary>
-    /// Whether <see cref="Method"/> is an extension method called on a mock's instance, its first argument, which the
-    /// setup's callbacks and messages leave out.
-    /// </summary>
+    // Extension method on a mock's instance: the first argument is the receiver, left out of callbacks and messages
     public bool HasReceiver { get; init; }
 
     public bool Matches(IMethodInvocation invocation)

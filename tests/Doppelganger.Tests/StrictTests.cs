@@ -5,7 +5,7 @@ namespace Doppelganger.Tests;
 public class StrictTests
 {
     [Fact]
-    public void Call_without_setup_throws()
+    public void Strict_CallWithoutSetup_Throws()
     {
         var mock = new Mock<ICalculator>(MockBehavior.Strict);
         var calculator = mock.Instance;
@@ -15,7 +15,7 @@ public class StrictTests
     }
 
     [Fact]
-    public void Void_setup_without_response_allows_the_call()
+    public void Strict_VoidSetupWithoutResponse_AllowsTheCall()
     {
         var mock = new Mock<ICalculator>(MockBehavior.Strict);
         var calculator = mock.Instance;
@@ -25,7 +25,7 @@ public class StrictTests
     }
 
     [Fact]
-    public void Setters_need_a_setup()
+    public void Strict_SetterWithoutSetup_Throws()
     {
         var mock = new Mock<ICalculator>(MockBehavior.Strict);
         var calculator = mock.Instance;
@@ -37,7 +37,7 @@ public class StrictTests
     }
 
     [Fact]
-    public void Events_work_without_setup()
+    public void Strict_EventsWithoutSetup_Work()
     {
         var mock = new Mock<ICalculator>(MockBehavior.Strict);
         var calculator = mock.Instance;

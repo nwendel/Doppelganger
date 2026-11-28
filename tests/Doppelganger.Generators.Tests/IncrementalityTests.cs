@@ -50,8 +50,7 @@ public class IncrementalityTests
         }
         """;
 
-    // The code under test, with the mocked types that have extension methods, and two duplicate extension methods that
-    // no using decides between at first
+    // Code under test, with two duplicate extension methods no using decides between at first
     private const string _library = """
         namespace Library
         {
@@ -108,7 +107,7 @@ public class IncrementalityTests
     [Theory]
     [InlineData(2, "=> 1;", "=> 2;")]
     [InlineData(0, "var count = 1;", "var count = 2;")]
-    public void An_edit_that_changes_no_mocked_type_renders_nothing_again(int file, string text, string edited)
+    public void Generate_EditThatChangesNoMockedType_RendersNothingAgain(int file, string text, string edited)
     {
         var (driver, compilation) = Run();
 
@@ -127,7 +126,7 @@ public class IncrementalityTests
     [Theory]
     [InlineData(MockMembersGenerator.SetupMembersStep, "Tests_IServiceMockMembers.g.cs", "int Get();", "int Get();\n    string Label { get; }", "Label")]
     [InlineData(MockMembersGenerator.SetupMembersStep, "Tests_RatesStaticMembers.g.cs", "public static decimal Rate", "public static int Version => 1;\n    public static decimal Rate", "Version")]
-    public void Editing_a_mocked_type_declared_in_the_project_renders_its_members_again(string step, string hintName, string text, string edited, string member)
+    public void Generate_EditedMockedTypeInProject_RendersItsMembersAgain(string step, string hintName, string text, string edited, string member)
     {
         var (driver, compilation) = Run();
         var before = GetSources(driver.GetRunResult().Results.Single());
@@ -148,7 +147,7 @@ public class IncrementalityTests
     }
 
     [Fact]
-    public void Changing_a_referenced_library_renders_the_extension_members_of_its_changed_receivers_again()
+    public void Generate_ChangedReferencedLibrary_RendersChangedReceiversAgain()
     {
         var (driver, compilation) = Run();
         var before = GetSources(driver.GetRunResult().Results.Single());
@@ -161,7 +160,7 @@ public class IncrementalityTests
     }
 
     [Fact]
-    public void A_using_that_decides_between_duplicate_extension_methods_renders_their_receiver_again()
+    public void Generate_UsingThatDecidesBetweenDuplicates_RendersTheirReceiverAgain()
     {
         var (driver, compilation) = Run();
         var before = GetSources(driver.GetRunResult().Results.Single());
@@ -171,7 +170,6 @@ public class IncrementalityTests
         AssertRenderedAgain(result.Result, "Library_IShapeMockExtensions.g.cs", before, "global::Library.First.Extensions.Tag");
     }
 
-    // The source of hintName has member now, and is the only extension source rendered again
     private static void AssertRenderedAgain(GeneratorRunResult result, string hintName, Dictionary<string, string> before, string member)
     {
         var after = GetSources(result);
@@ -194,7 +192,6 @@ public class IncrementalityTests
         return (driver, compilation);
     }
 
-    // Runs the generator again after replacing text in one of the files
     private static (GeneratorDriver Driver, GeneratorRunResult Result) Edit(GeneratorDriver driver, Compilation compilation, int file, string text, string edited)
     {
         var tree = compilation.SyntaxTrees.ElementAt(file);

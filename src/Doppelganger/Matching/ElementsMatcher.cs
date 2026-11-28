@@ -2,9 +2,7 @@ using System.Collections;
 
 namespace Doppelganger.Matching;
 
-/// <summary>
-/// Matches the collection a params parameter gets when its elements are given one by one: one matcher per element.
-/// </summary>
+// One matcher per element of a params argument
 internal sealed class ElementsMatcher(IReadOnlyList<IArgumentMatcher> elements) : IArgumentMatcher
 {
     public bool Matches(object? argument)

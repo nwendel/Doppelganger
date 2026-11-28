@@ -1,8 +1,6 @@
 namespace Doppelganger.Matching;
 
-/// <summary>
-/// An <c>out</c> argument. It matches anything, and a setup assigns <see cref="Value"/> to it.
-/// </summary>
+// Matches anything; the setup assigns Value
 internal sealed class OutputMatcher(object? value) : IArgumentMatcher
 {
     public object? Value { get; } = value;

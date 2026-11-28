@@ -77,12 +77,9 @@ public static class StaticMockSupport
         return state.Add(new PropertySetter<TValue>(member, value => state.Core.Record(set, CallKind.Setter, [value])));
     }
 
-    /// <summary>
-    /// The names registered for <paramref name="type"/>.
-    /// </summary>
     internal static IEnumerable<string> GetRegistered(Type type) => _registered.TryGetValue(type, out var names) ? names : [];
 
-    // The member is intercepted before anything records a call to it, which would otherwise run the real member
+    // Intercept before recording, or recording would run the real member
     private static StaticMembers Unpack(object members, Action call, string member)
     {
         ArgumentNullException.ThrowIfNull(members);

@@ -3,13 +3,10 @@ using System.Reflection;
 
 namespace Doppelganger.Matching;
 
-/// <summary>
-/// Maps accessor methods back to the property or event they belong to. Simulacra reports those as plain methods.
-/// </summary>
+// Simulacra reports accessors as plain methods
 internal static class Accessors
 {
-    // Internal members of a class are mocked too, when the class's assembly grants the test [InternalsVisibleTo]. Static
-    // properties are mocked by StaticMock<T>
+    // Internals too, for classes that grant the test [InternalsVisibleTo]. Static properties are StaticMock<T>'s job.
     private const BindingFlags _declared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
     private static readonly ConcurrentDictionary<MethodInfo, PropertyInfo?> _properties = new();
@@ -25,11 +22,7 @@ internal static class Accessors
             ? _events.GetOrAdd(method, static m => m.DeclaringType!.GetEvents(_declared).FirstOrDefault(e => IsSameMethod(e.AddMethod, m) || IsSameMethod(e.RemoveMethod, m)))
             : null;
 
-    /// <summary>
-    /// Whether a setup of <paramref name="setup"/> applies to a call of <paramref name="call"/>: the same method, or the
-    /// same generic method with reference type arguments that derive from the setup's, as Moq matches them. Value type
-    /// arguments must be the same.
-    /// </summary>
+    // Generic reference type arguments may derive from the setup's, like Moq. Value type arguments must match exactly.
     public static bool IsSameOrDerivedMethod(MethodInfo setup, MethodInfo call)
     {
         if (IsSameMethod(setup, call))
@@ -56,10 +49,7 @@ internal static class Accessors
         return true;
     }
 
-    /// <summary>
-    /// Compares methods by handle and declaring type, since the same method can be reflected more than once.
-    /// The declaring type matters because instantiations of a generic interface can share a method handle.
-    /// </summary>
+    // Instantiations of a generic interface can share a method handle, so the declaring type is compared too
     public static bool IsSameMethod(MethodInfo? x, MethodInfo? y)
     {
         if (x is null || y is null)

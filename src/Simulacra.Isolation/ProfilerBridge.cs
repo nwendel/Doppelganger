@@ -4,9 +4,6 @@ using Microsoft.Diagnostics.NETCore.Client;
 
 namespace Simulacra.Isolation;
 
-/// <summary>
-/// Attaches the native profiler to this process and talks to it through its exports.
-/// </summary>
 internal static unsafe class ProfilerBridge
 {
     private static readonly Guid _profilerGuid = new("5D0B4A3E-8F0C-4C3B-9C55-7E2B1D3C9A61");
@@ -16,9 +13,6 @@ internal static unsafe class ProfilerBridge
     private static nint _rewrite;
     private static nint _lastError;
 
-    /// <summary>
-    /// Why the profiler is not active, or <see langword="null"/> when it is.
-    /// </summary>
     public static string? Failure { get; private set; } = "The isolation startup hook did not run, so non-virtual members and sealed classes can't be mocked. Simulacra.Isolation's build targets (which Doppelganger.Isolation brings along) register it in runtimeconfig.json.";
 
     public static void Attach()
@@ -27,10 +21,10 @@ internal static unsafe class ProfilerBridge
         {
             var path = FindProfiler();
 
-            // The diagnostics port lets a process attach a profiler to itself: no CORECLR_* environment variables
+            // Self-attach through the diagnostics port, no CORECLR_* environment variables needed
             new DiagnosticsClient(Environment.ProcessId).AttachProfiler(TimeSpan.FromSeconds(30), _profilerGuid, path, []);
 
-            // The runtime loaded the library for the attach; loading it again returns the same instance
+            // Already loaded by the attach; this returns the same instance
             var library = NativeLibrary.Load(path);
             var setHooks = (delegate* unmanaged<nint, nint, int>)NativeLibrary.GetExport(library, "simulacra_set_hooks");
             _rewrite = NativeLibrary.GetExport(library, "simulacra_rewrite");
@@ -83,8 +77,7 @@ internal static unsafe class ProfilerBridge
             : OperatingSystem.IsMacOS() ? "Simulacra.Isolation.Profiler.dylib"
             : "Simulacra.Isolation.Profiler.so";
 
-        // A distro-built runtime (Ubuntu's dotnet packages, for one) reports a distro RID such as ubuntu.24.04-x64,
-        // while the package ships the profiler under the portable RID (linux-x64), so look under both
+        // Distro-built runtimes report e.g. ubuntu.24.04-x64, but the profiler ships under linux-x64
         string[] candidates =
         [
             Path.Combine(AppContext.BaseDirectory, "runtimes", RuntimeInformation.RuntimeIdentifier, "native", fileName),

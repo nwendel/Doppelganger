@@ -9,7 +9,7 @@ namespace Doppelganger.Generators.Tests;
 /// </summary>
 public class ExtensionMethodTests
 {
-    // The code under test, with its extension methods in a namespace the tests don't import
+    // Code under test, in a namespace the tests don't import
     private const string _library = """
         using System.ComponentModel;
         using System.Diagnostics.CodeAnalysis;
@@ -51,8 +51,8 @@ public class ExtensionMethodTests
                 public static int Sum(this ISequence<int> source) => 0;
                 public static int Sum<TSource>(this ISequence<TSource> source) => 0;
 
-                // Left out: TResult isn't given by the receiver, a ref parameter, a receiver that is a type parameter, a
-                // constraint int doesn't satisfy, hidden, experimental, obsolete as an error, internal
+                // Left out: TResult not given by the receiver, ref parameter, type parameter receiver, unsatisfied
+                // constraint, hidden, experimental, error-obsolete, internal
                 public static ISequence<TResult> Cast<TResult>(this ISequence<object> source) => null!;
                 public static void Fill<TSource>(this ISequence<TSource> source, ref TSource value) { }
                 public static T Self<T>(this T value) => value;
@@ -126,7 +126,7 @@ public class ExtensionMethodTests
     private static readonly MetadataReference _libraryReference = GeneratorRunner.CompileLibrary(_library);
 
     [Fact]
-    public Task Extension_methods_of_the_referenced_assemblies_get_setup_members_on_use()
+    public Task Generate_ReferencedExtensionMethods_GetSetupMembersOnUse()
         => Verify(GeneratorRunner.RunIsolated(
             """
             using Doppelganger;
@@ -158,7 +158,7 @@ public class ExtensionMethodTests
             .IgnoreGeneratedResult(static r => r.HintName is MockMembersGenerator.ReferencedStaticClassMocksHintName or "objectMockExtensions.g.cs");
 
     [Fact]
-    public void Mocked_types_without_SetupExtension_or_VerifyExtension_get_no_extension_members()
+    public void Generate_NoSetupExtensionOrVerifyExtension_GetsNoExtensionMembers()
     {
         var sources = GeneratorRunner.RunIsolatedSources(
             """
@@ -182,9 +182,9 @@ public class ExtensionMethodTests
     }
 
     [Fact]
-    public void Extension_members_are_generated_while_the_lambda_is_still_being_written()
+    public void Generate_LambdaStillBeingWritten_GeneratesExtensionMembers()
     {
-        // What makes completion work on the first SetupExtension for a mocked type
+        // This is what makes completion work on the first SetupExtension
         var compilation = GeneratorRunner.CreateCompilation(
             """
             using Doppelganger;
@@ -211,7 +211,7 @@ public class ExtensionMethodTests
     }
 
     [Fact]
-    public void Of_two_duplicate_extension_methods_the_one_in_scope_gets_a_setup_member()
+    public void Generate_DuplicateExtensionMethods_OneInScopeGetsSetupMember()
     {
         var sources = GeneratorRunner.RunIsolatedSources(
             """
@@ -239,7 +239,7 @@ public class ExtensionMethodTests
     }
 
     [Fact]
-    public void Duplicate_extension_methods_that_no_using_decides_between_get_no_setup_member_and_are_reported()
+    public void Generate_DuplicatesNoUsingDecidesBetween_AreReportedWithoutSetupMember()
     {
         var compilation = GeneratorRunner.CreateCompilation(
             """
@@ -270,7 +270,7 @@ public class ExtensionMethodTests
         Assert.Equal("Tag has no setup member: Library.First.Extensions and Library.Second.Extensions each have a Tag with the same parameters for Library.IShape; import the namespace of the one the code under test calls where SetupExtension or VerifyExtension is called", diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture));
         Assert.Equal(10, diagnostic.Location.GetLineSpan().StartLinePosition.Line);
 
-        // The rest of the receiver's extensions are generated, and the call of the missing member doesn't compile
+        // The rest are generated, and the call to the missing member doesn't compile
         var members = output.SyntaxTrees.Single(static t => t.FilePath.EndsWith("Library_IShapeMockExtensions.g.cs", StringComparison.Ordinal)).ToString();
         Assert.Contains(" Label ", members, StringComparison.Ordinal);
         Assert.DoesNotContain("Tag", members, StringComparison.Ordinal);
@@ -278,7 +278,7 @@ public class ExtensionMethodTests
     }
 
     [Fact]
-    public void A_mocked_type_with_type_parameters_gets_no_extension_members()
+    public void Generate_MockedTypeWithTypeParameters_GetsNoExtensionMembers()
     {
         var compilation = GeneratorRunner.CreateCompilation(
             """

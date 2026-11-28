@@ -26,15 +26,14 @@ public sealed class SimulacraGenerator : IIncrementalGenerator
         context.RegisterSourceOutput(models, static (context, models) => Generate(context, models));
     }
 
-    // Calls of generic methods, and creations, explicit or target-typed, whose constructor may be marked
+    // Generic method calls, and creations whose constructor may be marked
     private static bool IsCandidate(SyntaxNode node)
         => node is ObjectCreationExpressionSyntax or ImplicitObjectCreationExpressionSyntax
             or InvocationExpressionSyntax { Expression: GenericNameSyntax or MemberAccessExpressionSyntax { Name: GenericNameSyntax } };
 
     private static SimulacrumModel? GetModel(GeneratorSyntaxContext context, CancellationToken cancellationToken)
     {
-        // Arguments that only bind once other generators have run, such as a lambda calling generated members, leave the
-        // call with candidates rather than a symbol
+        // Lambdas calling generated members only bind after other generators run, so the call may only have candidates
         var symbolInfo = context.SemanticModel.GetSymbolInfo(context.Node, cancellationToken);
         if ((symbolInfo.Symbol ?? GetCandidate(context.Node, symbolInfo.CandidateSymbols)) is not IMethodSymbol method
             || method.OriginalDefinition.GetAttributes().FirstOrDefault(static a => a.AttributeClass?.ToDisplayString() == _generatorAttributeName) is not { } attribute)
@@ -42,9 +41,8 @@ public sealed class SimulacraGenerator : IIncrementalGenerator
             return null;
         }
 
-        // Calls inside other generic factories pass type parameters along, and their own callers are checked instead.
-        // Only concrete interfaces, or a single concrete delegate type, get a simulacrum; anything else is reported here,
-        // where it is passed, rather than failing when the simulacrum is created
+        // Type parameters passed through from other generic factories are checked at those factories' callers. Anything
+        // else unsupported is reported here, where it's passed, not when the simulacrum is created.
         // A marked constructor takes the type arguments of the type it creates
         var typeArguments = method.MethodKind == MethodKind.Constructor ? method.ContainingType.TypeArguments : method.TypeArguments;
         switch (SourceGeneration.Proxyability.Check(typeArguments, out var reason, SourceGeneration.Isolation.IsReferenced(context.SemanticModel.Compilation)))
@@ -137,11 +135,8 @@ public sealed class SimulacraGenerator : IIncrementalGenerator
         context.AddSource("SimulacraRegistration.g.cs", Templates.Templates.Render("Registration", new RegistrationModel(registrations)));
     }
 
-    /// <summary>
-    /// Why a call with a type parameter gets no simulacrum anywhere, or null when it does: the type parameter must belong
-    /// to a method that is itself a [SimulacrumGenerator] method, or to a type whose constructors all are, so the generator
-    /// sees the concrete types at its calls or creations.
-    /// </summary>
+    // The type parameter must belong to a [SimulacrumGenerator] method, or a type whose constructors all are, so the
+    // concrete types are visible at the calls
     private static string? GetUnmarkedTypeParameter(IMethodSymbol method, ImmutableArray<ITypeSymbol> typeArguments)
     {
         var arguments = string.Join(", ", typeArguments.Select(static t => t.ToDisplayString()));
@@ -161,11 +156,8 @@ public sealed class SimulacraGenerator : IIncrementalGenerator
         return null;
     }
 
-    /// <summary>
-    /// The one candidate whose parameters take the call's arguments by their shape: a lambda or anonymous method for a
-    /// delegate parameter, and anything else for any other parameter. Overload resolution can't pick it while a lambda's
-    /// body calls members that are not generated yet, such as <c>x =&gt; x.New("a")</c>.
-    /// </summary>
+    // Overload resolution can't pick while the lambda calls members not generated yet (x => x.New("a")), so match by
+    // shape: lambdas for delegate parameters
     private static ISymbol? GetCandidate(SyntaxNode node, ImmutableArray<ISymbol> candidates)
     {
         var arguments = node switch
@@ -188,12 +180,9 @@ public sealed class SimulacraGenerator : IIncrementalGenerator
         return matching is [var single] ? single : null;
     }
 
-    /// <summary>
-    /// Why a class can't be created where the [SimulacrumGenerator] method is called, or null when it can: it needs a
-    /// constructor a derived class can call, and a method that passes the constructor and its arguments. With the
-    /// isolation package, any [SimulacrumGenerator] method creates a class, without running a constructor; a derived
-    /// simulacrum still needs one to declare its own, but a sealed class, created as itself, doesn't.
-    /// </summary>
+    // Needs a constructor a derived class can call and a method that passes it. With isolation any
+    // [SimulacrumGenerator] method can create the class without a constructor, though a derived simulacrum still needs
+    // one to declare its own (sealed classes don't).
     private static DiagnosticInfo? GetConstructorDiagnostic(GeneratorSyntaxContext context, INamedTypeSymbol @class, AttributeData attribute)
     {
         var compilation = context.SemanticModel.Compilation;
@@ -212,8 +201,7 @@ public sealed class SimulacraGenerator : IIncrementalGenerator
             return new DiagnosticInfo(SimulacraDiagnostics.NoCallableConstructor, location, new[] { @class.ToDisplayString(), hint }.ToEquatableArray());
         }
 
-        // Without the isolation package, a class is always created with a constructor named explicitly, its parameterless
-        // one included
+        // Without isolation the constructor must always be named, parameterless included
         if (!passesConstructor && !isolated)
         {
             return new DiagnosticInfo(SimulacraDiagnostics.NoConstructorArguments, location, new[] { @class.ToDisplayString(), context.Node.ToString(), @class.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat) }.ToEquatableArray());

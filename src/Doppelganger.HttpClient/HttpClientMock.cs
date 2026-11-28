@@ -64,9 +64,7 @@ public sealed class HttpClientMock
     /// </summary>
     public void VerifyNoOtherCalls() => _core.VerifyNoOtherCalls();
 
-    /// <summary>
-    /// Runs a <c>Setup</c> or <c>Verify</c> lambda, which must make exactly one request and return its setup.
-    /// </summary>
+    // The lambda must make exactly one request
     private static HttpSetup Run<TResult>(Func<IHttpRequests, TResult> lambda, string method)
     {
         var requests = new HttpRequests();

@@ -5,7 +5,7 @@ namespace Doppelganger.Tests;
 public class GenericTests
 {
     [Fact]
-    public void Generic_interface()
+    public void Setup_GenericInterface_Applies()
     {
         var repositoryMock = new Mock<IRepository<string>>();
         var repository = repositoryMock.Instance;
@@ -15,7 +15,7 @@ public class GenericTests
     }
 
     [Fact]
-    public void Inherited_members()
+    public void Setup_InheritedMembers_Apply()
     {
         var customersMock = new Mock<ICustomerRepository>();
         var customers = customersMock.Instance;
@@ -28,7 +28,7 @@ public class GenericTests
     }
 
     [Fact]
-    public void Generic_method_is_set_up_per_type_argument()
+    public void Setup_GenericMethod_AppliesPerTypeArgument()
     {
         var converterMock = new Mock<IConverter>();
         var converter = converterMock.Instance;

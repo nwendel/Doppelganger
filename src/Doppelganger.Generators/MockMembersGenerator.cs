@@ -53,7 +53,7 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
     private const string _mockName = "Doppelganger.Mock<T>";
     private const string _staticMockName = "Doppelganger.StaticMock<T>";
 
-    // The sources of each mocked type, and of each type among them, with those of its base interfaces; see SymbolCache
+    // See SymbolCache
     private static readonly SymbolCache<EquatableArray<SourceModel>> _mockedSources = new();
     private static readonly SymbolCache<SourceModel> _memberSources = new();
     private static readonly SymbolCache<SourceModel> _staticSources = new();
@@ -61,9 +61,8 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        // A type is mentioned many times, and every mention is looked at again for each compilation, so the mentions only
-        // give the models of the sources, which are worked out once per type, and each distinct source is rendered in a
-        // step of its own, again only when its model changes
+        // Mentions are revisited every compilation, so they only produce models (cached per type); each distinct source
+        // is rendered in its own step, only when its model changes
         var sources = context.SyntaxProvider
             .CreateSyntaxProvider(
                 predicate: static (node, _) => node is GenericNameSyntax { TypeArgumentList.Arguments.Count: > 0 },
@@ -83,7 +82,7 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
             }
         });
 
-        // Calls to the setup members in Setup and Verify lambdas, which are intercepted to report their matchers
+        // Intercepted to report their matchers
         var interceptors = context.SyntaxProvider
             .CreateSyntaxProvider(
                 predicate: static (node, _) => InterceptorEmitter.IsCandidate(node),
@@ -99,10 +98,9 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
             }
         });
 
-        // The mock classes of the referenced static classes, such as System.IO.FileStaticMock for File, generated up front
-        // without their setup members for every static class that gets one; the project's own static classes get none.
-        // They are found once per referenced assembly (see StaticClassMocks); this step only gathers them for each
-        // compilation, and as its result is compared by value, the source is only rendered again when the set changes
+        // Mock classes for every referenced static class (e.g. System.IO.FileStaticMock), without setup members. Found
+        // once per assembly (see StaticClassMocks); the result compares by value so it's only re-rendered when the set
+        // changes.
         var referencedMockClasses = context.CompilationProvider
             .Select(static (compilation, cancellationToken) => StaticClassMocks.GetReferenced(compilation, cancellationToken))
             .WithTrackingName(ReferencedStaticClassesStep);
@@ -115,7 +113,7 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
             }
         });
 
-        // The setup members of the mock classes the project names, as in new FileStaticMock() or a field of that type
+        // Setup members for mock classes the project names, e.g. new FileStaticMock() or a field of that type
         var mockClassMembers = context.SyntaxProvider
             .CreateSyntaxProvider(
                 predicate: static (node, _) => node is IdentifierNameSyntax { Identifier.ValueText: { Length: > 10 } name } && name.EndsWith(StaticClassMocks.Suffix, StringComparison.Ordinal),
@@ -125,7 +123,7 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
             .Where(static s => s is not null)
             .Collect()
 
-            // Hint names are unique ignoring case
+            // Hint names are case-insensitive
             .SelectMany(static (sources, _) => Distinct(sources!, StringComparer.OrdinalIgnoreCase))
             .Select(static (source, _) => source.Render())
             .WithTrackingName(MockClassMembersStep)
@@ -139,7 +137,7 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
             }
         });
 
-        // The statics named in static mock lambdas, as s.Now or s.Parse(...), which a static mock records from its creation
+        // Statics named in static mock lambdas (s.Now, s.Parse(...)), recorded from the mock's creation
         var named = context.SyntaxProvider
             .CreateSyntaxProvider(
                 predicate: static (node, _) => node is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax } && node.Ancestors().Any(static a => a is LambdaExpressionSyntax),
@@ -155,10 +153,8 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
             }
         });
 
-        // The extension methods of every mocked type the project calls SetupExtension or VerifyExtension on, as in
-        // numbers.SetupExtension(e => e.Any().Returns(true)), from the referenced assemblies (see ExtensionIndex). A call
-        // only gives the mocked type's extensions, which are kept across compilations while the references don't change,
-        // and of duplicates, those in scope at the call
+        // Extension methods for types the project calls SetupExtension/VerifyExtension on (see ExtensionIndex). Cached
+        // while references don't change; duplicates resolved by what's in scope at the call.
         var extensionUses = context.SyntaxProvider
             .CreateSyntaxProvider(
                 predicate: static (node, _) => node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "SetupExtension" or "VerifyExtension" } },
@@ -167,7 +163,7 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
             .WithTrackingName(ExtensionUsesStep)
             .Collect();
 
-        // Put together for every compilation, but each receiver's source is only rendered again when it changes
+        // Each receiver's source only re-rendered when it changes
         var extensions = extensionUses.Select(static (uses, _) => ExtensionMembersEmitter.Resolve(uses!));
         var extensionMembers = extensions
             .SelectMany(static (resolved, _) => resolved.Receivers.Items)
@@ -183,8 +179,8 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
             }
         });
 
-        // The extensions named in SetupExtension and VerifyExtension lambdas, as e.Any, which a mock records from its
-        // creation. Where they are named only matters for reporting duplicates, so the registration doesn't depend on it
+        // Extensions named in lambdas (e.Any), recorded from creation. Location only matters for duplicate reporting,
+        // so it's left out here.
         var namedExtensions = context.SyntaxProvider
             .CreateSyntaxProvider(
                 predicate: static (node, _) => node is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax } && node.Ancestors().Any(static a => a is LambdaExpressionSyntax),
@@ -207,8 +203,6 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
         context.RegisterSourceOutput(extensions.Combine(namedExtensions), static (context, input) => ExtensionMembersEmitter.ReportAmbiguities(context, input.Left, input.Right!));
     }
 
-    // The type and member name of s.Name on IStaticMembers<T>, or on the members of a mock class generated for a static
-    // class, when the type has a static of that name that gets a setup member
     private static (string Type, string Name)? GetNamedStatic(GeneratorSyntaxContext context, CancellationToken cancellationToken)
     {
         var access = (MemberAccessExpressionSyntax)context.Node;
@@ -235,20 +229,19 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
             : null;
     }
 
-    // The first source of each hint name, in order
+    // First of each hint name, in order
     private static ImmutableArray<SourceModel> Distinct(ImmutableArray<SourceModel> sources, StringComparer comparer)
     {
         var seen = new HashSet<string>(comparer);
         return [.. sources.Where(s => seen.Add(s.HintName))];
     }
 
-    // The sources a mention of Mock<T> or StaticMock<T> gives, to be rendered
     private static EquatableArray<SourceModel> GetSources(GeneratorSyntaxContext context, CancellationToken cancellationToken)
     {
         var symbol = context.SemanticModel.GetSymbolInfo(context.Node, cancellationToken).Symbol;
         var compilation = context.SemanticModel.Compilation;
 
-        // StaticMock<T> gets T's static members on IStaticMembers<T>; a type with type parameters, as in generic code, none
+        // Generic code (type parameters) gets none
         if (symbol is INamedTypeSymbol { TypeArguments: [var staticType] } staticMock && staticMock.OriginalDefinition.ToDisplayString() == _staticMockName)
         {
             return staticType is INamedTypeSymbol named && !ContainsTypeParameter(named) && compilation.IsSymbolAccessibleWithin(named, compilation.Assembly)
@@ -259,21 +252,19 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
         return GetMocked(symbol) is INamedTypeSymbol mocked ? _mockedSources.Get(mocked, compilation, GetMockedSources) : default;
     }
 
-    // The sources of a type used as Mock<T>: its members, and an interface's base interfaces' each on their own
+    // Interfaces get each base interface as a separate source
     private static EquatableArray<SourceModel> GetMockedSources(INamedTypeSymbol mocked, Compilation compilation)
     {
-        // The Simulacra generator reports types that can't be mocked at the same call, which is a [SimulacrumGenerator] method.
-        // An interface with type parameters, as in a generic helper, still gets setup members for its definition
+        // Unmockable types are reported by the Simulacra generator. Generic helpers still get members for the
+        // definition.
         if (mocked is not { TypeKind: TypeKind.Interface or TypeKind.Delegate or TypeKind.Class } @interface
             || SourceGeneration.Proxyability.Check([mocked], out _, SourceGeneration.Isolation.IsReferenced(compilation)) == SourceGeneration.ProxyCheck.Unsupported)
         {
             return default;
         }
 
-        // A class has all its members, those of base classes included, on its own receiver, and without the isolation
-        // package, its constructors. One that can't be mocked, or has no constructor to call, is reported by the Simulacra
-        // generator; with the isolation package, a sealed class needs none, as it is created without running one. A class
-        // with type parameters, as in a generic helper, gets nothing
+        // All members on one receiver, plus constructors without isolation. Unmockable classes are reported by the
+        // Simulacra generator. Generic helper classes get nothing.
         if (@interface.TypeKind == TypeKind.Class)
         {
             return ContainsTypeParameter(@interface)
@@ -283,18 +274,16 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
                 : new([_memberSources.Get(@interface, compilation, MembersEmitter.GetSource)]);
         }
 
-        // Members of base interfaces are generated on their own receivers, which IMockedMembers<T> converts to. A
-        // constructed interface, such as IRepository<Customer, int>, gets a receiver of exactly that type: a generic
-        // receiver relies on type inference, which fails when an interface inherits several constructions of one base.
-        // A delegate only has its Invoke method; the interfaces every delegate implements are not mocked
+        // Base interfaces get their own receivers, which IMockedMembers<T> converts to. Constructed interfaces get
+        // exact receivers, since inference fails when several constructions of one base are inherited. Delegates only
+        // get Invoke.
         return new([.. (@interface.TypeKind == TypeKind.Delegate ? [] : @interface.AllInterfaces).Prepend(@interface)
             .Select(static i => ContainsTypeParameter(i) ? i.OriginalDefinition : i)
             .Where(i => compilation.IsSymbolAccessibleWithin(i, compilation.Assembly))
             .Select(i => _memberSources.Get(i, compilation, MembersEmitter.GetSource))]);
     }
 
-    // The type a Mock<T> creation or declaration names, or a helper marked [SimulacrumGenerator] that returns a mock, such
-    // as Mock<T> MockOf<T>(), passes along
+    // Includes [SimulacrumGenerator] helpers like Mock<T> MockOf<T>()
     private static ITypeSymbol? GetMocked(ISymbol? symbol) => symbol switch
     {
         INamedTypeSymbol type when type.OriginalDefinition.ToDisplayString() == _mockName => type.TypeArguments[0],

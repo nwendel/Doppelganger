@@ -6,34 +6,25 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace Doppelganger.Generators;
 
-/// <summary>
-/// Emits the members of one interface as C# 14 extension members on <c>IMockedMembers&lt;TInterface&gt;</c>. Every
-/// parameter becomes an <c>Arg&lt;T&gt;</c>, and every setup takes a delegate with the member's exact signature.
-/// The text is in <c>Templates/Members.scriban</c>; this class works out what goes into it.
-/// </summary>
+// One interface's members as C# 14 extension members on IMockedMembers<TInterface>. Works out what goes into
+// Templates/Members.scriban.
 internal static class MembersEmitter
 {
     private static readonly SymbolDisplayFormat _format = SymbolDisplayFormat.FullyQualifiedFormat
         .AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
 
-    /// <summary>
-    /// How generated code writes types: fully qualified, with nullable annotations.
-    /// </summary>
+    // Fully qualified, with nullable annotations
     internal static SymbolDisplayFormat Format => _format;
 
-    // Names of generated classes, which include type arguments when a generic interface is generated as constructed
+    // Includes type arguments when a generic interface is generated as constructed
     private static readonly SymbolDisplayFormat _nameFormat = SymbolDisplayFormat.FullyQualifiedFormat
         .WithGlobalNamespaceStyle(SymbolDisplayGlobalNamespaceStyle.Omitted)
         .WithGenericsOptions(SymbolDisplayGenericsOptions.None);
 
-    // The members of a type that get a setup member; see GetSupportedMembers
     private static readonly SymbolCache<ImmutableArray<(ISymbol Member, string Suffix)>> _supportedMembers = new();
 
-    /// <summary>
-    /// The source with the members of <paramref name="interface"/>, to be rendered: a generic extension block for a
-    /// generic interface definition, or one for exactly the given construction, such as
-    /// <c>IRepository&lt;Customer, int&gt;</c>.
-    /// </summary>
+    // A generic extension block for a definition, or one for exactly the given construction, e.g. IRepository<Customer,
+    // int>
     public static SourceModel GetSource(INamedTypeSymbol @interface, Compilation compilation)
     {
         var within = compilation.Assembly;
@@ -51,8 +42,7 @@ internal static class MembersEmitter
             });
         }
 
-        // A class gets a New member for each constructor its simulacrum can call. With the isolation package it gets none:
-        // a class mock is created with new Mock<T>(), like any other, without running a constructor
+        // With isolation, class mocks are created with new Mock<T>() without running a constructor, so no New members
         var constructors = @interface.TypeKind != TypeKind.Class || SourceGeneration.Isolation.IsReferenced(compilation)
             ? []
             : new EquatableList<ConstructorModel>(SourceGeneration.Constructors.GetCallable(@interface, within)
@@ -76,10 +66,7 @@ internal static class MembersEmitter
         return new SourceModel($"{className}.g.cs", "Members", model);
     }
 
-    /// <summary>
-    /// The type a generated setup member of <paramref name="interface"/> returns for <paramref name="member"/>, a method
-    /// or an indexer, or null when it gets none. Interceptors of setup member calls declare the same type.
-    /// </summary>
+    // Interceptors declare the same type
     internal static string? GetSetupType(INamedTypeSymbol @interface, ISymbol member, Compilation compilation)
     {
         var within = compilation.Assembly;
@@ -114,10 +101,7 @@ internal static class MembersEmitter
         return null;
     }
 
-    /// <summary>
-    /// The members that get a setup member, with the suffix that tells apart the callback delegates of overloads.
-    /// Worked out once per type, as the calls in Setup and Verify lambdas that are intercepted look them up many times over.
-    /// </summary>
+    // Suffix tells apart the callback delegates of overloads. Cached since intercepted calls look them up many times.
     private static ImmutableArray<(ISymbol Member, string Suffix)> GetSupportedMembers(INamedTypeSymbol @interface, Compilation compilation)
         => _supportedMembers.Get(@interface, compilation, static (t, c) => [.. FindSupportedMembers(t, c)]);
 
@@ -125,7 +109,6 @@ internal static class MembersEmitter
     {
         var within = compilation.Assembly;
 
-        // A delegate is mocked as its Invoke method
         if (@interface is { TypeKind: TypeKind.Delegate, DelegateInvokeMethod: { } invoke })
         {
             if (IsSupported(invoke.ReturnType, invoke.ReturnsByRef || invoke.ReturnsByRefReadonly, invoke.Parameters))
@@ -136,9 +119,7 @@ internal static class MembersEmitter
             yield break;
         }
 
-        // A class has setup members for the members its simulacrum overrides that are mockable, those of base classes
-        // included, as they are mocked through the class: overriding them is decided per class. With the isolation
-        // package, the members the profiler hooks too
+        // Base class members included, since overriding is decided per class. With isolation, hooked members too.
         List<ISymbol> candidates = @interface.TypeKind == TypeKind.Class
             ? [.. SourceGeneration.ClassMembers.Get(@interface, within, SourceGeneration.Isolation.IsReferenced(compilation)).Where(static m => m.Kind is SourceGeneration.ClassMemberKind.Mockable or SourceGeneration.ClassMemberKind.Hooked).Select(static m => m.Member)]
             : [.. @interface.GetMembers().Where(static m => !m.IsStatic && m.IsAbstract)];
@@ -189,10 +170,7 @@ internal static class MembersEmitter
         return new(kind, Escape(property.Name), $"{property.ContainingType.Name}.{(property.IsIndexer ? "this[]" : property.Name)}", property.Type.ToDisplayString(_format), canGet, canSet, GetParameters(property.Parameters), IsOblivious(property.Parameters, property.Type));
     }
 
-    /// <summary>
-    /// Whether a property can be set up as a getter and as a setter: an interface's accessors, or the accessors a class's
-    /// simulacrum overrides or hooks that the test can call. Init accessors are not set up.
-    /// </summary>
+    // Init accessors aren't set up
     private static (bool CanGet, bool CanSet) GetAccessors(IPropertySymbol property, INamedTypeSymbol type, IAssemblySymbol within)
     {
         if (type.TypeKind != TypeKind.Class)
@@ -205,8 +183,7 @@ internal static class MembersEmitter
             SourceGeneration.ClassMembers.GetAccessor(property, getter: false, within) is { IsInitOnly: false } setter && SourceGeneration.ClassMembers.IsMockable(setter, within));
     }
 
-    // A call is bound to the member the class or a base class declares, and the setup member to the override that the
-    // simulacrum overrides
+    // The call binds to the declared member, the setup member to the override
     private static bool IsSameOrOverride(ISymbol supported, ISymbol definition)
     {
         for (ISymbol? current = supported; current is not null; current = current switch
@@ -225,12 +202,8 @@ internal static class MembersEmitter
         return false;
     }
 
-    /// <summary>
-    /// The delegates a setup takes, as type arguments of its setup type: for a method that returns a value, one that
-    /// returns the result, one that returns nothing for <c>Callback</c> and one that returns an exception for
-    /// <c>ThrowsUsing</c>; for a method that returns nothing, the last two. Each is a Func or Action when the parameters
-    /// allow it, otherwise one generated for the member.
-    /// </summary>
+    // Returns, Callback and ThrowsUsing delegates (only the last two for void). Func/Action when possible, otherwise a
+    // generated delegate.
     internal static string GetCallback(List<CallbackModel> callbacks, INamedTypeSymbol @interface, ImmutableArray<ITypeParameterSymbol> interfaceTypeParameters, IMethodSymbol method, string suffix, string? result)
     {
         var types = method.Parameters.Select(static p => p.Type.ToDisplayString(_format)).ToList();
@@ -255,12 +228,8 @@ internal static class MembersEmitter
             : $"{Add("Callback", result)}, {Add("Action", "void")}, {Add("Exception", "global::System.Exception")}";
     }
 
-    /// <summary>
-    /// The parameters, declared as on the interface, with how the setup member hands each argument to
-    /// <c>MockSupport</c>: an <c>out</c> argument by reference, to find the value <c>Out</c> gave it, and the
-    /// elements of a params argument one by one. <paramref name="skipped"/> is the number of parameters left out before
-    /// these, such as an extension method's receiver.
-    /// </summary>
+    // out arguments by reference so Out can find them; params elements one by one. skipped counts leading parameters
+    // left out, e.g. an extension's receiver.
     internal static EquatableList<ParameterModel> GetParameters(ImmutableArray<IParameterSymbol> parameters, int skipped = 0)
     {
         var defaults = SourceGeneration.Parameters.GetDefaults(parameters);
@@ -270,7 +239,7 @@ internal static class MembersEmitter
             var type = p.Type.ToDisplayString(_format);
             var name = Escape(p.Name);
 
-            // A dynamic argument would make the whole call dynamically bound, so it goes as an object
+            // dynamic would make the whole call dynamically bound
             var slot = p switch
             {
                 { RefKind: RefKind.Out } => $"global::Doppelganger.Generated.Slot.Out<{type}>(ref {name})",
@@ -284,7 +253,7 @@ internal static class MembersEmitter
         }));
     }
 
-    // The element type of an array or of a params collection, such as IEnumerable<T> or List<T>
+    // Array or params collection such as IEnumerable<T> or List<T>
     private static ITypeSymbol? GetElementType(ITypeSymbol type) => type switch
     {
         IArrayTypeSymbol array => array.ElementType,
@@ -292,11 +261,11 @@ internal static class MembersEmitter
         _ => type.AllInterfaces.FirstOrDefault(static i => i.ConstructedFrom.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T)?.TypeArguments[0],
     };
 
-    // Members declared in a nullable-oblivious context are generated in one, so their types take null like the originals
+    // Generated in an oblivious context too, so their types take null like the originals
     internal static bool IsOblivious(ImmutableArray<IParameterSymbol> parameters, ITypeSymbol? type)
         => parameters.Any(static p => SourceGeneration.Parameters.IsOblivious(p.Type)) || (type is not null && SourceGeneration.Parameters.IsOblivious(type));
 
-    // How the recording call passes an argument; ref readonly is passed like in
+    // ref readonly is passed like in
     private static string GetPass(RefKind refKind) => refKind switch
     {
         RefKind.Out => "out",
@@ -329,7 +298,7 @@ internal static class MembersEmitter
         };
     }
 
-    // Simulacra cannot generate members with these, so the mock never sees their calls
+    // Simulacra can't generate these, so the mock never sees the calls
     private static bool IsSupported(ITypeSymbol type, bool returnsByRef, IEnumerable<IParameterSymbol> parameters)
         => SourceGeneration.Signatures.IsSupported(type, returnsByRef, parameters);
 
@@ -384,7 +353,7 @@ internal static class MembersEmitter
     private static ImmutableArray<ITypeParameterSymbol> GetTypeParameters(INamedTypeSymbol @interface)
         => SymbolEqualityComparer.Default.Equals(@interface, @interface.OriginalDefinition) ? @interface.TypeParameters : [];
 
-    // Tests_IRepository_1MockMembers for a definition, Tests_IRepository_1_Tests_CustomerMockMembers for a construction
+    // Tests_IRepository_1MockMembers, or Tests_IRepository_1_Tests_CustomerMockMembers for a construction
     internal static string GetClassName(INamedTypeSymbol @interface)
     {
         var name = Sanitize(@interface.ToDisplayString(_nameFormat)) + (@interface.Arity > 0 ? "_" + @interface.Arity : string.Empty);

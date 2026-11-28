@@ -13,7 +13,7 @@ public sealed class StaticMockCreatedInASynchronousInitializeAsyncTests : IAsync
     }
 
     [Fact]
-    public void Is_active_in_the_test() => Assert.Equal(LifetimeClock.FixedNow, LifetimeClock.Stamp());
+    public void StaticMock_InTheTest_IsActive() => Assert.Equal(LifetimeClock.FixedNow, LifetimeClock.Stamp());
 
     public ValueTask DisposeAsync()
     {

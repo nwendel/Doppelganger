@@ -6,7 +6,7 @@ namespace Doppelganger.HttpClient.Tests;
 public class ResponseTests
 {
     [Fact]
-    public async Task Returns_status_has_an_empty_body()
+    public async Task Returns_Status_HasEmptyBody()
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Get("users").Returns(HttpStatusCode.Accepted));
@@ -18,7 +18,7 @@ public class ResponseTests
     }
 
     [Fact]
-    public async Task Returns_json_uses_web_defaults()
+    public async Task Returns_Json_UsesWebDefaults()
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Get("users/1").Returns(HttpStatusCode.OK, new User(1, "Ada")));
@@ -30,7 +30,7 @@ public class ResponseTests
     }
 
     [Fact]
-    public async Task Response_knows_its_request()
+    public async Task Returns_Response_KnowsItsRequest()
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Get("users").Returns(HttpStatusCode.OK));
@@ -41,7 +41,7 @@ public class ResponseTests
     }
 
     [Fact]
-    public async Task ReturnsUsing_gets_the_url()
+    public async Task ReturnsUsing_Get_GetsTheUrl()
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Get(Any<string>()).ReturnsUsing(url => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(url) }));
@@ -52,7 +52,7 @@ public class ResponseTests
     }
 
     [Fact]
-    public async Task ReturnsUsing_gets_the_url_and_the_body()
+    public async Task ReturnsUsing_Post_GetsTheUrlAndTheBody()
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Post("users", Any<CreateUser>())
@@ -64,7 +64,7 @@ public class ResponseTests
     }
 
     [Fact]
-    public async Task Send_ReturnsUsing_gets_the_request_with_readable_content()
+    public async Task ReturnsUsing_Send_GetsRequestWithReadableContent()
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Send(Any<HttpRequestMessage>(m => m.Method == HttpMethod.Post))
@@ -77,7 +77,7 @@ public class ResponseTests
     }
 
     [Fact]
-    public async Task ReturnsUsing_with_a_typed_parameter_gets_the_request()
+    public async Task ReturnsUsing_RequestMessageParameter_GetsTheRequest()
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Get("users").ReturnsUsing((HttpRequestMessage request) => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(request.Method.Method) }));
@@ -88,7 +88,7 @@ public class ResponseTests
     }
 
     [Fact]
-    public async Task Request_with_a_body_takes_both_delegate_forms()
+    public async Task ReturnsUsing_RequestWithBody_TakesBothDelegateForms()
     {
         var http = new HttpClientMock();
         string? contentType = null;
@@ -103,7 +103,7 @@ public class ResponseTests
     }
 
     [Fact]
-    public async Task ThrowsUsing_with_a_typed_parameter_gets_the_request()
+    public async Task ThrowsUsing_RequestMessageParameter_GetsTheRequest()
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Delete(Any<string>()).ThrowsUsing((HttpRequestMessage request) => new HttpRequestException(request.Method.Method)));
@@ -114,7 +114,7 @@ public class ResponseTests
     }
 
     [Fact]
-    public async Task Callback_runs_before_the_response()
+    public async Task Callback_WithReturns_RunsBeforeTheResponse()
     {
         var http = new HttpClientMock();
         CreateUser? saved = null;
@@ -126,7 +126,7 @@ public class ResponseTests
     }
 
     [Fact]
-    public async Task Throws_returns_a_faulted_task()
+    public async Task Throws_Exception_ReturnsFaultedTask()
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Get("users").Throws(new HttpRequestException("down")));
@@ -138,7 +138,7 @@ public class ResponseTests
     }
 
     [Fact]
-    public async Task Throws_of_type()
+    public async Task Throws_ExceptionType_ThrowsIt()
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Delete("users/1").Throws<TaskCanceledException>());
@@ -147,7 +147,7 @@ public class ResponseTests
     }
 
     [Fact]
-    public async Task ThrowsUsing_gets_the_url()
+    public async Task ThrowsUsing_Get_GetsTheUrl()
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Get(Any<string>()).ThrowsUsing(url => new HttpRequestException(url)));
@@ -158,7 +158,7 @@ public class ResponseTests
     }
 
     [Fact]
-    public async Task ThrowsUsing_without_arguments()
+    public async Task ThrowsUsing_NoParameters_Throws()
     {
         var http = new HttpClientMock();
         http.Setup(r => r.Get("x").ThrowsUsing(() => new InvalidOperationException()));

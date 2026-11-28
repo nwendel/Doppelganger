@@ -54,11 +54,7 @@ internal static class Formatting
         _ => value.ToString() ?? value.GetType().Name,
     };
 
-    /// <summary>
-    /// Formats a call the way it reads in C#: <c>ICalculator.Add(1, 2)</c>, <c>ICalculator.Name</c> or
-    /// <c>ICalculator.Name = "x"</c>. An extension method called on a mock reads as its class's static: <c>Enumerable.Any&lt;int&gt;()</c>,
-    /// with the arguments after the receiver, and the getter of a C# 14 extension property as <c>ShapeExtensions.Label</c>.
-    /// </summary>
+    // ICalculator.Add(1, 2), ICalculator.Name = "x". Extension calls read as the static: Enumerable.Any<int>().
     public static string Call(MethodInfo method, IReadOnlyList<string> arguments, bool extension = false)
     {
         var owner = TypeName(method.DeclaringType!);

@@ -7,7 +7,7 @@ public class StaticMockTests
     private static readonly DateTime _fixedNow = new(2026, 11, 7, 9, 0, 0, DateTimeKind.Local);
 
     [Fact]
-    public void Mocks_DateTime_Now_called_from_production_code_until_disposed()
+    public void Setup_DateTimeNow_AppliesToProductionCodeUntilDisposed()
     {
         var service = new InvoiceService(new Calculator());
 
@@ -23,7 +23,7 @@ public class StaticMockTests
     }
 
     [Fact]
-    public void Returns_a_value_computed_from_the_real_static()
+    public void ReturnsUsing_RealStatic_ComputesTheValue()
     {
         var service = new InvoiceService(new Calculator());
         var before = DateTime.Now;
@@ -37,7 +37,7 @@ public class StaticMockTests
     }
 
     [Fact]
-    public async Task Flows_with_the_test_but_not_to_other_work()
+    public async Task StaticMock_Flow_FollowsTheTestButNotOtherWork()
     {
         var service = new InvoiceService(new Calculator());
         using var clock = new StaticMock<DateTime>();
@@ -46,14 +46,14 @@ public class StaticMockTests
         await Task.Yield();
         Assert.Equal(_fixedNow, await Task.Run(service.Stamp));
 
-        // Work that doesn't flow the test's ExecutionContext, like another test running in parallel, sees the real clock
+        // Work that doesn't flow the test's ExecutionContext (e.g. a parallel test) sees the real clock
         var outside = new TaskCompletionSource<DateTime>();
         ThreadPool.UnsafeQueueUserWorkItem(_ => outside.SetResult(service.Stamp()), null);
         Assert.NotEqual(_fixedNow, await outside.Task.ConfigureAwait(true));
     }
 
     [Fact]
-    public void Matches_arguments_with_values_and_matchers()
+    public void Setup_ValuesAndMatchers_MatchArguments()
     {
         var service = new PriceService();
         using var rates = new StaticMock<ExchangeRates>();
@@ -67,7 +67,7 @@ public class StaticMockTests
     }
 
     [Fact]
-    public void Runs_the_real_code_of_statics_without_a_setup_and_still_verifies_them()
+    public void Verify_StaticsWithoutSetup_RunRealCodeAndAreVerified()
     {
         var service = new PriceService();
         using var rates = new StaticMock<ExchangeRates>();
@@ -80,7 +80,7 @@ public class StaticMockTests
     }
 
     [Fact]
-    public void Verifies_a_static_that_only_the_verify_names()
+    public void Verify_StaticOnlyVerifyNames_IsVerified()
     {
         var service = new PriceService();
         using var rates = new StaticMock<ExchangeRates>();
@@ -93,7 +93,7 @@ public class StaticMockTests
     }
 
     [Fact]
-    public void Answers_unmatched_arguments_with_the_default_value_when_loose()
+    public void Loose_UnmatchedArguments_ReturnDefault()
     {
         using var rates = new StaticMock<ExchangeRates>();
         rates.Setup(s => s.Rate("USD").Returns(2m));
@@ -105,7 +105,7 @@ public class StaticMockTests
     }
 
     [Fact]
-    public void Throws_for_unmatched_arguments_when_strict()
+    public void Strict_UnmatchedArguments_Throws()
     {
         using var rates = new StaticMock<ExchangeRates>(MockBehavior.Strict);
         rates.Setup(s => s.Rate("USD").Returns(2m));
@@ -115,7 +115,7 @@ public class StaticMockTests
     }
 
     [Fact]
-    public void Sets_up_and_verifies_static_properties()
+    public void SetupAndVerify_StaticProperties_Work()
     {
         var service = new PriceService();
         using (var rates = new StaticMock<ExchangeRates>())
@@ -134,7 +134,7 @@ public class StaticMockTests
     }
 
     [Fact]
-    public void Sets_up_internal_statics()
+    public void Setup_InternalStatics_Apply()
     {
         using var rates = new StaticMock<ExchangeRates>();
         rates.Setup(s => s.Version.Returns(7));
@@ -143,7 +143,7 @@ public class StaticMockTests
     }
 
     [Fact]
-    public async Task Returns_the_result_of_async_statics()
+    public async Task Returns_AsyncStatic_ReturnsTheResult()
     {
         using var rates = new StaticMock<ExchangeRates>();
         rates.Setup(s => s.RateAsync("USD").Returns(4m));
@@ -152,7 +152,7 @@ public class StaticMockTests
     }
 
     [Fact]
-    public void Throws_and_computes_responses()
+    public void ThrowsAndReturnsUsing_Static_Apply()
     {
         using var rates = new StaticMock<ExchangeRates>();
         rates.Setup(s => s.Rate("XXX").Throws<ArgumentException>());
@@ -163,7 +163,7 @@ public class StaticMockTests
     }
 
     [Fact]
-    public void The_latest_mock_with_a_setup_answers()
+    public void Setup_SeveralMocks_LatestWithSetupAnswers()
     {
         var service = new PriceService();
         using var outer = new StaticMock<ExchangeRates>();
@@ -171,7 +171,7 @@ public class StaticMockTests
         using var inner = new StaticMock<ExchangeRates>();
         inner.Setup(s => s.Rate("USD").Returns(3m));
 
-        // Both record the calls; the inner one answers USD, and the outer one what the inner one has no matching setup for
+        // Both record; the inner one answers USD, the outer one the rest
         Assert.Equal(3m, service.Convert(1m, "USD"));
         Assert.Equal(2m, service.Convert(1m, "EUR"));
         outer.Verify(s => s.Rate(Any<string>()), Times.Exactly(2));
@@ -179,7 +179,7 @@ public class StaticMockTests
     }
 
     [Fact]
-    public void Verify_no_other_calls_covers_the_statics_the_mock_named()
+    public void VerifyNoOtherCalls_NamedStatics_AreCovered()
     {
         var service = new PriceService();
         using var rates = new StaticMock<ExchangeRates>();
@@ -193,7 +193,7 @@ public class StaticMockTests
     }
 
     [Fact]
-    public async Task Setup_from_a_flow_where_the_mock_is_not_active_throws()
+    public async Task Setup_FlowWhereMockIsNotActive_Throws()
     {
         using var clock = new StaticMock<DateTime>();
         var outside = new TaskCompletionSource<Exception?>();

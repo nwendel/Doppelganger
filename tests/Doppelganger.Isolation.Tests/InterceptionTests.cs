@@ -6,7 +6,7 @@ namespace Doppelganger.Isolation.Tests;
 public class InterceptionTests
 {
     [Fact]
-    public void Replaces_a_non_virtual_method_called_from_production_code()
+    public void Replace_NonVirtualMethod_ReplacesCallsFromProductionCode()
     {
         var calculator = new Calculator();
         var service = new InvoiceService(calculator);
@@ -24,7 +24,7 @@ public class InterceptionTests
     }
 
     [Fact]
-    public void Replaces_a_method_not_compiled_yet()
+    public void Replace_MethodNotCompiledYet_Replaces()
     {
         var calculator = new Calculator();
 
@@ -37,7 +37,7 @@ public class InterceptionTests
     }
 
     [Fact]
-    public void Replaces_a_void_method_and_passes_the_arguments()
+    public void Replace_VoidMethod_PassesTheArguments()
     {
         var calculator = new Calculator();
         object?[]? arguments = null;
@@ -58,7 +58,7 @@ public class InterceptionTests
     }
 
     [Fact]
-    public void Intercepts_a_generic_extension_method_for_one_first_argument()
+    public void Intercept_GenericExtensionMethod_InterceptsForOneFirstArgument()
     {
         IEnumerable<int> intercepted = [1, 2, 3];
         IEnumerable<int> other = [1, 2, 3];
@@ -74,7 +74,7 @@ public class InterceptionTests
     }
 
     [Fact]
-    public void Intercepts_a_generic_extension_method_shared_by_reference_types_and_passes_calls_on()
+    public void Intercept_SharedGenericExtensionMethod_PassesOtherCallsOn()
     {
         List<string> intercepted = ["a"];
         var first = new Func<IEnumerable<string>, string>(Enumerable.First).Method;
@@ -94,7 +94,7 @@ public class InterceptionTests
     }
 
     [Fact]
-    public async Task Replacement_holds_across_await()
+    public async Task Replace_AcrossAwait_Holds()
     {
         var calculator = new Calculator();
 

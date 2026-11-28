@@ -66,9 +66,6 @@ public sealed class Mock<T>
     /// </summary>
     public T Instance { get; }
 
-    /// <summary>
-    /// The mock's state, for Doppelganger.Isolation's <c>SetupExtension</c> and <c>VerifyExtension</c>.
-    /// </summary>
     internal MockCore Core => _core;
 
     /// <summary>
@@ -112,10 +109,7 @@ public sealed class Mock<T>
         _core.Raise(Instance, _core.Record(() => subscription(Instance), CallKind.Subscription, null), arguments);
     }
 
-    /// <summary>
-    /// Runs a <c>Setup</c> or <c>Verify</c> lambda, or Doppelganger.Isolation's <c>SetupExtension</c> or
-    /// <c>VerifyExtension</c> lambda. Every matcher it makes must be an argument of the call it makes.
-    /// </summary>
+    // Every matcher the lambda makes must be an argument of its call
     internal static TResult Run<TMembers, TResult>(Func<TMembers, TResult> lambda, TMembers members, string method)
     {
         MatcherCapture.Clear();
