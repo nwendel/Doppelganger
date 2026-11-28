@@ -97,7 +97,8 @@ A helper like this, which calls `new Mock<T>()`, can't create class mocks: a cla
 
 ## What can't be mocked
 
-- Structs, enums, static classes and records
+- Structs, enums, static classes and records. The statics of a type or a static class are mocked with
+  [Isolation](isolation.md#static-members) instead
 - Sealed classes, without [Isolation](isolation.md)
 - Several interfaces in one mock
 - Protected and private members, and calling a class member's own implementation from a setup

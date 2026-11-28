@@ -36,6 +36,18 @@ the warning says what to write instead.
 `DOPPEL004` is no longer used: it reported mock class declarations that couldn't be generated, and mock classes aren't
 declared any more.
 
+Two kinds of statics can't be mocked yet:
+
+| Rule | Severity | Description |
+|---|---|---|
+| `DOPPEL008` | Error | `StaticMock<T>` names a generic type, such as `List<int>`. |
+| `DOPPEL009` | Warning | A static mock's `Setup` or `Verify` lambda names a static event. Static events get no setup member, so the lambda doesn't compile (`CS1061`); the warning says why. |
+
+```csharp
+using var list = new StaticMock<List<int>>();                       // DOPPEL008
+console.Verify(s => s.CancelKeyPress, Times.Once);                  // CS1061, and DOPPEL009
+```
+
 Setups on the generated mocks are typed like `Mock<T>`'s, so the compiler catches the rest.
 
 A static mock replaces statics for its whole async flow until it is disposed, so it must be disposed:
@@ -53,23 +65,27 @@ using var clock = new StaticMock<DateTime>();    // fine
 ## Extension methods
 
 `SetupExtension` and `VerifyExtension` lambdas get the extension methods of every referenced assembly, whether a
-`using` imports them or not. Two classes can have an extension method with the same name and parameters for the same
-receiver type, which would make the setup member ambiguous.
+`using` imports them or not, and on a static mock the static extension members declared for its type. Two classes can
+have an extension member with the same name and parameters for the same type, which would make the setup member
+ambiguous.
 
 | Rule | Severity | Description |
 |---|---|---|
-| `DOPPEL007` | Warning | A `SetupExtension` or `VerifyExtension` lambda names an extension method that got no setup member, because two classes have one with that name and the same parameters, and neither or both are imported where the project calls `SetupExtension` or `VerifyExtension` for the mocked type. The message names both classes. |
+| `DOPPEL007` | Warning | A `SetupExtension` or `VerifyExtension` lambda, of a mock or a static mock, names an extension method or static extension member that got no setup member, because two classes have one with that name and the same parameters, and neither or both are imported where the project calls `SetupExtension` or `VerifyExtension` for the mocked type. The message names both classes. |
 
 ```csharp
 shape.SetupExtension(e => e.Tag().Returns("a"));    // CS1061, and DOPPEL007: First.Extensions and Second.Extensions each have a Tag
+clock.SetupExtension(e => e.Tag.Returns("a"));      // the same for a static extension property Tag declared twice for DateTime
 ```
 
 Import the namespace of the one the code under test calls in the test file (`using Library.First;`). `DOPPEL007`
-comes from the source generator, which knows which extension methods got a setup member.
+comes from the source generator, which knows which extension members got a setup member.
 
 ## Mock creation
 
 Reported at a `new Mock<T>(...)` when `T` can't be mocked.
+
+All are errors.
 
 | Rule | Description |
 |---|---|

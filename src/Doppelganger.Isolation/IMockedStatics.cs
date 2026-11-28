@@ -6,6 +6,6 @@ namespace Doppelganger;
 /// <see cref="StaticMock{T}"/>, with the type's own signatures, so arguments are plain values or matchers from
 /// <see cref="Arguments"/>, and they mix freely.
 /// </summary>
-public interface IStaticMembers<T> : IFluentInterface
+public interface IMockedStatics<T> : IFluentInterface
 {
 }

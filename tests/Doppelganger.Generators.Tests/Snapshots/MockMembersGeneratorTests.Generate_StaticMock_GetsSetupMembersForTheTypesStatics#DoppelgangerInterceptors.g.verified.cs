@@ -17,14 +17,14 @@ namespace Doppelganger.Interceptors
     file static class MatcherPositionInterceptors
     {
         [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "BOszeIlUeLskUI3zq+66+G8FAAA=")]
-        public static global::Doppelganger.ISetup<decimal, global::System.Func<string, string, decimal>, global::System.Action<string, string>, global::System.Func<string, string, global::System.Exception>> Intercept0(this global::Doppelganger.IStaticMembers<global::Tests.Rates> __members, string from, string to)
+        public static global::Doppelganger.ISetup<decimal, global::System.Func<string, string, decimal>, global::System.Action<string, string>, global::System.Func<string, string, global::System.Exception>> Intercept0(this global::Doppelganger.IMockedStatics<global::Tests.Rates> __members, string from, string to)
         {
             global::Doppelganger.Generated.MockSupport.MatcherPositions("0");
             return __members.Rate(from, to);
         }
 
         [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "BOszeIlUeLskUI3zq+66+OkFAAA=")]
-        public static global::Doppelganger.IVoidSetup<global::System.Action<string, object[]>, global::System.Func<string, object[], global::System.Exception>> Intercept1(this global::Doppelganger.IStaticMembers<global::Tests.Rates> __members, string message, params object[] values)
+        public static global::Doppelganger.IVoidSetup<global::System.Action<string, object[]>, global::System.Func<string, object[], global::System.Exception>> Intercept1(this global::Doppelganger.IMockedStatics<global::Tests.Rates> __members, string message, params object[] values)
         {
             global::Doppelganger.Generated.MockSupport.MatcherPositions("1.1");
             return __members.Log(message, values);

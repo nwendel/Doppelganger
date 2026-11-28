@@ -559,6 +559,53 @@ Candidate directions, not decided:
   `VerifyNoOtherCalls` reports.
 - Whether the real method's inner calls to the mock's own members (`GetEnumerator` under `Any()`) should count once the
   extension call itself was recorded, or be hidden behind it.
+
+**Added 2026-11-28: static extension members.** C# 14 extension blocks can declare static members for a type
+(`extension(DateTime) { public static DateTime Tomorrow => ... }`, called as `DateTime.Tomorrow`). They are set up on
+the static mock of the type they extend, with the same verbs as on `Mock<T>`:
+
+```csharp
+using var clock = new StaticMock<DateTime>();
+clock.SetupExtension(e => e.Tomorrow.Returns(new DateTime(2026, 1, 2)));
+
+using var file = new FileStaticMock();
+file.SetupExtension(e => e.ReadAllJson(Any<string>()).Returns("{}"));
+file.VerifyExtension(e => e.ReadAllJson("a.json"), Times.Once);
+file.VerifyNoOtherCalls();             // own statics and static extension members together
+```
+
+- **The same verb as on `Mock<T>`:** for the test writer, "an extension of this type" is one idea whether it is called
+  on an instance or on the type, and `SetupExtension` is found next to `Setup` in completion. `Mock<T>.SetupExtension`
+  stays for instance extension members only; static ones are on the static mock, because that's the mock whose scope,
+  flow and lifetime they share.
+- **Unlike instance extension methods, they behave exactly like the type's own statics:** a static extension member
+  compiles to an ordinary static method of its declaring class (a property to `get_X`/`set_X`), so it goes through the
+  same `StaticMockEngine` and `MockCore` as the own statics. Real code until its first setup, taken over from then on,
+  loose and strict as for own statics, latest mock with a matching setup answers, recorded from the mock's creation
+  when a lambda in the project names it, and covered by the mock's `VerifyNoOtherCalls`. None of the differences in
+  the table above apply. Exactly the implementation method is intercepted (the generated member hands over a delegate
+  to it, as for instance extensions), not every method of that name on the declaring class, which may also hold own
+  statics and instance extension implementations with the same name. Calls to them are interceptable for matcher
+  positions like own statics, so values and matchers mix freely.
+- **The marker is typed by the shell's `Members`:** the lambdas get `IMockedStaticExtensions<T>`. A static class can't
+  be a type argument, so for a generated mock class `T` is its nested `Members` class (`FileStaticMock.Members`), which
+  `StaticClassMock<TMembers>` already has as its type argument. `SetupExtension` and `VerifyExtension` are written once
+  in `StaticClassMock<TMembers>` and `StaticMock<T>`, so the up-front shells are unchanged, byte for byte: a project
+  that never uses static extensions pays nothing.
+- **On use only, as for instance extensions:** the receiver of `SetupExtension` is bound (a `StaticMock<T>`, or the
+  unbound `XStaticMock` resolved like the static mock classes), so an unfinished `file.SetupExtension(e => e.` already
+  has its members. Static block members are indexed per assembly in the same walk as the instance ones, keyed by the
+  exact type, and a type's set is kept by its name while the references are the same.
+- **Exact type:** an extension declared for `Stream` is on `StaticMock<Stream>` only, not on `StaticMock<MemoryStream>`:
+  a static mock mocks one type's statics, and `IMockedStaticExtensions<T>` is invariant, so a member generated for one
+  type never shows on another. One with the name and parameters of an own static is left out, as `X.Name(...)` calls
+  the own static. Generic blocks and members aren't supported, as for own statics.
+
+Measured in Doppelganger.Isolation.Tests with 16 tests using both kinds of static mock, editing that test file: the
+generator's total per edit stayed within the machine's noise (medians 114 to 134 ms before, 117 to 127 ms after). The
+new per-node steps took 0.6 to 0.9 ms (the `SetupExtension` uses) and 0.3 ms (the names in lambdas), and the
+interceptor step 2 ms more (7 to 9 ms), for binding the matcher calls on the declaring classes.
+
 ### Spike before committing
 
 Time-boxed, about a week, go/no-go at the end: Silhouette (and Silhouette.IL) on Windows x64, rewrite one

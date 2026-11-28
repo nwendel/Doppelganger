@@ -1,8 +1,9 @@
 # Isolation
 
-Reference the `Doppelganger.Isolation` package to set up non-virtual members and mock sealed classes. A class mock is
-then created like any other mock, with `new Mock<T>()`, and none of the class's constructors runs, so a class with
-many dependencies needs no arguments.
+Reference the `Doppelganger.Isolation` package to set up non-virtual members, mock sealed classes, and mock
+[statics](#static-members) and [extension methods](#extension-methods). A class mock is then created like any other
+mock, with `new Mock<T>()`, and none of the class's constructors runs, so a class with many dependencies needs no
+arguments.
 
 ```csharp
 var repository = new Mock<InvoiceRepository>();
@@ -51,7 +52,8 @@ file.Setup(s => s.ReadAllText(Any<string>()).ReturnsUsing(path => $"template {pa
 
 There is nothing to declare. Every static class in the test project's references, the code under test and the
 framework, gets a mock class, if it has static methods or properties of its own: one with only extension methods or
-constants gets none, nor does one marked `[EditorBrowsable(EditorBrowsableState.Never)]`. The test project's own static
+constants gets none, nor does one marked `[EditorBrowsable(EditorBrowsableState.Never)]`, `[Experimental]` or obsolete
+as an error. The test project's own static
 classes, such as test data helpers, get none either. The mock class is in the static class's namespace, so
 `FileStaticMock` is in `System.IO`, and two classes with the same name don't clash. Its setup members are generated once
 the test project uses it. Nested and generic static classes get no mock class yet.
@@ -61,10 +63,49 @@ the test project uses it. Nested and generic static classes get no mock class ye
   `Task.Run` started from it, but not in other tests running in parallel. Always dispose it, usually with `using`
   (`DOPPEL005`).
 - A static is taken over once it has a setup. Statics without one run their real code, and `Verify` still counts them.
+- `VerifyNoOtherCalls` covers the statics the mock's own `Setup` and `Verify` lambdas name. Calls to other statics
+  aren't counted.
+- With several mocks of the same static active, the one created last that has a matching setup answers.
 - Create a static mock in the test, or in the test class constructor (tested with xUnit v3). Don't create it in an
   `async` method such as an async `InitializeAsync`: the mock is only active until that method returns
   (`DOPPEL006`). An `InitializeAsync` that isn't `async` is fine. With MSTest and the test platform's diagnostics on
   (below), an async `TestInitialize` is fine too.
+
+### Static extension members
+
+C# 14 extension blocks can declare static members for a type, such as `static DateTime Tomorrow` in an
+`extension(DateTime)` block, which code calls as `DateTime.Tomorrow`. A static mock of that type sets them up with
+`SetupExtension` and `VerifyExtension`, the same verbs as for a mock's extension methods:
+
+```csharp
+using var clock = new StaticMock<DateTime>();
+clock.SetupExtension(e => e.Tomorrow.Returns(new DateTime(2026, 1, 2)));
+
+using var file = new FileStaticMock();
+file.SetupExtension(e => e.ReadAllJson(Any<string>()).Returns("{}"));
+
+new Report(folder).Print();
+
+file.VerifyExtension(e => e.ReadAllJson("a.json"), Times.Once);
+file.VerifyNoOtherCalls();
+```
+
+There is nothing to declare, and no `using` is needed. `e.` lists the static extension members of the referenced
+assemblies declared for exactly the mocked type, generated once the project calls `SetupExtension` or `VerifyExtension`
+on a static mock of that type. They behave like the type's own statics, on the same mock: real code until their first
+setup, taken over from then on, recorded for `VerifyExtension` from the mock's creation when a lambda in the test
+project names them, and covered by `VerifyNoOtherCalls` together with the own statics when the mock's own lambdas name
+them. Values and matchers mix freely. A setter is set up and verified with `e => e.Name.Set(...)`, as for own statics.
+Messages show the member on its declaring class, such as `DateTimeExtensions.Tomorrow`.
+
+- Exact type only: an extension declared for `Stream` is on `StaticMock<Stream>`, not on a `StaticMock<MemoryStream>`.
+- One with the name and parameters of one of the type's own statics isn't included: `DateTime.Now` calls the own static.
+- Duplicates, and members marked hidden, `[Experimental]` or obsolete as an error, are handled as for extension
+  methods ([DOPPEL007](diagnostics.md)).
+- Not included: generic extension blocks, generic members, indexers, `ref`, `out` and `in` parameters, and the test
+  project's own extension blocks.
+- A static class without statics of its own gets no mock class, so static extension members declared for it can't be
+  set up.
 
 ### Scoped to the test
 
@@ -81,7 +122,7 @@ project:
 <PackageReference Include="Microsoft.Testing.Extensions.OpenTelemetry" Version="2.5.3" />
 ```
 
-The isolation package's build targets turn the diagnostics on when the package is referenced (set
+The isolation package's build targets turn the diagnostics on when that package is referenced (set
 `SimulacraIsolationTestingPlatformDiagnostics` to `false` to opt out). No exporter or OpenTelemetry setup is needed:
 the isolation package listens to the platform's test spans itself and doesn't record them. xUnit v3, NUnit and TUnit don't use the API yet, so their static mocks follow the async flow.
 Neither scope reaches work that doesn't flow the `ExecutionContext`, such as `ThreadPool.UnsafeQueueUserWorkItem`.
@@ -89,7 +130,9 @@ Neither scope reaches work that doesn't flow the `ExecutionContext`, such as `Th
 ## Extension methods
 
 `SetupExtension` and `VerifyExtension` set up and verify the extension methods the code under test calls on a mock's
-`Instance`. They are on every mock, and `VerifyNoOtherCalls` covers both kinds of call:
+`Instance`. They are on every mock, and `VerifyNoOtherCalls` covers both kinds of call. (Static extension members, such
+as `DateTime.Tomorrow` from an `extension(DateTime)` block, are on the static mock of the type they extend: see
+[Static extension members](#static-extension-members).)
 
 ```csharp
 var numbers = new Mock<IEnumerable<int>>();
@@ -138,14 +181,15 @@ How extension methods differ from the mock's own members:
 | `VerifyNoOtherCalls` | Sees every call | Sees only the calls of named extension methods, and the calls the real method makes on the mocked type's own members |
 
 Not supported: extension methods whose receiver is a type parameter (`this T value`) or a value type, type parameters
-the receiver doesn't give, static extension members, extension operators, `ref`, `out` and `in` parameters and
-`ref struct` types such as spans. Covariant calls aren't told apart: calling `Any<object>()` on a mocked
-`IEnumerable<string>` reaches its `Any<string>()` setup.
+the receiver doesn't give, static extension members (those are on static mocks), extension operators, `ref`, `out`
+and `in` parameters and `ref struct` types such as spans. Covariant calls aren't told apart: calling `Any<object>()` on
+a mocked `IEnumerable<string>` reaches its `Any<string>()` setup.
 
 ## Not supported
 
 - Constructors (`new Mailer()`)
-- Static fields, and generic statics
+- Static fields, static events ([DOPPEL009](diagnostics.md)), and the statics of generic types: `StaticMock<List<int>>`
+  doesn't compile ([DOPPEL008](diagnostics.md))
 - Private members
 - Generic methods, and members of generic classes
 - Members with `ref`, `out` or `in` parameters

@@ -12,7 +12,7 @@ namespace Doppelganger;
 /// docs/httpclient.md.
 /// </remarks>
 [SuppressMessage("Design", "CA1054:URI-like parameters should not be strings", Justification = "URLs are strings so relative URLs and string matchers read naturally; there is one way to write one")]
-public interface IHttpRequests : IFluentInterface
+public interface IMockedRequests : IFluentInterface
 {
     /// <summary>
     /// A <c>GET</c> request to <paramref name="url"/>.

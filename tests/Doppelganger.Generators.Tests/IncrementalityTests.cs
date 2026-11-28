@@ -30,6 +30,9 @@ public class IncrementalityTests
                 using var rates = new StaticMock<Rates>();
                 using var file = new FileStaticMock();
                 using var other = new FileStaticMock();
+                file.VerifyExtension(e => e.Root, Times.Once);
+                using var clock = new StaticMock<System.DateTime>();
+                clock.SetupExtension(e => e.Tomorrow.Returns(default));
                 var count = 1;
             }
         }
@@ -72,6 +75,19 @@ public class IncrementalityTests
             {
                 public static bool IsEmpty<T>(this ISequence<T> sequence) => true;
             }
+
+            public static class StaticExtensions
+            {
+                extension(System.DateTime)
+                {
+                    public static System.DateTime Tomorrow => default;
+                }
+
+                extension(System.IO.File)
+                {
+                    public static string Root => "";
+                }
+            }
         }
 
         namespace Library.First
@@ -102,7 +118,7 @@ public class IncrementalityTests
 
     private static readonly MetadataReference _libraryReference = GeneratorRunner.CompileLibrary(_library);
 
-    private static readonly string[] _renderSteps = [MockMembersGenerator.SetupMembersStep, MockMembersGenerator.MockClassMembersStep, MockMembersGenerator.ExtensionMembersStep];
+    private static readonly string[] _renderSteps = [MockMembersGenerator.SetupMembersStep, MockMembersGenerator.MockClassMembersStep, MockMembersGenerator.ExtensionMembersStep, MockMembersGenerator.StaticExtensionMembersStep];
 
     [Theory]
     [InlineData(2, "=> 1;", "=> 2;")]
@@ -160,6 +176,19 @@ public class IncrementalityTests
     }
 
     [Fact]
+    public void Generate_ChangedReferencedLibrary_RendersChangedStaticExtensionsAgain()
+    {
+        var (driver, compilation) = Run();
+        var before = GetSources(driver.GetRunResult().Results.Single());
+        var changed = GeneratorRunner.CompileLibrary(_library.Replace("public static System.DateTime Tomorrow", "public static System.DateTime Yesterday => default;\n            public static System.DateTime Tomorrow", StringComparison.Ordinal));
+
+        var next = driver.RunGenerators(compilation.ReplaceReference(_libraryReference, changed), TestContext.Current.CancellationToken);
+
+        var result = next.GetRunResult().Results.Single();
+        AssertRenderedAgain(result, "System_DateTimeStaticExtensions.g.cs", before, "Yesterday", MockMembersGenerator.StaticExtensionMembersStep, "StaticExtensions.g.cs");
+    }
+
+    [Fact]
     public void Generate_UsingThatDecidesBetweenDuplicates_RendersTheirReceiverAgain()
     {
         var (driver, compilation) = Run();
@@ -170,18 +199,18 @@ public class IncrementalityTests
         AssertRenderedAgain(result.Result, "Library_IShapeMockExtensions.g.cs", before, "global::Library.First.Extensions.Tag");
     }
 
-    private static void AssertRenderedAgain(GeneratorRunResult result, string hintName, Dictionary<string, string> before, string member)
+    private static void AssertRenderedAgain(GeneratorRunResult result, string hintName, Dictionary<string, string> before, string member, string step = MockMembersGenerator.ExtensionMembersStep, string suffix = "MockExtensions.g.cs")
     {
         var after = GetSources(result);
         Assert.DoesNotContain(member, before[hintName], StringComparison.Ordinal);
         Assert.Contains(member, after[hintName], StringComparison.Ordinal);
 
-        var rendered = result.TrackedSteps[MockMembersGenerator.ExtensionMembersStep]
+        var rendered = result.TrackedSteps[step]
             .SelectMany(static s => s.Outputs)
             .Where(static o => o.Reason is not (IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged))
             .Select(static o => o.Value.GetType().GetProperty("HintName")!.GetValue(o.Value));
         Assert.Equal([hintName], rendered);
-        Assert.Equal(before.Where(s => s.Key != hintName && s.Key.EndsWith("MockExtensions.g.cs", StringComparison.Ordinal)), after.Where(s => s.Key != hintName && s.Key.EndsWith("MockExtensions.g.cs", StringComparison.Ordinal)));
+        Assert.Equal(before.Where(s => s.Key != hintName && s.Key.EndsWith(suffix, StringComparison.Ordinal)), after.Where(s => s.Key != hintName && s.Key.EndsWith(suffix, StringComparison.Ordinal)));
     }
 
     private static (GeneratorDriver Driver, Compilation Compilation) Run()

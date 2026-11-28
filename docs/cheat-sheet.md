@@ -72,6 +72,22 @@ mock.Verify(c => c.Name.Set("total"), Times.Once);
 mock.VerifyNoOtherCalls();
 ```
 
+## [Isolation](isolation.md)
+
+```csharp
+using var clock = new StaticMock<DateTime>();                    // statics of a type
+clock.Setup(s => s.Now.Returns(new DateTime(2026, 11, 15)));
+
+using var file = new FileStaticMock();                           // statics of a static class
+file.Setup(s => s.Exists(Any<string>()).Returns(true));
+clock.SetupExtension(e => e.Tomorrow.Returns(new DateTime(2026, 11, 16)));   // static extension members (C# 14)
+file.VerifyExtension(e => e.ReadAllJson("a.json"), Times.Once);
+
+var numbers = new Mock<IEnumerable<int>>();                      // extension methods called on Instance
+numbers.SetupExtension(e => e.Any().Returns(true));
+numbers.VerifyExtension(e => e.Any(), Times.Once);
+```
+
 ## [HttpClient](httpclient.md)
 
 ```csharp

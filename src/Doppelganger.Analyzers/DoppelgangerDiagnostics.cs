@@ -51,5 +51,25 @@ internal static class DoppelgangerDiagnostics
         isEnabledByDefault: true,
         description: "A static mock is active in the async flow that created it. An async method's flow ends when it returns, so a mock created in one, such as an async IAsyncLifetime.InitializeAsync, and kept in a field or returned is no longer active where it is used: statics run their real code there.");
 
+    public static readonly DiagnosticDescriptor GenericStaticMock = new(
+        id: "DOPPEL008",
+        title: "StaticMock<T> of a generic type",
+        messageFormat: "The statics of the generic type {0} can't be mocked yet",
+        category: _category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The profiler can't intercept the statics of generic types yet, so StaticMock<T> of one would throw when it is created.");
+
+    public static readonly DiagnosticDescriptor StaticEvent = new(
+        id: "DOPPEL009",
+        title: "Static event in a static mock lambda",
+        messageFormat: "{0} is a static event, and static mocks don't support events yet",
+        category: _category,
+
+        // The lambda already doesn't compile (CS1061); this says why the member is missing
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "Static mocks set up and verify static methods and properties. Static events get no setup member, so a Setup or Verify lambda that names one doesn't compile.");
+
     private const string _category = "Doppelganger";
 }

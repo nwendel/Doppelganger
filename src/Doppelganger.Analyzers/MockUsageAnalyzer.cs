@@ -8,9 +8,10 @@ namespace Doppelganger.Analyzers;
 
 /// <summary>
 /// Reports <c>Setup</c> and <c>Verify</c> lambdas, and those of Doppelganger.Isolation's <c>SetupExtension</c> and
-/// <c>VerifyExtension</c>, that could make more than one call on the mock's members, and matchers from <c>Arguments</c>
-/// used outside those lambdas, and <c>StaticMock&lt;T&gt;</c> of a static class, which has a generated mock class instead.
-/// Everything else about a setup is checked by its types.
+/// <c>VerifyExtension</c> (on mocks and static mocks), that could make more than one call on the mock's members, and
+/// matchers from <c>Arguments</c>
+/// used outside those lambdas, <c>StaticMock&lt;T&gt;</c> of a static class, which has a generated mock class instead, or of
+/// a generic type, and static events named in static mock lambdas. Everything else about a setup is checked by its types.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
@@ -21,7 +22,7 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
     private const string _httpClientMockName = "Doppelganger.HttpClientMock";
     private const string _argumentsName = "Doppelganger.Arguments";
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [DoppelgangerDiagnostics.LambdaNotExpression, DoppelgangerDiagnostics.MatcherOutsideLambda, DoppelgangerDiagnostics.StaticClassAsTypeArgument];
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [DoppelgangerDiagnostics.LambdaNotExpression, DoppelgangerDiagnostics.MatcherOutsideLambda, DoppelgangerDiagnostics.StaticClassAsTypeArgument, DoppelgangerDiagnostics.GenericStaticMock, DoppelgangerDiagnostics.StaticEvent];
 
     public override void Initialize(AnalysisContext context)
     {
@@ -30,7 +31,7 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
         context.RegisterSyntaxNodeAction(Analyze, SyntaxKind.InvocationExpression);
-        context.RegisterSyntaxNodeAction(AnalyzeStaticMockOfStaticClass, SyntaxKind.GenericName);
+        context.RegisterSyntaxNodeAction(AnalyzeStaticMockTypeArgument, SyntaxKind.GenericName);
     }
 
     private static void Analyze(SyntaxNodeAnalysisContext context)
@@ -51,6 +52,11 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
             return;
         }
 
+        if (name is "Setup" or "Verify" && invocation.Expression is MemberAccessExpressionSyntax)
+        {
+            AnalyzeStaticEvent(context, invocation);
+        }
+
         if (invocation.Expression is not MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Setup" or "Verify" or "SetupExtension" or "VerifyExtension" }
             || !IsSetupOrVerify(context, invocation, out var method))
         {
@@ -64,8 +70,9 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    // StaticMock<File>: the compiler error doesn't say to use the generated mock class instead
-    private static void AnalyzeStaticMockOfStaticClass(SyntaxNodeAnalysisContext context)
+    // StaticMock<File>: the compiler error doesn't say to use the generated mock class instead. StaticMock<List<int>>
+    // would throw when created
+    private static void AnalyzeStaticMockTypeArgument(SyntaxNodeAnalysisContext context)
     {
         var name = (GenericNameSyntax)context.Node;
         if (name.Identifier.ValueText != "StaticMock" || name.TypeArgumentList.Arguments.Count != 1)
@@ -75,7 +82,8 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
 
         var argument = name.TypeArgumentList.Arguments[0];
         var model = context.SemanticModel;
-        if (model.GetSymbolInfo(argument, context.CancellationToken).Symbol is not INamedTypeSymbol { IsStatic: true, TypeKind: TypeKind.Class } type)
+        if (model.GetSymbolInfo(argument, context.CancellationToken).Symbol is not INamedTypeSymbol type
+            || !(type is { IsStatic: true, TypeKind: TypeKind.Class } || type.IsGenericType))
         {
             return;
         }
@@ -86,7 +94,59 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        context.ReportDiagnostic(Diagnostic.Create(DoppelgangerDiagnostics.StaticClassAsTypeArgument, argument.GetLocation(), type.Name));
+        context.ReportDiagnostic(type.IsStatic
+            ? Diagnostic.Create(DoppelgangerDiagnostics.StaticClassAsTypeArgument, argument.GetLocation(), type.Name)
+            : Diagnostic.Create(DoppelgangerDiagnostics.GenericStaticMock, argument.GetLocation(), type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
+    }
+
+    // s => s.Changed doesn't bind, as static events get no setup member
+    private static void AnalyzeStaticEvent(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation)
+    {
+        if (invocation.ArgumentList.Arguments.FirstOrDefault()?.Expression is not LambdaExpressionSyntax lambda
+            || GetLambdaParameter(lambda) is not { } parameter
+            || GetStaticsType(context.Compilation, context.SemanticModel.GetTypeInfo(((MemberAccessExpressionSyntax)invocation.Expression).Expression, context.CancellationToken).Type as INamedTypeSymbol) is not { } statics)
+        {
+            return;
+        }
+
+        foreach (var access in lambda.DescendantNodes().OfType<MemberAccessExpressionSyntax>())
+        {
+            if (access.Expression is IdentifierNameSyntax { Identifier.ValueText: var receiver } && receiver == parameter
+                && statics.GetMembers(access.Name.Identifier.ValueText).Any(static m => m is IEventSymbol { IsStatic: true }))
+            {
+                context.ReportDiagnostic(Diagnostic.Create(DoppelgangerDiagnostics.StaticEvent, access.Name.GetLocation(), $"{statics.Name}.{access.Name.Identifier.ValueText}"));
+            }
+        }
+    }
+
+    private static string? GetLambdaParameter(LambdaExpressionSyntax lambda) => lambda switch
+    {
+        SimpleLambdaExpressionSyntax simple => simple.Parameter.Identifier.ValueText,
+        ParenthesizedLambdaExpressionSyntax { ParameterList.Parameters.Count: 1 } parenthesized => parenthesized.ParameterList.Parameters[0].Identifier.ValueText,
+        _ => null,
+    };
+
+    // T of StaticMock<T>, or File for the generated FileStaticMock in File's namespace
+    private static INamedTypeSymbol? GetStaticsType(Compilation compilation, INamedTypeSymbol? mock)
+    {
+        if (mock?.OriginalDefinition.ToDisplayString() == _staticMockName)
+        {
+            return mock.TypeArguments[0] as INamedTypeSymbol;
+        }
+
+        for (var current = mock?.BaseType; current is not null; current = current.BaseType)
+        {
+            if (current.OriginalDefinition.ToDisplayString() == _staticClassMockName)
+            {
+                const string suffix = "StaticMock";
+                var name = mock!.Name.EndsWith(suffix, StringComparison.Ordinal) ? mock.Name.Substring(0, mock.Name.Length - suffix.Length) : null;
+                return name is null || mock.ContainingNamespace is not { IsGlobalNamespace: false } @namespace
+                    ? null
+                    : compilation.GetTypeByMetadataName($"{@namespace.ToDisplayString()}.{name}") is { IsStatic: true } type ? type : null;
+            }
+        }
+
+        return null;
     }
 
     private static void AnalyzeMatcher(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation)
@@ -146,7 +206,7 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
     private static bool IsMemberReceiver(ITypeSymbol? type)
         => type is INamedTypeSymbol named
             && new[] { named }.Concat(named.AllInterfaces).Any(static t => t.ContainingNamespace?.ToDisplayString() == "Doppelganger"
-                && t.Name is "IMockedMembers" or "IMockedExtensions" or "IStaticMembers" or "IStaticClassMembers" or "IHttpRequests" or "IPropertySetter" or "IIndexerSetter");
+                && t.Name is "IMockedMembers" or "IMockedExtensions" or "IMockedStatics" or "IMockedStaticClass" or "IMockedStaticExtensions" or "IMockedRequests" or "IPropertySetter" or "IIndexerSetter");
 
     private static bool IsFailedSetupOrVerify(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation)
     {

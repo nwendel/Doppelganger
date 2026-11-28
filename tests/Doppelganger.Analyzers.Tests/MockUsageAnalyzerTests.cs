@@ -2,6 +2,22 @@ namespace Doppelganger.Analyzers.Tests;
 
 public class MockUsageAnalyzerTests
 {
+    // Stand in for the setup members generated from referenced static extension members, which the BCL has none of
+    private const string _staticExtensions = """
+        internal static class StaticExtensionStandIns
+        {
+            extension(IMockedStaticExtensions<DateTime> e)
+            {
+                public ISetup<DateTime, Func<int, DateTime>, Action<int>, Func<int, Exception>> InDays(int days) => null!;
+            }
+
+            extension(IMockedStaticExtensions<System.IO.FileStaticMock.Members> e)
+            {
+                public IVoidSetup<Action<string>, Func<string, Exception>> Touch(string path) => null!;
+            }
+        }
+        """;
+
     [Theory]
     [InlineData("mock.Setup(b => b.Add(1, 2).Returns(3));")]
     [InlineData("mock.Setup(b => b.Add(1, Any<int>()).ReturnsUsing((a, b) => a + b));")]
@@ -89,6 +105,22 @@ public class MockUsageAnalyzerTests
         => Assert.Empty(await AnalyzerRunner.RunAsync(body));
 
     [Theory]
+    [InlineData("using var clock = new StaticMock<DateTime>(); clock.SetupExtension(e => e.InDays(Any<int>()).Returns(default));")]
+    [InlineData("using var clock = new StaticMock<DateTime>(); clock.VerifyExtension(e => e.InDays(1), Times.Once);")]
+    [InlineData("using var file = new System.IO.FileStaticMock(); file.SetupExtension(e => e.Touch(Any<string>()).Callback(path => { }));")]
+    [InlineData("using var file = new System.IO.FileStaticMock(); file.VerifyExtension(e => e.Touch(Any<string>(p => p.Length > 0)), Times.Once);")]
+    public async Task Analyze_StaticMockExtensions_ReportNothing(string body)
+        => Assert.Empty(await AnalyzerRunner.RunAsync(body, declarations: _staticExtensions));
+
+    [Theory]
+    [InlineData("using var clock = new StaticMock<DateTime>(); clock.SetupExtension(e => { return e.InDays(1).Returns(default); });", "DOPPEL001")]
+    [InlineData("using var file = new System.IO.FileStaticMock(); file.VerifyExtension(e => { return e.Touch(\"a\"); }, Times.Once);", "DOPPEL001")]
+    [InlineData("using var clock = new StaticMock<DateTime>(); clock.SetupExtension(e => e.InDays(1).Returns(Any<DateTime>()));", "DOPPEL002")]
+    [InlineData("using var file = new System.IO.FileStaticMock(); file.SetupExtension(e => e.Touch(System.IO.Path.Combine(Any<string>(), \"a\")));", "DOPPEL002")]
+    public async Task Analyze_StaticMockExtensionsMisused_AreReported(string body, string id)
+        => Assert.Equal([id], await AnalyzerRunner.RunAsync(body, declarations: _staticExtensions));
+
+    [Theory]
     [InlineData("using var file = new StaticMock<System.IO.File>();")]
     [InlineData("StaticMock<System.IO.File>? file = null;")]
     public async Task Analyze_StaticMockOfAStaticClass_PointsToItsMockClass(string body)
@@ -96,6 +128,23 @@ public class MockUsageAnalyzerTests
         Assert.Contains("CS0718", await AnalyzerRunner.CompileErrorsAsync(body));
         Assert.Equal(["DOPPEL003"], await AnalyzerRunner.RunWithErrorsAsync(body));
     }
+
+    [Theory]
+    [InlineData("using var list = new StaticMock<System.Collections.Generic.List<int>>();")]
+    [InlineData("StaticMock<System.Collections.Generic.Dictionary<string, int>>? map = null;")]
+    public async Task Analyze_StaticMockOfAGenericType_ReportsDoppel008(string body)
+        => Assert.Equal(["DOPPEL008"], await AnalyzerRunner.RunAsync(body));
+
+    [Theory]
+    [InlineData("using var console = new System.ConsoleStaticMock(); console.Verify(s => s.CancelKeyPress, Times.Once);")]
+    [InlineData("using var clock = new StaticMock<Clock>(); clock.Verify(s => s.Ticked, Times.Once);")]
+    [InlineData("using var clock = new StaticMock<Clock>(); clock.Setup(s => s.Ticked.Returns(null));")]
+    public async Task Analyze_StaticEventInStaticMockLambda_ReportsDoppel009(string body)
+        => Assert.Equal(["DOPPEL009"], await AnalyzerRunner.RunWithErrorsAsync(body, "public class Clock { public static event EventHandler? Ticked; public static DateTime Now => default; }"));
+
+    [Fact]
+    public async Task Analyze_StaticPropertyInStaticMockLambda_ReportsNothing()
+        => Assert.Empty(await AnalyzerRunner.RunAsync("using var clock = new StaticMock<Clock>(); clock.Verify(s => s.Now, Times.Once);", declarations: "public class Clock { public static event EventHandler? Ticked; public static DateTime Now => default; }"));
 
     [Fact]
     public async Task Analyze_StaticMockOfAValidTypeArgument_ReportsNothing()

@@ -23,8 +23,8 @@ http.VerifyNoOtherCalls();
 |---|---|
 | `HttpClientMock(MockBehavior behavior = Loose)` | Creates a mock. |
 | `HttpClient Instance` | The client to pass to the code under test. Its base address is `http://localhost/`. |
-| `void Setup(Func<IHttpRequests, ICompletedSetup> setup)` | Sets up the response to one request. |
-| `void Verify(Func<IHttpRequests, ICall> request, Times times)` | Checks how many times a request was sent. |
+| `void Setup(Func<IMockedRequests, ICompletedSetup> setup)` | Sets up the response to one request. |
+| `void Verify(Func<IMockedRequests, ICall> call, Times times)` | Checks how many times a request was sent. |
 | `void VerifyNoOtherCalls()` | Checks that every request was matched by an earlier `Verify`. |
 
 A loose mock answers requests without a setup with `404 Not Found`. A strict mock throws a `MockException`.

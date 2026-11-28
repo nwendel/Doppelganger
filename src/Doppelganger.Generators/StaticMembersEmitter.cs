@@ -5,11 +5,11 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Doppelganger.Generators;
 
-// Static members of StaticMock<T> types go on IStaticMembers<T> as C# 14 extension members; a static class's go on its
+// Static members of StaticMock<T> types go on IMockedStatics<T> as C# 14 extension members; a static class's go on its
 // generated mock class. Also emits the mock classes and the registration of statics named in lambdas.
 internal static class StaticMembersEmitter
 {
-    public const string ReceiverName = "Doppelganger.IStaticMembers<T>";
+    public const string ReceiverName = "Doppelganger.IMockedStatics<T>";
 
     private static readonly SymbolCache<ImmutableArray<ISymbol>> _supportedMembers = new();
 
@@ -58,8 +58,9 @@ internal static class StaticMembersEmitter
     }
 
     // The generated class isn't in the compilation the generator sees, so the lambda is unbound. Find the class by the
-    // (error) type name, e.g. FileStaticMock in new FileStaticMock().Setup(s => ...).
-    internal static INamedTypeSymbol? FindMockClass(SemanticModel model, ExpressionSyntax receiver, CancellationToken cancellationToken)
+    // (error) type name, e.g. FileStaticMock in new FileStaticMock().Setup(s => ...). With extension, the lambda is one
+    // of SetupExtension or VerifyExtension instead.
+    internal static INamedTypeSymbol? FindMockClass(SemanticModel model, ExpressionSyntax receiver, CancellationToken cancellationToken, bool extension = false)
     {
         if (receiver is not IdentifierNameSyntax identifier)
         {
@@ -74,7 +75,8 @@ internal static class StaticMembersEmitter
             _ => false,
         });
 
-        if (lambda?.Parent is not ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Setup" or "Verify" } call } } }
+        if (lambda?.Parent is not ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax call } } }
+            || (extension ? call.Name.Identifier.ValueText is not ("SetupExtension" or "VerifyExtension") : call.Name.Identifier.ValueText is not ("Setup" or "Verify"))
             || model.GetTypeInfo(call.Expression, cancellationToken).Type is not { TypeKind: TypeKind.Error } mock)
         {
             return null;

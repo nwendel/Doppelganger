@@ -2,7 +2,8 @@
 
 The public types, for looking up a signature. For how to use them, start with the [cheat sheet](cheat-sheet.md).
 
-Everything is in the `Doppelganger` namespace. Import the matchers with `using static Doppelganger.Arguments;`.
+Everything is in the `Doppelganger` namespace, except the generated static class mocks, which are in their static
+class's namespace. Import the matchers with `using static Doppelganger.Arguments;`.
 
 ## Mock&lt;T&gt;
 
@@ -43,8 +44,8 @@ What the `Setup` and `Verify` lambdas get. It has the members of `T`, with the s
 | Method that returns a value | `b.Add(1, 2)` | `ISetup<...>` |
 | Method that returns `Task<T>` or `ValueTask<T>` | `b.AddAsync(1, 2)` | `ISetup<...>`, set up with `T` |
 | Method that returns `void`, `Task` or `ValueTask` | `b.Clear()` | `IVoidSetup<...>` |
-| Property | `b.Name` | `IPropertySetup<TValue>` |
-| Indexer | `b.Indexer(key)` | `IIndexerSetup<...>` |
+| Property | `b.Name` | `IPropertySetup<TValue>`; a get-only property `ISetup<...>`, a set-only one `IPropertySetter<TValue>` |
+| Indexer | `b.Indexer(key)` | `IIndexerSetup<...>`; a get-only indexer `ISetup<...>`, a set-only one `IIndexerSetter<...>` |
 | Delegate | `b.Invoke(...)` | `ISetup<...>` or `IVoidSetup<...>` |
 
 ## IMockedExtensions&lt;T&gt;
@@ -52,6 +53,46 @@ What the `Setup` and `Verify` lambdas get. It has the members of `T`, with the s
 What the `SetupExtension` and `VerifyExtension` lambdas get, with Isolation: every extension method of the referenced
 assemblies that applies to `T`, with its signature after the receiver, set up like the members of `IMockedMembers<T>`.
 See [Isolation](isolation.md#extension-methods).
+
+## StaticMock&lt;T&gt;
+
+With Isolation: a mock of the statics of `T`, such as `DateTime`. See [Isolation](isolation.md#static-members).
+
+```csharp
+public sealed class StaticMock<T> : IDisposable
+```
+
+| Member | Description |
+|---|---|
+| `StaticMock(MockBehavior behavior = Loose)` | Creates a mock, active in the test or async flow that creates it. A generic `T` doesn't compile (`DOPPEL008`). |
+| `void Setup(Func<IMockedStatics<T>, ICompletedSetup> setup)` | Sets up one static. |
+| `void Verify(Func<IMockedStatics<T>, ICall> call, Times times)` | Checks how many times a static was called. |
+| `void SetupExtension(Func<IMockedStaticExtensions<T>, ICompletedSetup> setup)` | Sets up one static extension member declared for `T`. |
+| `void VerifyExtension(Func<IMockedStaticExtensions<T>, ICall> call, Times times)` | Checks how many times a static extension member declared for `T` was called. |
+| `void VerifyNoOtherCalls()` | Checks that every call to a static or static extension member this mock's lambdas name was matched by an earlier `Verify` or `VerifyExtension`. |
+| `void Dispose()` | Ends the mock: the statics run their real code again. |
+
+`IMockedStatics<T>` is what the `Setup` and `Verify` lambdas get: the statics of `T`, with the same signatures, set up
+like the members of `IMockedMembers<T>`. `IMockedStaticExtensions<T>` is what the `SetupExtension` and
+`VerifyExtension` lambdas get: the static extension members of the referenced assemblies declared for exactly `T`, such
+as those of an `extension(DateTime)` block, set up the same way. See
+[Isolation](isolation.md#static-extension-members).
+
+## Static class mocks
+
+With Isolation: a mock of the statics of a static class, which can't be a type argument. It is generated in the static
+class's namespace and named after it, such as `System.IO.FileStaticMock` for `File`, and has the same members as
+`StaticMock<T>`. The `Setup` and `Verify` lambdas get its nested `Members` class, the `SetupExtension` and
+`VerifyExtension` lambdas `IMockedStaticExtensions<FileStaticMock.Members>`, where `Members` stands for the static class.
+
+```csharp
+internal sealed partial class FileStaticMock : StaticClassMock<FileStaticMock.Members>
+```
+
+| Member | Description |
+|---|---|
+| `FileStaticMock(MockBehavior behavior = Loose)` | Creates a mock, active in the test or async flow that creates it. |
+| `Setup`, `Verify`, `SetupExtension`, `VerifyExtension`, `VerifyNoOtherCalls`, `Dispose` | As on `StaticMock<T>`. |
 
 ## IMockConstructors&lt;T&gt;
 
@@ -135,6 +176,8 @@ Thrown when a verification fails, when a strict mock gets a call without a setup
 | `ICall` | A call, which `Verify` accepts. |
 | `ICallbackSetup<...>`, `IResponseSetup<...>`, `IPropertySetter<...>`, `IIndexerSetter<...>` | Steps of the setups above. |
 | `IConstructorCall<T>` | A constructor call, which `New` returns. |
+| `IMockedStaticClass` | Implemented by the `Members` class of a generated static class mock. |
+| `StaticClassMock<TMembers>` | The base class of the generated static class mocks. |
 | `IFluentInterface` | Hides `Equals`, `GetHashCode`, `GetType` and `ToString` from IntelliSense. |
 
 For `HttpClientMock`, see [HttpClient](httpclient.md).

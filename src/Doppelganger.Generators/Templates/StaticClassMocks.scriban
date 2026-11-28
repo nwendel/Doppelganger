@@ -17,7 +17,7 @@
         }
 
         /// <summary>The statics of <see cref="{{ class.type }}"/> for Setup and Verify lambdas.</summary>
-        public sealed partial class Members : global::Doppelganger.IStaticClassMembers
+        public sealed partial class Members : global::Doppelganger.IMockedStaticClass
         {
             private readonly object __members;
 

@@ -28,12 +28,12 @@ internal static class ExtensionMembersEmitter
 
     public static readonly DiagnosticDescriptor AmbiguousExtension = new(
         id: "DOPPEL007",
-        title: "Extension method has no setup member as two have the same parameters",
+        title: "Extension member has no setup member as two have the same parameters",
         messageFormat: "{0} has no setup member: {1} each have a {0} with the same parameters for {2}; import the namespace of the one the code under test calls where SetupExtension or VerifyExtension is called",
         category: "Doppelganger",
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "Setup members are generated for the extension methods of every referenced assembly, whether a using brings them into scope or not. When two classes have an extension method with the same name and parameters for the same receiver type, the one in scope where the project calls SetupExtension or VerifyExtension for the mocked type is used; when neither or both are, neither gets a setup member.");
+        description: "Setup members are generated for the extension methods of every referenced assembly, and for a static mock the static extension members declared for its type, whether a using brings them into scope or not. When two classes have an extension member with the same name and parameters for the same receiver type, the one in scope where the project calls SetupExtension or VerifyExtension for the mocked type is used; when neither or both are, neither gets a setup member.");
 
     // Only with Doppelganger.Isolation, which has the receiver type
     public static bool IsEnabled(Compilation compilation) => compilation.GetTypeByMetadataName(_receiverMetadataName) is not null;

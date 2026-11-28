@@ -11,7 +11,9 @@ namespace Doppelganger.Generators;
 /// package, a class's constructors on <c>IMockConstructors&lt;T&gt;</c>. With the isolation package, also generates a
 /// mock class for every static class of the references, such as <c>System.IO.FileStaticMock</c>, and the setup members
 /// of those the project names, and for every type the project calls <c>SetupExtension</c> or <c>VerifyExtension</c> on,
-/// the setup members of the extension methods that apply to it on <c>IMockedExtensions&lt;T&gt;</c>.
+/// the setup members of the extension methods that apply to it on <c>IMockedExtensions&lt;T&gt;</c>, and for every type a
+/// static mock's <c>SetupExtension</c> or <c>VerifyExtension</c> is called for, the setup members of the static
+/// extension members declared for it on <c>IMockedStaticExtensions&lt;T&gt;</c>.
 /// </summary>
 [Generator]
 public sealed class MockMembersGenerator : IIncrementalGenerator
@@ -49,6 +51,18 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
     /// giving the extensions of its mocked type.
     /// </summary>
     public const string ExtensionUsesStep = "ExtensionUses";
+
+    /// <summary>
+    /// The tracking name of the step that renders the setup members of the static extension members declared for a type,
+    /// for a static mock's <c>SetupExtension</c> and <c>VerifyExtension</c>, once per source.
+    /// </summary>
+    public const string StaticExtensionMembersStep = "StaticExtensionMembers";
+
+    /// <summary>
+    /// The tracking name of the step that finds the calls of a static mock's <c>SetupExtension</c> and
+    /// <c>VerifyExtension</c>, each giving the static extension members of its mocked type.
+    /// </summary>
+    public const string StaticExtensionUsesStep = "StaticExtensionUses";
 
     private const string _mockName = "Doppelganger.Mock<T>";
     private const string _staticMockName = "Doppelganger.StaticMock<T>";
@@ -201,6 +215,53 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
         });
 
         context.RegisterSourceOutput(extensions.Combine(namedExtensions), static (context, input) => ExtensionMembersEmitter.ReportAmbiguities(context, input.Left, input.Right!));
+
+        // Static extension members for types the project calls a static mock's SetupExtension/VerifyExtension on, the
+        // same way: on use only, cached while references don't change, duplicates resolved by what's in scope
+        var staticExtensionUses = context.SyntaxProvider
+            .CreateSyntaxProvider(
+                predicate: static (node, _) => node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "SetupExtension" or "VerifyExtension" } },
+                transform: static (context, cancellationToken) => StaticExtensionMembersEmitter.GetUse(context, cancellationToken))
+            .Where(static u => u is not null)
+            .WithTrackingName(StaticExtensionUsesStep)
+            .Collect();
+
+        var staticExtensions = staticExtensionUses.Select(static (uses, _) => StaticExtensionMembersEmitter.Resolve(uses!));
+        var staticExtensionMembers = staticExtensions
+            .SelectMany(static (resolved, _) => resolved.Types.Items)
+            .Select(static (type, _) => type.Source.Render())
+            .WithTrackingName(StaticExtensionMembersStep)
+            .Collect();
+
+        context.RegisterSourceOutput(staticExtensionMembers, static (context, sources) =>
+        {
+            foreach (var source in sources)
+            {
+                context.AddSource(source.HintName, source.Text);
+            }
+        });
+
+        // Static extension members named in lambdas (e.Tomorrow), recorded from the mock's creation
+        var namedStaticExtensions = context.SyntaxProvider
+            .CreateSyntaxProvider(
+                predicate: static (node, _) => node is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax } && node.Ancestors().Any(static a => a is LambdaExpressionSyntax),
+                transform: static (context, cancellationToken) => StaticExtensionMembersEmitter.GetNamed(context, cancellationToken))
+            .Where(static n => n is not null)
+            .Collect();
+
+        var staticRegistration = staticExtensions
+            .Combine(namedStaticExtensions.Select(static (named, _) => new EquatableArray<StaticExtensionMembersEmitter.NamedStaticUse>([.. named.Select(static n => new StaticExtensionMembersEmitter.NamedStaticUse(n!.Key, n.Name)).Distinct()])))
+            .Select(static (input, _) => StaticExtensionMembersEmitter.EmitRegistration(input.Left, input.Right));
+
+        context.RegisterSourceOutput(staticRegistration, static (context, registration) =>
+        {
+            if (registration is not null)
+            {
+                context.AddSource(registration.HintName, registration.Text);
+            }
+        });
+
+        context.RegisterSourceOutput(staticExtensions.Combine(namedStaticExtensions), static (context, input) => StaticExtensionMembersEmitter.ReportAmbiguities(context, input.Left, input.Right!));
     }
 
     private static (string Type, string Name)? GetNamedStatic(GeneratorSyntaxContext context, CancellationToken cancellationToken)

@@ -3,7 +3,7 @@ using Doppelganger.Matching;
 namespace Doppelganger.Http;
 
 // The URL is a matcher when null, and the body when a matcher is left over
-internal sealed class HttpRequests : IHttpRequests
+internal sealed class HttpRequests : IMockedRequests
 {
     private readonly List<HttpSetup> _made = [];
 

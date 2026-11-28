@@ -8,7 +8,7 @@ namespace Doppelganger
     /// <summary>The static members of <see cref="Tests.Rates"/> for StaticMock Setup and Verify lambdas.</summary>
     internal static class Tests_RatesStaticMembers
     {
-        extension(global::Doppelganger.IStaticMembers<global::Tests.Rates> __members)
+        extension(global::Doppelganger.IMockedStatics<global::Tests.Rates> __members)
         {
             public global::Doppelganger.ISetup<decimal, global::System.Func<string, decimal>, global::System.Action<string>, global::System.Func<string, global::System.Exception>> Rate(string currency)
                 => global::Doppelganger.Generated.StaticMockSupport.Method<decimal, global::System.Func<string, decimal>, global::System.Action<string>, global::System.Func<string, global::System.Exception>>(__members, static () => { global::Tests.Rates.Rate(default(string)!); }, global::Doppelganger.Generated.ResultKind.Value, "Rates.Rate", global::Doppelganger.Generated.Slot.Value<string>(currency));

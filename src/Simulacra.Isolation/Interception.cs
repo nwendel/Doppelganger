@@ -2,19 +2,11 @@ using System.Reflection;
 
 namespace Simulacra.Isolation;
 
-/// <summary>
-/// Intercepts calls to static methods through the isolation profiler, which attaches itself at startup through the
-/// package's startup hook. Doppelganger.Isolation's StaticMock&lt;T&gt; is built on <see cref="Intercept"/>.
-/// </summary>
-/// <remarks>
-/// The <c>Replace</c> overloads, for constructors and single instances, are internal and used only by tests.
-/// </remarks>
-public static class Interception
+// Intercepts calls to static methods through the isolation profiler. Doppelganger.Isolation's static and extension
+// mocks are built on Intercept and InterceptFirstArgument; the Replace overloads are only used by tests.
+internal static class Interception
 {
-    /// <summary>
-    /// Gets why the isolation profiler is not active, or <see langword="null"/> when it is and calls can be intercepted.
-    /// Check it before intercepting, to report the reason in your own terms: <see cref="Intercept"/> throws with it.
-    /// </summary>
+    // Why the profiler isn't active, or null when it is. Intercept throws with it
     public static string? Failure => ProfilerBridge.Failure;
 
     // Only for this instance; other instances run the real method
@@ -47,24 +39,8 @@ public static class Interception
         return Add(method, new SimulacrumHooks.Replacement(null, new InterceptionScope(), (instance, arguments, _) => replacement(instance, arguments)));
     }
 
-    /// <summary>
-    /// Makes calls to the static <paramref name="method"/> run <paramref name="handler"/> where <paramref name="scope"/>
-    /// is active, until the returned handle is disposed. The handler can pass a call on to the handler
-    /// added before it, or to the real method.
-    /// </summary>
-    /// <param name="method">A static method or property accessor. The first interception of a method rewrites it.</param>
-    /// <param name="scope">
-    /// Which code is intercepted: calls made where it is active (see <see cref="InterceptionScope"/>). Create it in a test,
-    /// and the code the test runs and awaits is intercepted, while other tests running in parallel call the real method.
-    /// </param>
-    /// <param name="handler">
-    /// Runs instead of the method, with the call's arguments and a <c>next</c> function that passes the call on (with
-    /// the same or other arguments) to the handler added before it, or to the real method. Returns the method's result,
-    /// boxed, or <see langword="null"/> for a void method.
-    /// </param>
-    /// <returns>A handle that removes the handler when disposed.</returns>
-    /// <exception cref="ArgumentException"><paramref name="method"/> is not static.</exception>
-    /// <exception cref="InvalidOperationException">The profiler is not active (see <see cref="Failure"/>), or could not rewrite the method.</exception>
+    // Calls made where the scope is active run the handler until the handle is disposed. next passes a call on to the
+    // handler added before, or to the real method. The first interception of a method rewrites it.
     public static IDisposable Intercept(MethodInfo method, InterceptionScope scope, Func<object?[], Func<object?[], object?>, object?> handler)
     {
         ArgumentNullException.ThrowIfNull(method);
@@ -79,23 +55,9 @@ public static class Interception
         return Add(method, new SimulacrumHooks.Replacement(null, scope, (_, arguments, next) => handler(arguments, next)));
     }
 
-    /// <summary>
-    /// Makes calls to the static <paramref name="method"/> whose first argument <paramref name="firstArgument"/> accepts
-    /// run <paramref name="handler"/>, from any code, until the returned handle is disposed; every other call runs the real
-    /// method, without calling back into managed code beyond the check. Made for extension methods mocked for one
-    /// instance: the check is called on every call of the method in the process, so keep it cheap.
-    /// </summary>
-    /// <param name="method">
-    /// A static method whose first parameter is a reference type, other than a type parameter. A generic method is given
-    /// as an instantiation, such as <c>Enumerable.Any&lt;int&gt;</c>; its definition is rewritten once, for all instantiations,
-    /// and the real method runs as the instantiation given. A call of another instantiation with an accepted first argument
-    /// reaches the handler too, as the profiler can't tell instantiations apart.
-    /// </param>
-    /// <param name="firstArgument">Whether a call with this first argument, never <see langword="null"/>, is intercepted.</param>
-    /// <param name="handler">As for <see cref="Intercept"/>.</param>
-    /// <returns>A handle that removes the handler when disposed.</returns>
-    /// <exception cref="ArgumentException"><paramref name="method"/> is not static, or its first parameter does not take an object reference as it is.</exception>
-    /// <exception cref="InvalidOperationException">The profiler is not active (see <see cref="Failure"/>), or could not rewrite the method.</exception>
+    // For extension methods mocked for one instance: calls whose first argument passes the check run the handler, from
+    // any code. The check runs on every call of the method in the process, so keep it cheap. A generic method is given
+    // as an instantiation; its definition is rewritten for all of them, and the profiler can't tell them apart.
     public static IDisposable InterceptFirstArgument(MethodInfo method, Func<object, bool> firstArgument, Func<object?[], Func<object?[], object?>, object?> handler)
     {
         ArgumentNullException.ThrowIfNull(method);

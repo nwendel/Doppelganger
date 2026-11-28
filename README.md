@@ -25,9 +25,10 @@ calculator.VerifyNoOtherCalls();
 |---|---|
 | `Doppelganger` | Mocks of interfaces and delegates, and the virtual and abstract members of non-sealed classes. |
 | `Doppelganger.HttpClient` | Mocks of `HttpClient`, by request. |
-| `Doppelganger.Isolation` | Adds the non-virtual instance members of classes, and sealed classes. |
+| `Doppelganger.Isolation` | Adds the non-virtual instance members of classes, sealed classes, statics and extension methods. |
 
-All target .NET 10.
+All target .NET 10. Doppelganger is built on `Simulacra`, and Doppelganger.Isolation on `Simulacra.Isolation`, which
+come along as dependencies.
 
 ## Documentation
 
@@ -38,6 +39,6 @@ All target .NET 10.
 - [Parameter matching](docs/parameter-matching.md)
 - [Verify interactions](docs/verify.md)
 - [HttpClient](docs/httpclient.md)
-- [Isolation](docs/isolation.md): non-virtual members and sealed classes
+- [Isolation](docs/isolation.md): non-virtual members, sealed classes, statics and extension methods
 - [Diagnostics](docs/diagnostics.md)
 - [API reference](docs/api.md)

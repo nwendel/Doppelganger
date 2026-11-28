@@ -7,7 +7,8 @@ namespace Doppelganger.Generators;
 
 // Classic and C# 14 block extension members from accessible top-level, non-generic static classes in referenced
 // assemblies, with or without a using (the code under test calls them, not the test, so a using would look unused). The
-// project's own extensions aren't included.
+// project's own extensions aren't included. Static members of non-generic blocks are indexed apart, by the exact type
+// they're declared for, for static mocks (see GetStatic).
 //
 // Caching: each assembly is read once and indexed by receiver definition (e.g. IEnumerable<T>), kept as long as the
 // assembly symbol (see StaticClassMocks). Extensions of a receiver (e.g. IEnumerable<int>) are kept by name while the
@@ -23,6 +24,9 @@ internal static class ExtensionIndex
 
     // Receivers that only involve referenced types, by name
     private static readonly ConcurrentDictionary<string, Entry> _receivers = new(StringComparer.Ordinal);
+
+    // Referenced types with static extension members, by name
+    private static readonly ConcurrentDictionary<string, Entry> _staticTypes = new(StringComparer.Ordinal);
 
     public static ImmutableArray<TReceiver> Get<TReceiver>(INamedTypeSymbol mocked, Compilation compilation, Func<INamedTypeSymbol, IReadOnlyList<Extension>, Compilation, TReceiver?> create)
         where TReceiver : class
@@ -58,6 +62,92 @@ internal static class ExtensionIndex
         }
 
         return result.ToImmutable();
+    }
+
+    // The static extension members declared for exactly this type, for a static mock. Cached like Get. Referenced
+    // assemblies can't declare any for the project's own types.
+    public static TValue? GetStatic<TValue>(INamedTypeSymbol extended, Compilation compilation, Func<INamedTypeSymbol, IReadOnlyList<StaticExtension>, Compilation, TValue?> create)
+        where TValue : class
+    {
+        if (!IsFromReferences(extended, compilation.Assembly))
+        {
+            return create(extended, [], compilation);
+        }
+
+        var scope = _scopes.GetValue(compilation, static c => new Scope(c));
+        var key = GetKey(extended);
+        if (_staticTypes.TryGetValue(key, out var entry) && entry.Context.Equals(scope.Context))
+        {
+            return entry.Value as TValue;
+        }
+
+        var value = scope.StaticTypes.GetOrAdd(key, _ => create(extended, FindStatic(extended, compilation, scope), compilation));
+        _staticTypes[key] = new Entry(scope.Context, value);
+        return value as TValue;
+    }
+
+    // A member with the name and parameters of one of the type's own statics can't be called through the type: the own
+    // static wins. What's left with the same signature are duplicates for the caller to resolve.
+    private static List<StaticExtension> FindStatic(INamedTypeSymbol extended, Compilation compilation, Scope scope)
+    {
+        var key = GetKey(extended);
+        var found = new List<StaticExtension>();
+        foreach (var assembly in scope.Assemblies)
+        {
+            if (!scope.GetIndex(assembly).ByExtendedType.TryGetValue(key, out var candidates))
+            {
+                continue;
+            }
+
+            foreach (var candidate in candidates)
+            {
+                if (!SymbolEqualityComparer.Default.Equals(candidate.Extended, extended))
+                {
+                    continue;
+                }
+
+                var extension = candidate.Member switch
+                {
+                    IMethodSymbol method => new StaticExtension(candidate.Class, method, method.AssociatedExtensionImplementation, null, null),
+                    IPropertySymbol property => new StaticExtension(candidate.Class, property, null, Accessible(property.GetMethod, compilation), property.SetMethod is { IsInitOnly: false } setter ? Accessible(setter, compilation) : null),
+                    _ => null,
+                };
+
+                if (extension is not null && IsSupported(extension, compilation))
+                {
+                    found.Add(extension);
+                }
+            }
+        }
+
+        var own = new List<ISymbol>();
+        for (var type = extended; type is not null; type = type.BaseType)
+        {
+            own.AddRange(type.GetMembers().Where(m => m.IsStatic && m is not INamedTypeSymbol && compilation.IsSymbolAccessibleWithin(m, compilation.Assembly)));
+        }
+
+        return [.. found.Where(e => !own.Any(m => m.Name == e.Name && (e.IsProperty || m is not IMethodSymbol || (m is IMethodSymbol { MethodKind: MethodKind.Ordinary } method && SameParameters(method.Parameters, e.Parameters)))))];
+    }
+
+    // The accessor's implementation method, when the project can call it
+    private static IMethodSymbol? Accessible(IMethodSymbol? accessor, Compilation compilation)
+        => accessor?.AssociatedExtensionImplementation is { } implementation && compilation.IsSymbolAccessibleWithin(implementation, compilation.Assembly) ? implementation : null;
+
+    // Like a type's own statics (see StaticMembersEmitter.IsSupported), checked on the implementation methods
+    private static bool IsSupported(StaticExtension extension, Compilation compilation)
+    {
+        var member = extension.Member;
+        IMethodSymbol?[] implementations = [extension.Implementation, extension.Getter, extension.Setter];
+        if (extension.IsProperty ? extension.Getter is null && extension.Setter is null : extension.Implementation is not { } method || !compilation.IsSymbolAccessibleWithin(method, compilation.Assembly))
+        {
+            return false;
+        }
+
+        return implementations.OfType<IMethodSymbol>().All(static i => i.Parameters.Length < 16 && i.Parameters.All(static p => p.RefKind == RefKind.None) && SourceGeneration.Signatures.IsSupported(i))
+            && !StaticClassMocks.IsObsoleteError(member)
+            && !StaticClassMocks.IsHidden(member)
+            && !StaticClassMocks.HasExperimental(member)
+            && implementations.OfType<IMethodSymbol>().All(static i => !StaticClassMocks.IsObsoleteError(i) && !StaticClassMocks.IsHidden(i) && !StaticClassMocks.HasExperimental(i));
     }
 
     // C# prefers the fewest type parameters among same-signature extensions, so only those are kept. Ones matching a
@@ -250,6 +340,23 @@ internal static class ExtensionIndex
         public string Signature => string.Join(",", Parameters.Select(static p => p.Type.ToDisplayString()));
     }
 
+    // A static method with its implementation, or a static property with the implementations of its accessors that
+    // the project can call
+    internal sealed record StaticExtension(INamedTypeSymbol Class, ISymbol Member, IMethodSymbol? Implementation, IMethodSymbol? Getter, IMethodSymbol? Setter)
+    {
+        public string Name => Member.Name;
+
+        public bool IsProperty => Member is IPropertySymbol;
+
+        public ImmutableArray<IParameterSymbol> Parameters => Implementation?.Parameters ?? [];
+
+        // Tells overloads apart
+        public string Signature => string.Join(",", Parameters.Select(static p => p.Type.ToDisplayString()));
+    }
+
+    // A static member of a non-generic block, for the type it extends
+    private sealed record StaticCandidate(INamedTypeSymbol Class, ISymbol Member, INamedTypeSymbol Extended);
+
     // Before matching a receiver
     private sealed record Candidate(INamedTypeSymbol Class, ISymbol Member, IMethodSymbol Implementation, INamedTypeSymbol Receiver, ImmutableArray<ITypeParameterSymbol> TypeParameters);
 
@@ -292,6 +399,8 @@ internal static class ExtensionIndex
 
         public ConcurrentDictionary<string, object?> Receivers { get; } = new(StringComparer.Ordinal);
 
+        public ConcurrentDictionary<string, object?> StaticTypes { get; } = new(StringComparer.Ordinal);
+
         // Only depends on the compilation when it can see the assembly's internals
         public AssemblyExtensions GetIndex(IAssemblySymbol assembly)
             => assembly.GivesAccessTo(_compilation.Assembly)
@@ -299,21 +408,23 @@ internal static class ExtensionIndex
                 : _assemblies.GetValue(assembly, a => AssemblyExtensions.Read(a, _compilation, internals: false));
     }
 
-    // By receiver definition
-    private sealed class AssemblyExtensions(Dictionary<string, List<Candidate>> byReceiver)
+    // Instance members by receiver definition, static members by the exact type they're declared for
+    private sealed class AssemblyExtensions(Dictionary<string, List<Candidate>> byReceiver, Dictionary<string, List<StaticCandidate>> byExtendedType)
     {
         public Dictionary<string, List<Candidate>> ByReceiver { get; } = byReceiver;
+
+        public Dictionary<string, List<StaticCandidate>> ByExtendedType { get; } = byExtendedType;
 
         public static AssemblyExtensions Read(IAssemblySymbol assembly, Compilation compilation, bool internals)
         {
             var byReceiver = new Dictionary<string, List<Candidate>>(StringComparer.Ordinal);
-            void Add(Candidate candidate)
+            var byExtendedType = new Dictionary<string, List<StaticCandidate>>(StringComparer.Ordinal);
+            void Add<TCandidate>(Dictionary<string, List<TCandidate>> index, string key, TCandidate candidate)
             {
-                var key = GetKey(candidate.Receiver);
-                if (!byReceiver.TryGetValue(key, out var list))
+                if (!index.TryGetValue(key, out var list))
                 {
                     list = [];
-                    byReceiver.Add(key, list);
+                    index.Add(key, list);
                 }
 
                 list.Add(candidate);
@@ -344,16 +455,16 @@ internal static class ExtensionIndex
                         continue;
                     }
 
-                    ReadClass(type, IsVisible, Add);
+                    ReadClass(type, IsVisible, c => Add(byReceiver, GetKey(c.Receiver), c), c => Add(byExtendedType, GetKey(c.Extended), c));
                 }
             }
 
-            return new AssemblyExtensions(byReceiver);
+            return new AssemblyExtensions(byReceiver, byExtendedType);
         }
 
         // Type parameters, value types and arrays never unify with a mocked type (always a class, interface or
-        // delegate)
-        private static void ReadClass(INamedTypeSymbol type, Func<ISymbol, bool> isVisible, Action<Candidate> add)
+        // delegate). Static members go to their own index, by exact type: any named type, value types too.
+        private static void ReadClass(INamedTypeSymbol type, Func<ISymbol, bool> isVisible, Action<Candidate> add, Action<StaticCandidate> addStatic)
         {
             // Metadata also shows block members' implementations as classic extension methods
             var implementations = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
@@ -361,6 +472,18 @@ internal static class ExtensionIndex
             {
                 foreach (var member in block.GetMembers())
                 {
+                    if (member.IsStatic)
+                    {
+                        if (block is { IsGenericType: false, ExtensionParameter.Type: INamedTypeSymbol { IsGenericType: false, ContainingType: null or { IsGenericType: false } } extended }
+                            && member is IMethodSymbol { MethodKind: MethodKind.Ordinary, IsGenericMethod: false } or IPropertySymbol { IsIndexer: false }
+                            && isVisible(member))
+                        {
+                            addStatic(new StaticCandidate(type, member, extended));
+                        }
+
+                        continue;
+                    }
+
                     if (GetImplementation(member) is not { } implementation)
                     {
                         continue;

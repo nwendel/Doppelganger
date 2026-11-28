@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using Doppelganger.Generated;
 using Doppelganger.Setups;
 
 namespace Doppelganger;
@@ -16,7 +15,7 @@ namespace Doppelganger;
 /// <c>Verify</c>.
 /// </remarks>
 public abstract class StaticClassMock<TMembers> : IDisposable
-    where TMembers : IStaticClassMembers
+    where TMembers : IMockedStaticClass
 {
     private readonly Type _type;
     private readonly Func<object, TMembers> _members;
@@ -37,10 +36,7 @@ public abstract class StaticClassMock<TMembers> : IDisposable
         _engine = new StaticMockEngine(behavior, GetType().Name);
         try
         {
-            foreach (var name in StaticMockSupport.GetRegistered(type))
-            {
-                _engine.Intercept(StaticMockEngine.FindMembers(type, name), named: false);
-            }
+            _engine.InterceptRegistered(type);
         }
         catch
         {
@@ -73,8 +69,37 @@ public abstract class StaticClassMock<TMembers> : IDisposable
     }
 
     /// <summary>
-    /// Verifies that every call to a static this mock's own <c>Setup</c> and <c>Verify</c> lambdas named was matched by
-    /// an earlier <c>Verify</c>. Calls to other statics are not counted.
+    /// Sets up one static extension member declared for the mocked class, such as
+    /// <c>SetupExtension(e =&gt; e.ReadAllJson(Any&lt;string&gt;()).Returns("{}"))</c> for a C# 14 <c>extension(File)</c>
+    /// block's <c>static string ReadAllJson(string path)</c>. It behaves like the class's own statics: real code until
+    /// its first setup, then taken over. The lambda must return a complete setup, and the latest setup that matches a
+    /// call wins.
+    /// </summary>
+    /// <remarks>
+    /// A static class can't be a type argument, so the lambda's members are typed by <typeparamref name="TMembers"/>,
+    /// which stands for the mocked class.
+    /// </remarks>
+    public void SetupExtension(Func<IMockedStaticExtensions<TMembers>, ICompletedSetup> setup)
+    {
+        ArgumentNullException.ThrowIfNull(setup);
+        var extensions = CreateExtensions(nameof(SetupExtension));
+        _engine.Core.AddSetup(extensions.Single(StaticMockEngine.Run(setup, extensions, nameof(SetupExtension)), nameof(SetupExtension)).CreateSetup());
+    }
+
+    /// <summary>
+    /// Verifies that a static extension member declared for the mocked class was called the expected number of times in
+    /// this mock's flow, such as <c>VerifyExtension(e =&gt; e.ReadAllJson("a.json"), Times.Once)</c>.
+    /// </summary>
+    public void VerifyExtension(Func<IMockedStaticExtensions<TMembers>, ICall> call, Times times)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        var extensions = CreateExtensions(nameof(VerifyExtension));
+        _engine.Core.Verify(extensions.Single(StaticMockEngine.Run(call, extensions, nameof(VerifyExtension)), nameof(VerifyExtension)).Matcher, times);
+    }
+
+    /// <summary>
+    /// Verifies that every call to a static, or static extension member, this mock's own lambdas named was matched by an
+    /// earlier <c>Verify</c> or <c>VerifyExtension</c>. Calls to other statics are not counted.
     /// </summary>
     public void VerifyNoOtherCalls() => _engine.VerifyNoOtherCalls();
 
@@ -113,7 +138,13 @@ public abstract class StaticClassMock<TMembers> : IDisposable
     private (StaticMembers State, TMembers Members) CreateMembers(string method)
     {
         _engine.CheckActive(method);
-        var state = new StaticMembers(_engine.Core, _engine.Target, name => _engine.Intercept(StaticMockEngine.FindMembers(_type, name), named: true));
+        var state = new StaticMembers(_engine, _type);
         return (state, _members(state));
+    }
+
+    private StaticExtensions<TMembers> CreateExtensions(string method)
+    {
+        _engine.CheckActive(method);
+        return new StaticExtensions<TMembers>(_engine, _type);
     }
 }

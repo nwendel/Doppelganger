@@ -42,7 +42,7 @@ public sealed class HttpClientMock
     /// <c>Setup(r => r.Get("users/1").Returns(HttpStatusCode.OK, user))</c>. Every request needs a response:
     /// <c>Returns</c>, <c>ReturnsUsing</c>, <c>Throws</c> or <c>ThrowsUsing</c>. The latest setup that matches a request wins.
     /// </summary>
-    public void Setup(Func<IHttpRequests, ICompletedSetup> setup)
+    public void Setup(Func<IMockedRequests, ICompletedSetup> setup)
     {
         ArgumentNullException.ThrowIfNull(setup);
         _core.AddSetup(Run(setup, nameof(Setup)));
@@ -52,11 +52,11 @@ public sealed class HttpClientMock
     /// Verifies that a request was sent the expected number of times, such as
     /// <c>Verify(r => r.Post("users", Any&lt;CreateUser&gt;()), Times.Once)</c>.
     /// </summary>
-    public void Verify(Func<IHttpRequests, ICall> request, Times times)
+    public void Verify(Func<IMockedRequests, ICall> call, Times times)
     {
-        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(call);
         ArgumentNullException.ThrowIfNull(times);
-        _core.Verify(Run(request, nameof(Verify)).Matcher, times);
+        _core.Verify(Run(call, nameof(Verify)).Matcher, times);
     }
 
     /// <summary>
@@ -65,7 +65,7 @@ public sealed class HttpClientMock
     public void VerifyNoOtherCalls() => _core.VerifyNoOtherCalls();
 
     // The lambda must make exactly one request
-    private static HttpSetup Run<TResult>(Func<IHttpRequests, TResult> lambda, string method)
+    private static HttpSetup Run<TResult>(Func<IMockedRequests, TResult> lambda, string method)
     {
         var requests = new HttpRequests();
         MatcherCapture.Clear();

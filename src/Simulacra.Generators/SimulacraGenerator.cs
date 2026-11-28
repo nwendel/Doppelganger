@@ -79,7 +79,7 @@ public sealed class SimulacraGenerator : IIncrementalGenerator
         var inaccessible = interfaces.FirstOrDefault(t => !context.SemanticModel.Compilation.IsSymbolAccessibleWithin(t, context.SemanticModel.Compilation.Assembly));
         if (inaccessible is not null)
         {
-            var diagnostic = new DiagnosticInfo(SimulacraDiagnostics.InaccessibleInterface, location, new[] { inaccessible.ToDisplayString() }.ToEquatableArray());
+            var diagnostic = new DiagnosticInfo(SimulacraDiagnostics.InaccessibleType, location, new[] { inaccessible.ToDisplayString() }.ToEquatableArray());
             return new SimulacrumModel(key, nameParts, typeOfs, null, new[] { diagnostic }.ToEquatableArray());
         }
 

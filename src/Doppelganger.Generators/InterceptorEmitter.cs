@@ -34,7 +34,12 @@ internal static class InterceptorEmitter
         if (model.GetTypeInfo(access.Expression, cancellationToken).Type is INamedTypeSymbol { TypeArguments: [INamedTypeSymbol staticType] } staticReceiver
             && staticReceiver.OriginalDefinition.ToDisplayString() == StaticMembersEmitter.ReceiverName)
         {
-            return GetStaticInterceptor(model, invocation, access, staticType, $"global::Doppelganger.IStaticMembers<{staticType.ToDisplayString(_format)}>", cancellationToken);
+            return GetStaticInterceptor(model, invocation, access, staticType, $"global::Doppelganger.IMockedStatics<{staticType.ToDisplayString(_format)}>", cancellationToken);
+        }
+
+        if (StaticExtensionMembersEmitter.FindReceiver(model, access.Expression, cancellationToken) is { } staticExtensions)
+        {
+            return GetStaticExtensionInterceptor(model, invocation, access, staticExtensions.Extended, $"global::Doppelganger.IMockedStaticExtensions<{staticExtensions.Receiver}>", cancellationToken);
         }
 
         if (model.GetTypeInfo(access.Expression, cancellationToken).Type is not INamedTypeSymbol { TypeArguments: [INamedTypeSymbol { TypeKind: TypeKind.Interface or TypeKind.Delegate or TypeKind.Class } mocked] } receiver
@@ -129,6 +134,47 @@ internal static class InterceptorEmitter
         var arguments = string.Join(", ", method.Parameters.Select(static p => Escape(p.Name)));
         var signature = $"{setupType} {{0}}(this {receiver} __members{declarations})";
         return new InterceptorModel(location.GetInterceptsLocationAttributeSyntax(), signature, $"__members.{Escape(method.Name)}({arguments})", positions);
+    }
+
+    // Bound as a call of the implementation on each class that declares a static extension of that name for the type:
+    // without a using, the call on the type itself wouldn't bind
+    private static InterceptorModel? GetStaticExtensionInterceptor(SemanticModel model, InvocationExpressionSyntax invocation, MemberAccessExpressionSyntax access, INamedTypeSymbol extended, string receiver, CancellationToken cancellationToken)
+    {
+        var name = access.Name.Identifier.ValueText;
+        if (model.GetSymbolInfo(invocation, cancellationToken).Symbol is not null
+            || StaticExtensionMembersEmitter.GetSet(extended, model.Compilation) is not { } set)
+        {
+            return null;
+        }
+
+        var entries = set.Entries.Concat(set.Duplicates.SelectMany(static g => g.Candidates)).Where(e => !e.IsProperty && e.Name == name).ToList();
+        var found = new List<(StaticExtensionMembersEmitter.StaticEntry Entry, IMethodSymbol Method)>();
+        foreach (var declaring in entries.Select(static e => e.QualifiedClass).Distinct(StringComparer.Ordinal))
+        {
+            var expression = SyntaxFactory.InvocationExpression(
+                SyntaxFactory.MemberAccessExpression(SyntaxKind.SimpleMemberAccessExpression, SyntaxFactory.ParseExpression(declaring), access.Name),
+                invocation.ArgumentList);
+            if (model.GetSpeculativeSymbolInfo(invocation.SpanStart, expression, SpeculativeBindingOption.BindAsExpression).Symbol is IMethodSymbol { IsStatic: true, MethodKind: MethodKind.Ordinary } method
+                && entries.FirstOrDefault(e => e.QualifiedClass == declaring && e.Signature == string.Join(",", method.Parameters.Select(static p => p.Type.ToDisplayString()))) is { } entry)
+            {
+                found.Add((entry, method));
+            }
+        }
+
+        // Duplicates bind alike; overloads that bind in different classes would be ambiguous
+        if (found.Count == 0
+            || found.Select(static f => f.Entry.SetupType).Distinct(StringComparer.Ordinal).Count() != 1
+            || model.GetInterceptableLocation(invocation, cancellationToken) is not { } location
+            || GetMatcherPositions(model, invocation, found[0].Method.Parameters, cancellationToken) is not { } positions)
+        {
+            return null;
+        }
+
+        var parameters = found[0].Method.Parameters;
+        var declarations = string.Concat(parameters.Select(static p => $", {(p.IsParams ? "params " : string.Empty)}{p.Type.ToDisplayString(_format)} {Escape(p.Name)}"));
+        var arguments = string.Join(", ", parameters.Select(static p => Escape(p.Name)));
+        var signature = $"{found[0].Entry.SetupType} {{0}}(this {receiver} __members{declarations})";
+        return new InterceptorModel(location.GetInterceptsLocationAttributeSyntax(), signature, $"__members.{Escape(name)}({arguments})", positions);
     }
 
     public static string Emit(IEnumerable<InterceptorModel> interceptors)

@@ -41,9 +41,9 @@ internal static class AnalyzerRunner
     /// <summary>
     /// Like <see cref="RunAsync"/>, for code that does not compile: returns the IDs of the analyzer diagnostics only.
     /// </summary>
-    public static async Task<string[]> RunWithErrorsAsync(string body)
+    public static async Task<string[]> RunWithErrorsAsync(string body, string declarations = "")
     {
-        var diagnostics = await Compile(body, string.Empty)
+        var diagnostics = await Compile(body, string.Empty, declarations)
             .WithAnalyzers([new MockUsageAnalyzer(), new StaticMockDisposeAnalyzer()])
             .GetAnalyzerDiagnosticsAsync()
             .ConfigureAwait(false);

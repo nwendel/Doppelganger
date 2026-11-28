@@ -41,7 +41,7 @@ end
     /// <summary>The static members of <see cref="{{ type_name }}"/> for StaticMock Setup and Verify lambdas.</summary>
     internal static class {{ class_name }}
     {
-        extension(global::Doppelganger.IStaticMembers<{{ type }}> __members)
+        extension(global::Doppelganger.IMockedStatics<{{ type }}> __members)
         {
 {{~ end ~}}
 {{~ for member in members ~}}

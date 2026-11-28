@@ -63,7 +63,24 @@ internal static class Formatting
             return $"{owner}.{method.Name[4..]}";
         }
 
-        if (Accessors.FindProperty(method) is { } property)
+        var property = Accessors.FindProperty(method);
+
+        // The accessors of a C# 14 static extension property compile to methods of the declaring static class, which
+        // has no property of that name: DateTimeExtensions.Tomorrow for get_Tomorrow
+        if (property is null && method is { IsStatic: true, DeclaringType: { IsAbstract: true, IsSealed: true } })
+        {
+            if (method.Name.StartsWith("get_", StringComparison.Ordinal) && arguments.Count == 0)
+            {
+                return $"{owner}.{method.Name[4..]}";
+            }
+
+            if (method.Name.StartsWith("set_", StringComparison.Ordinal) && arguments.Count == 1)
+            {
+                return $"{owner}.{method.Name[4..]} = {arguments[0]}";
+            }
+        }
+
+        if (property is not null)
         {
             var isSetter = Accessors.IsSameMethod(property.SetMethod, method);
             var indexCount = isSetter ? arguments.Count - 1 : arguments.Count;

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Reflection;
+using Doppelganger.Generated;
 using Doppelganger.Matching;
 using Doppelganger.Setups;
 using Simulacra;
@@ -101,6 +102,18 @@ internal sealed class StaticMockEngine : IDisposable
                 ? $"{_name}.{method} was called outside the test that created the mock ({test}), where the mock isn't active."
                 : $"{_name}.{method} was called from another async flow than the one that created the mock, where the mock isn't active. Create the mock in the test method, or in code that runs in its flow.");
         }
+    }
+
+    // What the test project's lambdas name for the type, recorded from the mock's creation: its own statics by name,
+    // and the implementations of its static extension members, which are on their declaring classes
+    public void InterceptRegistered(Type type)
+    {
+        foreach (var name in StaticMockSupport.GetRegistered(type))
+        {
+            Intercept(FindMembers(type, name), named: false);
+        }
+
+        Intercept(StaticMockSupport.GetRegisteredExtensions(type).Where(CanIntercept), named: false);
     }
 
     // named: statics this mock's own lambdas name, which VerifyNoOtherCalls covers

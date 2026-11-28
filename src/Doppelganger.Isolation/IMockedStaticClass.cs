@@ -7,6 +7,6 @@ namespace Doppelganger;
 /// receive. Lets the analyzer recognize them.
 /// </summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
-public interface IStaticClassMembers : IFluentInterface
+public interface IMockedStaticClass : IFluentInterface
 {
 }

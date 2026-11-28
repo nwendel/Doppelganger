@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using Doppelganger.Generated;
 using Doppelganger.Matching;
 using Doppelganger.Setups;
 
@@ -33,10 +32,7 @@ public sealed class StaticMock<T> : IDisposable
         _engine = new StaticMockEngine(behavior, ToString());
         try
         {
-            foreach (var name in StaticMockSupport.GetRegistered(typeof(T)))
-            {
-                _engine.Intercept(StaticMockEngine.FindMembers(typeof(T), name), named: false);
-            }
+            _engine.InterceptRegistered(typeof(T));
         }
         catch
         {
@@ -50,7 +46,7 @@ public sealed class StaticMock<T> : IDisposable
     /// setup: members that return a value need <c>Returns</c>, <c>ReturnsUsing</c> or <c>Throws</c>. The latest setup
     /// that matches a call wins.
     /// </summary>
-    public void Setup(Func<IStaticMembers<T>, ICompletedSetup> setup)
+    public void Setup(Func<IMockedStatics<T>, ICompletedSetup> setup)
     {
         ArgumentNullException.ThrowIfNull(setup);
         var members = CreateMembers(nameof(Setup));
@@ -61,7 +57,7 @@ public sealed class StaticMock<T> : IDisposable
     /// Verifies that a static was called the expected number of times in this mock's flow, such as
     /// <c>Verify(s =&gt; s.Now, Times.Once)</c>. Setters are verified with <c>s =&gt; s.Name.Set("a")</c>.
     /// </summary>
-    public void Verify(Func<IStaticMembers<T>, ICall> call, Times times)
+    public void Verify(Func<IMockedStatics<T>, ICall> call, Times times)
     {
         ArgumentNullException.ThrowIfNull(call);
         var members = CreateMembers(nameof(Verify));
@@ -69,8 +65,32 @@ public sealed class StaticMock<T> : IDisposable
     }
 
     /// <summary>
-    /// Verifies that every call to a static this mock's own <c>Setup</c> and <c>Verify</c> lambdas named was matched by
-    /// an earlier <c>Verify</c>. Calls to other statics are not counted.
+    /// Sets up one static extension member declared for <typeparamref name="T"/>, such as
+    /// <c>SetupExtension(e =&gt; e.Tomorrow.Returns(tomorrow))</c> for a C# 14 <c>extension(DateTime)</c> block's
+    /// <c>static DateTime Tomorrow</c>. It behaves like the type's own statics: real code until its first setup, then
+    /// taken over. The lambda must return a complete setup, and the latest setup that matches a call wins.
+    /// </summary>
+    public void SetupExtension(Func<IMockedStaticExtensions<T>, ICompletedSetup> setup)
+    {
+        ArgumentNullException.ThrowIfNull(setup);
+        var extensions = CreateExtensions(nameof(SetupExtension));
+        _engine.Core.AddSetup(extensions.Single(StaticMockEngine.Run(setup, extensions, nameof(SetupExtension)), nameof(SetupExtension)).CreateSetup());
+    }
+
+    /// <summary>
+    /// Verifies that a static extension member declared for <typeparamref name="T"/> was called the expected number of
+    /// times in this mock's flow, such as <c>VerifyExtension(e =&gt; e.Tomorrow, Times.Once)</c>.
+    /// </summary>
+    public void VerifyExtension(Func<IMockedStaticExtensions<T>, ICall> call, Times times)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        var extensions = CreateExtensions(nameof(VerifyExtension));
+        _engine.Core.Verify(extensions.Single(StaticMockEngine.Run(call, extensions, nameof(VerifyExtension)), nameof(VerifyExtension)).Matcher, times);
+    }
+
+    /// <summary>
+    /// Verifies that every call to a static, or static extension member, this mock's own lambdas named was matched by an
+    /// earlier <c>Verify</c> or <c>VerifyExtension</c>. Calls to other statics are not counted.
     /// </summary>
     public void VerifyNoOtherCalls() => _engine.VerifyNoOtherCalls();
 
@@ -94,6 +114,12 @@ public sealed class StaticMock<T> : IDisposable
     private StaticMembers<T> CreateMembers(string method)
     {
         _engine.CheckActive(method);
-        return new StaticMembers<T>(_engine.Core, _engine.Target, name => _engine.Intercept(StaticMockEngine.FindMembers(typeof(T), name), named: true));
+        return new StaticMembers<T>(_engine, typeof(T));
+    }
+
+    private StaticExtensions<T> CreateExtensions(string method)
+    {
+        _engine.CheckActive(method);
+        return new StaticExtensions<T>(_engine, typeof(T));
     }
 }
