@@ -48,15 +48,15 @@ public class StaticExtensionMockTests
     }
 
     [Fact]
-    public void VerifyExtension_BeforeAnySetup_RunsRealCodeAndIsRecorded()
+    public void VerifyExtension_StaticExtensionThatRanItsRealCode_Throws()
     {
         var planner = new Planner(_folder);
         using var file = new FileStaticMock();
 
         Assert.Throws<DirectoryNotFoundException>(() => planner.Load("a.json"));
 
-        // Named by this test's VerifyExtension and others: the mock recorded it from its creation
-        file.VerifyExtension(e => e.ReadAllJson(InFolder("a.json")), Times.Once);
+        var exception = Assert.Throws<MockException>(() => file.VerifyExtension(e => e.ReadAllJson(InFolder("a.json")), Times.Once));
+        Assert.Contains("ran its real code once", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -96,7 +96,7 @@ public class StaticExtensionMockTests
 
         // The other overload has no setup, so it runs its real code
         Assert.Throws<InvalidOperationException>(() => planner.Inverse("USD", "SEK"));
-        rates.VerifyExtension(e => e.Inverse(Any<string>(), Any<string>()), Times.Once);
+        Assert.Throws<MockException>(() => rates.VerifyExtension(e => e.Inverse(Any<string>(), Any<string>()), Times.Once));
         rates.VerifyExtension(e => e.Inverse("SEK"), Times.Never);
     }
 

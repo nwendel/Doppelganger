@@ -23,6 +23,10 @@ internal sealed class StaticMockEngine : IDisposable
     [ThreadStatic]
     private static bool _handling;
 
+    // Set while a Setup or Verify lambda runs
+    [ThreadStatic]
+    private static int _lambdas;
+
     // The mock created last decides
     private readonly long _id = Interlocked.Increment(ref _created);
     private readonly string _name;
@@ -72,6 +76,7 @@ internal sealed class StaticMockEngine : IDisposable
     public static TResult Run<TMembers, TResult>(Func<TMembers, TResult> lambda, TMembers members, string method)
     {
         MatcherCapture.Clear();
+        _lambdas++;
         try
         {
             var result = lambda(members);
@@ -84,6 +89,7 @@ internal sealed class StaticMockEngine : IDisposable
         }
         finally
         {
+            _lambdas--;
             MatcherCapture.Clear();
         }
     }
@@ -232,11 +238,18 @@ internal sealed class StaticMockEngine : IDisposable
             }
 
             var responder = Array.Find(mocks, m => m.Core.HasMatchingSetup(invocation)) ?? Array.Find(mocks, m => m.Core.HasSetupFor(method));
+            // A lambda's own code that reads a static without a setup, such as Returns(DateTime.Now.AddHours(1)), isn't
+            // a call of the code under test
+            if (responder is null && _lambdas > 0)
+            {
+                return (null, true);
+            }
+
             foreach (var mock in mocks)
             {
                 if (mock != responder)
                 {
-                    mock.Core.AddCall(invocation);
+                    mock.Core.AddCall(invocation, ranRealCode: responder is null);
                 }
             }
 

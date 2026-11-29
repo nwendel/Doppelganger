@@ -45,9 +45,13 @@ public sealed class StaticMockInATestSpanTests
     }
 
     [Fact]
-    public Task StaticMock_OutsideATestSpan_IsActiveOnlyInItsAsyncFlow()
+    public Task StaticMock_OutsideAnyTest_IsActiveOnlyInItsAsyncFlow()
     {
-        return Task.Run(CreateAndCheckAsync, TestContext.Current.CancellationToken);
+        // Without the test's ExecutionContext, neither a span nor xUnit tells which test is running
+        using (ExecutionContext.SuppressFlow())
+        {
+            return Task.Run(CreateAndCheckAsync, CancellationToken.None);
+        }
 
         static async Task CreateAndCheckAsync()
         {

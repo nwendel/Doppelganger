@@ -55,7 +55,7 @@ A static mock replaces statics for its whole async flow until it is disposed, so
 | Rule | Severity | Description |
 |---|---|---|
 | `DOPPEL005` | Warning | A `StaticMock<T>` or generated static class mock isn't created with `using`, isn't disposed in the method that keeps it in a local, or is stored in a field of a class that isn't disposable. A mock passed on or returned isn't reported. |
-| `DOPPEL006` | Warning | A static mock is created in an `async` method, such as an async `InitializeAsync`, and kept in a field or returned. It is only active until that method returns; create it in the test or the test class constructor. |
+| `DOPPEL006` | Warning | A static mock is created in an `async` method, such as an async `InitializeAsync`, and kept in a field or returned. Unless the test framework tells which test is running (xUnit v3, or MSTest with the platform's diagnostics), it is only active until that method returns; create it in the test or the test class constructor. |
 
 ```csharp
 var clock = new StaticMock<DateTime>();          // DOPPEL005

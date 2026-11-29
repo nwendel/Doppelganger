@@ -59,17 +59,17 @@ classes, such as test data helpers, get none either. The mock class is in the st
 the test project uses it. Nested and generic static classes get no mock class yet.
 `StaticMock<File>` doesn't compile and points to `FileStaticMock` (`DOPPEL003`).
 
-- A static mock is active in the async flow that created it, until it is disposed: in the test, and in awaits and
-  `Task.Run` started from it, but not in other tests running in parallel. Always dispose it, usually with `using`
-  (`DOPPEL005`).
-- A static is taken over once it has a setup. Statics without one run their real code, and `Verify` still counts them.
+- A static mock is active in the test that created it, until it is disposed: in the test, and in awaits and
+  `Task.Run` started from it, but not in other tests running in parallel (see
+  [Scoped to the test](#scoped-to-the-test)). Always dispose it, usually with `using` (`DOPPEL005`).
+- A static is taken over once it has a setup. Statics without one run their real code. `Verify` throws for a call
+  that ran its real code: there is no mocked call to verify, so set the static up before it is called.
 - `VerifyNoOtherCalls` covers the statics the mock's own `Setup` and `Verify` lambdas name. Calls to other statics
   aren't counted.
 - With several mocks of the same static active, the one created last that has a matching setup answers.
-- Create a static mock in the test, or in the test class constructor (tested with xUnit v3). Don't create it in an
-  `async` method such as an async `InitializeAsync`: the mock is only active until that method returns
-  (`DOPPEL006`). An `InitializeAsync` that isn't `async` is fine. With MSTest and the test platform's diagnostics on
-  (below), an async `TestInitialize` is fine too.
+- Create a static mock in the test, or in the test class constructor. Where the test framework doesn't tell which test
+  is running (below), don't create it in an `async` method such as an async `InitializeAsync`: the mock is then only
+  active until that method returns (`DOPPEL006`).
 
 ### Static extension members
 
@@ -93,8 +93,7 @@ file.VerifyNoOtherCalls();
 There is nothing to declare, and no `using` is needed. `e.` lists the static extension members of the referenced
 assemblies declared for exactly the mocked type, generated once the project calls `SetupExtension` or `VerifyExtension`
 on a static mock of that type. They behave like the type's own statics, on the same mock: real code until their first
-setup, taken over from then on, recorded for `VerifyExtension` from the mock's creation when a lambda in the test
-project names them, and covered by `VerifyNoOtherCalls` together with the own statics when the mock's own lambdas name
+setup, taken over from then on, with `VerifyExtension` throwing for a call that ran its real code, and covered by `VerifyNoOtherCalls` together with the own statics when the mock's own lambdas name
 them. Values and matchers mix freely. A setter is set up and verified with `e => e.Name.Set(...)`, as for own statics.
 Messages show the member on its declaring class, such as `DateTimeExtensions.Tomorrow`.
 
@@ -109,13 +108,20 @@ Messages show the member on its declaring class, such as `DateTimeExtensions.Tom
 
 ### Scoped to the test
 
-When Microsoft.Testing.Platform identifies the running test, a static mock is active anywhere in the test that created
-it, not only in its async flow: in the test class constructor, `TestInitialize`, the test and `TestCleanup`, including
-after an `async` `TestInitialize` that created it has returned. Other tests running in parallel still see the real
-statics. It falls back to the async flow when the platform doesn't identify the test.
+When the test framework tells which test is running, a static mock is active anywhere in the test that created it, not
+only in its async flow: in the test class constructor, the initializer, the test and its cleanup, including after an
+`async` initializer that created it has returned. Other tests running in parallel still see the real statics.
+Otherwise the mock follows the async flow that created it.
 
-The platform identifies the test for frameworks that use its `TestExecution` API, which today is MSTest 4.5 and
-later, and only with its diagnostics on. Add the `Microsoft.Testing.Extensions.OpenTelemetry` package to the test
+Two sources tell which test is running:
+
+- xUnit v3, through its test context. A static mock created in a class fixture is active in every test of the class,
+  and one created in a collection fixture in every test of the collection.
+- Microsoft.Testing.Platform, for frameworks that use its `TestExecution` API, which today is MSTest 4.5 and later,
+  and only with its diagnostics on. A static mock created in a `ClassInitialize` or `AssemblyInitialize` is active in
+  the tests when that method isn't `async`.
+
+NUnit and TUnit have neither. For MSTest, add the `Microsoft.Testing.Extensions.OpenTelemetry` package to the test
 project:
 
 ```xml
@@ -124,7 +130,7 @@ project:
 
 The isolation package's build targets turn the diagnostics on when that package is referenced (set
 `SimulacraIsolationTestingPlatformDiagnostics` to `false` to opt out). No exporter or OpenTelemetry setup is needed:
-the isolation package listens to the platform's test spans itself and doesn't record them. xUnit v3, NUnit and TUnit don't use the API yet, so their static mocks follow the async flow.
+the isolation package listens to the platform's test spans itself and doesn't record them.
 Neither scope reaches work that doesn't flow the `ExecutionContext`, such as `ThreadPool.UnsafeQueueUserWorkItem`.
 
 ## Extension methods
@@ -174,11 +180,11 @@ How extension methods differ from the mock's own members:
 
 | | The mock's own members | Extension methods |
 |---|---|---|
-| Recorded for `Verify` | Every call | Calls of the extension methods that a `SetupExtension` or `VerifyExtension` lambda in the test project names, from the mock's creation |
+| `Verify` | Counts every call | `VerifyExtension` counts the calls the mock answered, and throws for one that ran the real method |
 | No setup, loose mock | Returns a default | Runs the real method, which calls the mocked type's own members, such as `GetEnumerator` |
 | No setup, strict mock | Throws | Runs the real method |
 | Has a setup, but the call doesn't match it | A default; a strict mock throws | The same |
-| `VerifyNoOtherCalls` | Sees every call | Sees only the calls of named extension methods, and the calls the real method makes on the mocked type's own members |
+| `VerifyNoOtherCalls` | Sees every call | Sees the extension calls the mock answered, and the calls a real extension method makes on the mocked type's own members |
 
 Not supported: extension methods whose receiver is a type parameter (`this T value`) or a value type, type parameters
 the receiver doesn't give, static extension members (those are on static mocks), extension operators, `ref`, `out`

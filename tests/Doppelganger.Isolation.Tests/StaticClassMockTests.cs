@@ -84,14 +84,15 @@ public class StaticClassMockTests
     }
 
     [Fact]
-    public void Verify_StaticWithoutSetup_RunsRealCodeAndVerifies()
+    public void Verify_StaticThatRanItsRealCode_Throws()
     {
         using var file = new FileStaticMock();
 
         Assert.False(new TemplateService(_folder).Exists("missing.txt"));
 
-        // Exists is named only by this Verify, after the call: the mock recorded it from its creation
-        file.Verify(s => s.Exists(InFolder("missing.txt")), Times.Once);
+        // Exists had no setup, so the real one answered: there's no mocked call to verify
+        var exception = Assert.Throws<MockException>(() => file.Verify(s => s.Exists(InFolder("missing.txt")), Times.Once));
+        Assert.Contains("ran its real code once", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

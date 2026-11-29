@@ -54,12 +54,13 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
         }
     }
 
-    // For calls the mock doesn't answer, which Verify still counts
-    public void AddCall(IMethodInvocation invocation)
+    // For calls the mock doesn't answer, which Verify still counts. ranRealCode: nothing answered, so the member's own
+    // code ran, which Verify reports.
+    public void AddCall(IMethodInvocation invocation, bool ranRealCode = false)
     {
         lock (_lock)
         {
-            _calls.Add(new Call(invocation, isEventAccessor: false));
+            _calls.Add(new Call(invocation, isEventAccessor: false) { RanRealCode = ranRealCode });
         }
     }
 
@@ -201,6 +202,7 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
         ArgumentNullException.ThrowIfNull(times);
 
         int count;
+        int ranRealCode;
         lock (_lock)
         {
             var matching = _calls.Where(c => matcher.Matches(c.Invocation)).ToArray();
@@ -210,6 +212,13 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
             }
 
             count = matching.Length;
+            ranRealCode = matching.Count(static c => c.RanRealCode);
+        }
+
+        // Verifying a call that wasn't mocked would pass on what the real code did
+        if (ranRealCode > 0)
+        {
+            throw new MockException($"{matcher} ran its real code {Times.Format(ranRealCode)}: it had no setup when it was called, so there is no mocked call to verify. Set it up before it is called.");
         }
 
         if (!times.Matches(count))
@@ -224,7 +233,7 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
         Call[] unverified;
         lock (_lock)
         {
-            unverified = _calls.Where(c => !c.Verified && !c.IsEventAccessor && (counts is null || counts(c.Invocation.Method))).ToArray();
+            unverified = _calls.Where(c => !c.Verified && !c.RanRealCode && !c.IsEventAccessor && (counts is null || counts(c.Invocation.Method))).ToArray();
         }
 
         if (unverified.Length > 0)
@@ -332,5 +341,7 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
         public bool IsEventAccessor { get; } = isEventAccessor;
 
         public bool Verified { get; set; }
+
+        public bool RanRealCode { get; init; }
     }
 }

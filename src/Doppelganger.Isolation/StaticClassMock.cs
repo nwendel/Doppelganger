@@ -11,8 +11,7 @@ namespace Doppelganger;
 /// </summary>
 /// <remarks>
 /// Scope and rules are those of <see cref="StaticMock{T}"/>: a static is taken over once it has a setup, every other
-/// static runs its real code, and calls to the statics the test project's lambdas name are recorded for
-/// <c>Verify</c>.
+/// static runs its real code, and <c>Verify</c> throws for a call that did.
 /// </remarks>
 public abstract class StaticClassMock<TMembers> : IDisposable
     where TMembers : IMockedStaticClass

@@ -10,7 +10,7 @@ namespace Doppelganger;
 /// generated mock class instead, such as <c>FileStaticMock</c>.
 /// </summary>
 /// <remarks>
-/// A static is taken over once it has a setup; others run their real code but are still recorded for <c>Verify</c>. The
+/// A static is taken over once it has a setup; others run their real code, and <c>Verify</c> throws for a call that did. The
 /// mock is active in the test (or async flow) that created it, not in tests running in parallel. With several mocks of
 /// one static, the latest with a matching setup answers. See docs/isolation.md.
 /// </remarks>

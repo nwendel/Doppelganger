@@ -108,7 +108,7 @@ internal static class ExtensionMocks
                 // No setup yet: run the real code, but still count the call
                 if (!core.HasSetupFor(method))
                 {
-                    core.AddCall(invocation);
+                    core.AddCall(invocation, ranRealCode: true);
                     return (null, true);
                 }
 

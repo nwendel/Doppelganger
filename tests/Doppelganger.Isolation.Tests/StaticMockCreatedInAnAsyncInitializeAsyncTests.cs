@@ -2,7 +2,8 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Doppelganger.Isolation.Tests;
 
-// AsyncLocal changes end when an async method returns, so the mock is only active inside InitializeAsync
+// AsyncLocal changes end when an async method returns, but xUnit v3 tells which test is running, so the mock stays
+// active in the test that created it
 public sealed class StaticMockCreatedInAnAsyncInitializeAsyncTests : IAsyncLifetime
 {
     private StaticMock<DateTime>? _clock;
@@ -16,11 +17,15 @@ public sealed class StaticMockCreatedInAnAsyncInitializeAsyncTests : IAsyncLifet
     }
 
     [Fact]
-    public void StaticMock_InTheTest_IsNotActive() => Assert.NotEqual(LifetimeClock.FixedNow, LifetimeClock.Stamp());
+    public void StaticMock_InTheTest_IsActive() => Assert.Equal(LifetimeClock.FixedNow, LifetimeClock.Stamp());
 
     [Fact]
-    public void Setup_InTheTest_Throws()
-        => Assert.Throws<MockException>(() => _clock!.Setup(s => s.Now.Returns(LifetimeClock.FixedNow)));
+    public void Setup_InTheTest_AddsToTheMock()
+    {
+        _clock!.Setup(s => s.Now.Returns(LifetimeClock.FixedNow.AddDays(1)));
+
+        Assert.Equal(LifetimeClock.FixedNow.AddDays(1), LifetimeClock.Stamp());
+    }
 
     public ValueTask DisposeAsync()
     {

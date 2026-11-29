@@ -6,7 +6,7 @@ namespace Simulacra.Isolation;
 // Activity, which stays current through the constructor, init, test and cleanup. The platform only creates them with
 // diagnostics on (Microsoft.Testing.Extensions.OpenTelemetry) and a listener present. Listen() is that listener; it
 // doesn't record, so nothing reaches exporters.
-// With xUnit, NUnit, TUnit, VSTest, or without diagnostics, there's no span and scopes fall back to the async flow.
+// With xUnit, NUnit, TUnit, VSTest, or without diagnostics, there's no span: see RunningTest for what's used instead.
 internal static class TestSpan
 {
     public const string SourceName = "Microsoft.Testing.Platform";

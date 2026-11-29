@@ -83,13 +83,15 @@ public class ExtensionMockTests
     }
 
     [Fact]
-    public void VerifyExtension_CallsBeforeAnySetup_RunRealCodeAndAreRecorded()
+    public void VerifyExtension_ExtensionThatRanItsRealCode_Throws()
     {
         var numbers = new Mock<IEnumerable<int>>();
         numbers.Setup(b => b.GetEnumerator().ReturnsUsing(static () => new List<int> { 1 }.GetEnumerator()));
 
         Assert.True(numbers.Instance.Any());
-        numbers.VerifyExtension(e => e.Any(), Times.Once);
+
+        var exception = Assert.Throws<MockException>(() => numbers.VerifyExtension(e => e.Any(), Times.Once));
+        Assert.Equal("Enumerable.Any<int>() ran its real code once: it had no setup when it was called, so there is no mocked call to verify. Set it up before it is called.", exception.Message);
         numbers.Verify(b => b.GetEnumerator(), Times.Once);
     }
 
@@ -127,25 +129,21 @@ public class ExtensionMockTests
     }
 
     [Fact]
-    public void VerifyNoOtherCalls_NamedExtensionMethod_ReportsItAndItsRealCodesCalls()
+    public void VerifyNoOtherCalls_ExtensionMethodThatRanItsRealCode_ReportsOnlyTheRealCodesCalls()
     {
-        // Last is only named by the VerifyExtension below, so calls are recorded but there's no setup: the real code
-        // runs and calls the mock's GetEnumerator, which is recorded too
+        // Last has no setup: the real code runs and calls the mock's GetEnumerator. Only that call is the mock's.
         var numbers = new Mock<IEnumerable<int>>();
         numbers.Setup(b => b.GetEnumerator().ReturnsUsing(static () => new List<int> { 1, 2 }.GetEnumerator()));
 
         Assert.Equal(2, numbers.Instance.Last());
 
         var exception = Assert.Throws<MockException>(numbers.VerifyNoOtherCalls);
-        Assert.Contains("Enumerable.Last<int>()", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("GetEnumerator()", exception.Message, StringComparison.Ordinal);
-
-        numbers.VerifyExtension(e => e.Last(), Times.Once);
-        exception = Assert.Throws<MockException>(numbers.VerifyNoOtherCalls);
+        Assert.DoesNotContain("Enumerable.Last<int>()", exception.Message, StringComparison.Ordinal);
         Assert.Contains("GetEnumerator()", exception.Message, StringComparison.Ordinal);
 
         numbers.Verify(b => b.GetEnumerator(), Times.Once);
         numbers.VerifyNoOtherCalls();
+        Assert.Throws<MockException>(() => numbers.VerifyExtension(e => e.Last(), Times.Never));
     }
 
     [Fact]
@@ -199,8 +197,10 @@ public class ExtensionMockTests
 
         Assert.Equal("Shape circle", report.Label(shape.Instance));
         Assert.Equal(6, report.Scaled(shape.Instance, 2));
-        shape.VerifyExtension(e => e.Label, Times.Once);
-        shape.VerifyExtension(e => e.Scaled(2), Times.Once);
+        shape.Verify(b => b.Name, Times.Once);
+        shape.Verify(b => b.Area(), Times.Once);
+        Assert.Throws<MockException>(() => shape.VerifyExtension(e => e.Label, Times.Once));
+        Assert.Throws<MockException>(() => shape.VerifyExtension(e => e.Scaled(2), Times.Once));
     }
 
     [Fact]

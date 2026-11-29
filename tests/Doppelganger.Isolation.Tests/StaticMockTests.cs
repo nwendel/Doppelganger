@@ -67,7 +67,7 @@ public class StaticMockTests
     }
 
     [Fact]
-    public void Verify_StaticsWithoutSetup_RunRealCodeAndAreVerified()
+    public void Static_WithoutSetup_RunsItsRealCode()
     {
         var service = new PriceService();
         using var rates = new StaticMock<ExchangeRates>();
@@ -76,11 +76,10 @@ public class StaticMockTests
         service.Convert(42m, "NOK");
 
         Assert.Contains("Converting 42 to NOK", ExchangeRates.Logged);
-        rates.Verify(s => s.Log("Converting 42 to NOK"), Times.Once);
     }
 
     [Fact]
-    public void Verify_StaticOnlyVerifyNames_IsVerified()
+    public void Verify_StaticThatRanItsRealCode_Throws()
     {
         var service = new PriceService();
         using var rates = new StaticMock<ExchangeRates>();
@@ -88,8 +87,9 @@ public class StaticMockTests
 
         service.Convert(7m, "DKK");
 
-        // Log is named only by this Verify, after the call, and by other tests: the mock recorded it from its creation
-        rates.Verify(s => s.Log(Any<string>()), Times.Once);
+        // Log had no setup, so the real one ran: there's no mocked call to verify
+        var exception = Assert.Throws<MockException>(() => rates.Verify(s => s.Log(Any<string>()), Times.Once));
+        Assert.Equal("ExchangeRates.Log(Any<string>()) ran its real code once: it had no setup when it was called, so there is no mocked call to verify. Set it up before it is called.", exception.Message);
     }
 
     [Fact]
