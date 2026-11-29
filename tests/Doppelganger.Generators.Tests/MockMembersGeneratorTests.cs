@@ -45,10 +45,12 @@ public class MockMembersGeneratorTests
                 public static void ByRef(ref int value) { }
                 public static bool TryParse(string text, out int value) { value = 0; return false; }
                 public static bool TryParse(string text, in int fallback, out int value) { value = 0; return false; }
+                public static T Generic<T>() => default!;
+                public static bool Save<T>(T item) where T : class => false;
+                public static bool TryGet<T>(string key, out T value) where T : struct { value = default; return false; }
 
                 // None of these get a setup member
                 public int Instance() => 0;
-                public static T Generic<T>() => default!;
                 public static int Span(ReadOnlySpan<char> text) => 0;
                 protected static int Protected() => 0;
                 private static int Private() => 0;
@@ -67,6 +69,9 @@ public class MockMembersGeneratorTests
                     rates.Verify(s => s.Log("a", 1, Any<object>()), Times.Once);
                     rates.Setup(s => s.TryParse(Any<string>(), out Out(1)).Returns(true));
                     rates.Setup(s => s.ByRef(ref Ref(Any<int>())).Callback((ref int value) => value++));
+                    rates.Setup(s => s.Generic<int>().Returns(1));
+                    rates.Setup(s => s.Save(Any<string>()).Returns(true));
+                    rates.Setup(s => s.TryGet(Any<string>(), out Out(1L)).Returns(true));
                 }
             }
             """));

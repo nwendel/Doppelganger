@@ -471,7 +471,6 @@ public class ClassMockTests
     }
 
     [Theory]
-    [InlineData("b.Generic<int>(1).Returns(1)")]
     [InlineData("b.Static().Returns(1)")]
     [InlineData("b.Protected().Returns(1)")]
     public void Generate_MembersTheProfilerCannotHook_GetNoSetupMembers(string setup)
@@ -484,7 +483,6 @@ public class ClassMockTests
 
             public class Service
             {
-                public T Generic<T>(T value) => value;
                 public static int Static() => 0;
                 protected int Protected() => 0;
             }
@@ -531,6 +529,47 @@ public class ClassMockTests
                     service.Setup(b => b.Increment(ref Ref(1)).ReturnsUsing((ref int value) => value++));
                     service.Setup(b => b.Measure(in Ref(Any<int>())).Returns(1));
                     new Mock<Reader>().Setup(b => b.Read(out Out<string?>("a")));
+                }
+            }
+            """,
+            IsolationReference);
+
+        Assert.Empty(result.Diagnostics);
+    }
+
+    [Fact]
+    public void Generate_NonVirtualGenericMethods_GetGenericSetupMembers()
+    {
+        var result = Run(
+            """
+            using Doppelganger;
+            using static Doppelganger.Arguments;
+
+            namespace Tests;
+
+            public class Template { }
+
+            public class Service
+            {
+                public T Generic<T>(T value) => value;
+                public bool Save<T>(T template) where T : Template => false;
+                public bool TryFind<T>(string name, out T? value) where T : struct { value = null; return false; }
+            }
+
+            public sealed class Reader
+            {
+                public TResult Read<TKey, TResult>(TKey key) where TKey : notnull => default!;
+            }
+
+            public static class Usage
+            {
+                public static void Create()
+                {
+                    var service = new Mock<Service>();
+                    service.Setup(b => b.Generic<int>(1).Returns(1));
+                    service.Setup(b => b.Save(Any<Template>()).Returns(true));
+                    service.Setup(b => b.TryFind(Any<string>(), out Out<int?>(1)).Returns(true));
+                    new Mock<Reader>().Setup(b => b.Read<string, int>(Any<string>()).ReturnsUsing(key => key.Length));
                 }
             }
             """,

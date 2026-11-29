@@ -281,7 +281,7 @@ internal static class MembersEmitter
         _ => "value",
     };
 
-    private static string FormatTypeParameters(IEnumerable<ITypeParameterSymbol> typeParameters)
+    internal static string FormatTypeParameters(IEnumerable<ITypeParameterSymbol> typeParameters)
     {
         var names = string.Join(", ", typeParameters.Select(static t => t.Name));
         return names.Length == 0 ? string.Empty : $"<{names}>";

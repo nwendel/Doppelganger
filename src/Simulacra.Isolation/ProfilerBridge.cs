@@ -26,14 +26,15 @@ internal static unsafe class ProfilerBridge
 
             // Already loaded by the attach; this returns the same instance
             var library = NativeLibrary.Load(path);
-            var setHooks = (delegate* unmanaged<nint, nint, nint, int>)NativeLibrary.GetExport(library, "simulacra_set_hooks");
+            var setHooks = (delegate* unmanaged<nint, nint, nint, nint, int>)NativeLibrary.GetExport(library, "simulacra_set_hooks");
             _rewrite = NativeLibrary.GetExport(library, "simulacra_rewrite");
             _lastError = NativeLibrary.GetExport(library, "simulacra_last_error");
 
             var shouldIntercept = (nint)(delegate*<int, object?, bool>)&SimulacrumHooks.ShouldIntercept;
             var intercept = (nint)(delegate*<int, object?, object?[], object?>)&SimulacrumHooks.Intercept;
+            var interceptGeneric = (nint)(delegate*<int, object?, object?[], RuntimeTypeHandle[], object?>)&SimulacrumHooks.InterceptGeneric;
             var getOutput = (nint)(delegate*<int, object?>)&SimulacrumHooks.GetOutput;
-            Marshal.ThrowExceptionForHR(setHooks(shouldIntercept, intercept, getOutput));
+            Marshal.ThrowExceptionForHR(setHooks(shouldIntercept, intercept, interceptGeneric, getOutput));
 
             Failure = null;
         }

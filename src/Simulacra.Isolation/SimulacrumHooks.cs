@@ -112,8 +112,8 @@ public static class SimulacrumHooks
             return hooked;
         }
 
-        // A generic method definition's shared body is rewritten once; replacements say which instantiation runs the
-        // real code
+        // A generic method definition is rewritten once for all its instantiations; their prologue passes the type
+        // arguments of the one that was called
         var genericDefinition = method is MethodInfo { IsGenericMethodDefinition: true } && method.DeclaringType is { ContainsGenericParameters: false };
         var parameters = method.GetParameters();
         if (method.IsAbstract || (method.ContainsGenericParameters && !genericDefinition) || parameters.Skip(64).Any(static p => p.ParameterType.IsByRef) || parameters.Any(static p => !IsBoxable(p.ParameterType)))
@@ -163,14 +163,28 @@ public static class SimulacrumHooks
     internal static object? Intercept(int id, object? instance, object?[] arguments)
     {
         var method = _byId[id];
+        return Intercept(method, method.Method, instance, arguments);
+    }
+
+    // Called instead of Intercept by a generic method's prologue, with the type arguments of the instantiation that was
+    // called: exact ones, also where reference types share the method's code
+    internal static object? InterceptGeneric(int id, object? instance, object?[] arguments, RuntimeTypeHandle[] typeArguments)
+    {
+        var method = _byId[id];
+        return Intercept(method, method.Instantiate(typeArguments), instance, arguments);
+    }
+
+    // called is the hooked method, or for a generic definition the instantiation that was called
+    private static object? Intercept(HookedMethod method, MethodBase called, object? instance, object?[] arguments)
+    {
         var replacements = method.FindReplacements(instance);
         var result = replacements.Count > 0
-            ? Replace(method, instance, replacements, 0, arguments)
-            : CallSimulacrum(method, instance, arguments);
+            ? Replace(method, called, instance, replacements, 0, arguments)
+            : CallSimulacrum(method, called, instance, arguments);
 
         if (method.Outputs != 0)
         {
-            method.CompleteOutputs(arguments, replacements);
+            HookedMethod.CompleteOutputs(called, method.Outputs, arguments);
             _outputs = (arguments, method.LastOutput);
         }
 
@@ -198,23 +212,24 @@ public static class SimulacrumHooks
 
     // Each replacement can pass on to the one before it; after the last, the simulacrum's pipeline or the real method
     // runs
-    private static object? Replace(HookedMethod method, object? instance, IReadOnlyList<Replacement> replacements, int index, object?[] arguments)
+    private static object? Replace(HookedMethod method, MethodBase called, object? instance, IReadOnlyList<Replacement> replacements, int index, object?[] arguments)
         => index < replacements.Count
-            ? replacements[index].Invoke(instance, arguments, next => Replace(method, instance, replacements, index + 1, next))
+            ? replacements[index].Invoke(instance, called, arguments, next => Replace(method, called, instance, replacements, index + 1, next))
             : method.ForSimulacra && !method.Method.IsStatic && instance is not null && FindSimulacrum(instance) is not null
-                ? CallSimulacrum(method, instance, arguments)
-                : CallOriginal(instance, method, arguments, replacements.Select(static r => r.Original).FirstOrDefault(static o => o is not null));
+                ? CallSimulacrum(method, called, instance, arguments)
+                : CallOriginal(instance, method, called, arguments);
 
-    private static object? CallSimulacrum(HookedMethod method, object? instance, object?[] arguments)
+    // A generic method's invocation is of the instantiation that was called, so setups match by type argument
+    private static object? CallSimulacrum(HookedMethod method, MethodBase called, object? instance, object?[] arguments)
     {
         var (simulacrum, pipeline) = FindSimulacrum(instance!) ?? throw new InvalidOperationException($"{method.Method.Name} was intercepted, but its instance is no longer a simulacrum.");
         if (method.Outputs == 0)
         {
-            return pipeline.Execute(new MethodInvocation(simulacrum, (MethodInfo)method.Method, arguments, (_, originalArguments) => CallOriginal(instance!, method, originalArguments))).ReturnValue;
+            return pipeline.Execute(new MethodInvocation(simulacrum, (MethodInfo)called, arguments, (_, originalArguments) => CallOriginal(instance!, method, called, originalArguments))).ReturnValue;
         }
 
         // The invocation keeps the values the call was made with
-        var invocation = new MethodInvocation(simulacrum, (MethodInfo)method.Method, (object?[])arguments.Clone(), (_, originalArguments) => CallOriginal(instance!, method, originalArguments));
+        var invocation = new MethodInvocation(simulacrum, (MethodInfo)called, (object?[])arguments.Clone(), (_, originalArguments) => CallOriginal(instance!, method, called, originalArguments));
         var result = pipeline.Execute(invocation);
         for (var i = 0; i < arguments.Length; i++)
         {
@@ -226,15 +241,12 @@ public static class SimulacrumHooks
 
     // The prologue lets this one call through. A static's prologue passes the first argument, which the call may have
     // changed.
-    private static object? CallOriginal(object? instance, HookedMethod method, object?[] arguments, MethodBase? instantiation = null)
+    private static object? CallOriginal(object? instance, HookedMethod method, MethodBase called, object?[] arguments)
     {
-        var original = instantiation ?? method.Method;
         _bypass = (PassesFirstArgument(method.Method) ? arguments[0] : instance, method.Id);
         try
         {
-            return original.ContainsGenericParameters
-                ? throw new InvalidOperationException($"{method.Method.DeclaringType}.{method.Method.Name} is generic, and was intercepted without the instantiation to call.")
-                : original.Invoke(instance, arguments);
+            return called.Invoke(instance, arguments);
         }
         catch (TargetInvocationException exception) when (exception.InnerException is not null)
         {
@@ -276,19 +288,13 @@ public static class SimulacrumHooks
         public int LastOutput => 63 - (int)long.LeadingZeroCount(Outputs);
 
         // The prologue unboxes what it assigns, so a value type needs a value. A generic definition's types are those of
-        // the instantiation that was called, when a replacement knows it.
-        public void CompleteOutputs(object?[] arguments, IReadOnlyList<Replacement> replacements)
+        // the instantiation that was called.
+        public static void CompleteOutputs(MethodBase called, long outputs, object?[] arguments)
         {
-            MethodBase called = Method;
-            for (var i = 0; i < replacements.Count && called.ContainsGenericParameters; i++)
-            {
-                called = replacements[i].Original ?? called;
-            }
-
             var parameters = called.GetParameters();
             for (var i = 0; i < arguments.Length && i < 64; i++)
             {
-                if ((Outputs & (1L << i)) != 0 && arguments[i] is null
+                if ((outputs & (1L << i)) != 0 && arguments[i] is null
                     && parameters[i].ParameterType.GetElementType() is { IsValueType: true, IsGenericParameter: false } type
                     && Nullable.GetUnderlyingType(type) is null)
                 {
@@ -313,6 +319,18 @@ public static class SimulacrumHooks
             }
 
             return outputs;
+        }
+
+        // The instantiation of a generic definition that a call was made with
+        public MethodInfo Instantiate(RuntimeTypeHandle[] typeArguments)
+        {
+            var types = new Type[typeArguments.Length];
+            for (var i = 0; i < types.Length; i++)
+            {
+                types[i] = Type.GetTypeFromHandle(typeArguments[i])!;
+            }
+
+            return ((MethodInfo)Method).MakeGenericMethod(types);
         }
 
         public Replacement? FindReplacement(object? instance)
@@ -351,13 +369,12 @@ public static class SimulacrumHooks
         public void Remove(Replacement replacement) => ImmutableInterlocked.Update(ref _replacements, static (list, item) => list.Remove(item), replacement);
     }
 
-    // Applies to one instance, one scope (test or async flow), or whatever Filter accepts. Original is the
-    // instantiation a generic method definition runs as.
-    internal sealed record Replacement(object? Instance, InterceptionScope? Scope, Func<object?, object?[], Func<object?[], object?>, object?> Invoke)
+    // Applies to one instance, one scope (test or async flow), or whatever Filter accepts. Invoke is given the instance,
+    // the method that was called (for a generic definition, the instantiation), the arguments, and what to pass the
+    // call on to.
+    internal sealed record Replacement(object? Instance, InterceptionScope? Scope, Func<object?, MethodBase, object?[], Func<object?[], object?>, object?> Invoke)
     {
         public Func<object, bool>? Filter { get; init; }
-
-        public MethodInfo? Original { get; init; }
 
         public bool Matches(object? instance)
             => Filter is not null

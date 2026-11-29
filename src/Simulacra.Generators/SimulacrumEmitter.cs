@@ -17,6 +17,10 @@ internal sealed class SimulacrumEmitter
     // No nullable reference annotations, for typeof and runtime keys
     private static readonly SymbolDisplayFormat _typeOfFormat = SymbolDisplayFormat.FullyQualifiedFormat;
 
+    // For an unbound generic type: Nullable<> rather than T?
+    private static readonly SymbolDisplayFormat _unboundFormat = SymbolDisplayFormat.FullyQualifiedFormat
+        .AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.ExpandNullable);
+
     // These change what an implementation may accept or return, so they're repeated
     private static readonly ImmutableHashSet<string> _nullabilityAttributes = ImmutableHashSet.Create(
         StringComparer.Ordinal,
@@ -459,7 +463,7 @@ internal sealed class SimulacrumEmitter
             IArrayTypeSymbol { Rank: 1, IsSZArray: true } array => $"{GetRuntimeType(array.ElementType)}.MakeArrayType()",
             IArrayTypeSymbol array => $"{GetRuntimeType(array.ElementType)}.MakeArrayType({array.Rank})",
             IDynamicTypeSymbol => "typeof(object)",
-            INamedTypeSymbol named => $"typeof({named.ConstructUnboundGenericType().ToDisplayString(_typeOfFormat)}).MakeGenericType({string.Join(", ", GetAllTypeArguments(named).Select(GetRuntimeType))})",
+            INamedTypeSymbol named => $"typeof({named.ConstructUnboundGenericType().ToDisplayString(_unboundFormat)}).MakeGenericType({string.Join(", ", GetAllTypeArguments(named).Select(GetRuntimeType))})",
             _ => GetTypeOf(type),
         };
     }

@@ -141,8 +141,8 @@ internal static class StaticMembersEmitter
         return text.AppendLine("        }").AppendLine("    }").AppendLine("}").ToString();
     }
 
-    // Callable and interceptable. Generic methods aren't supported by the profiler yet. Only the type's own statics, not
-    // inherited ones. Cached since lambdas look them up many times.
+    // Callable and interceptable, generic methods included. Only the type's own statics, not inherited ones. Cached
+    // since lambdas look them up many times.
     internal static ImmutableArray<ISymbol> GetSupportedMembers(INamedTypeSymbol type, Compilation compilation)
         => _supportedMembers.Get(type, compilation, static (t, c) => HasSupportedMembers(t) ? [.. t.GetMembers().Where(m => IsSupported(m, c))] : []);
 
@@ -164,7 +164,7 @@ internal static class StaticMembersEmitter
         var within = compilation.Assembly;
         return member switch
         {
-            IMethodSymbol { MethodKind: MethodKind.Ordinary, IsGenericMethod: false } method
+            IMethodSymbol { MethodKind: MethodKind.Ordinary } method
                 => compilation.IsSymbolAccessibleWithin(method, within)
                     && method.Parameters.Length < 16
                     && SourceGeneration.Signatures.IsSupported(method)
@@ -190,9 +190,9 @@ internal static class StaticMembersEmitter
         return new MethodModel(
             MembersEmitter.Escape(method.Name),
             $"{type.Name}.{method.Name}",
-            string.Empty,
+            MembersEmitter.FormatTypeParameters(method.TypeParameters),
             MembersEmitter.GetParameters(method.Parameters),
-            string.Empty,
+            MembersEmitter.FormatConstraints(method.TypeParameters),
             result,
             MembersEmitter.GetCallback(callbacks, GetContainer(type), [], method, GetSuffix(type, method, compilation), result),
             kind,

@@ -30,7 +30,7 @@ repository.Verify(c => c.MarkSent(42), Times.Once);
 - `[SimulacrumGenerator]` helpers that call `new Mock<T>()` can create class mocks too.
 
 The members that still run the class's own code see those default fields. They are the ones listed under
-[Not supported](#not-supported) below, such as generic methods and the members of generic classes, and `Equals`,
+[Not supported](#not-supported) below, such as the members of generic classes, and `Equals`,
 `GetHashCode` and `ToString`, which keep their implementation so a mock works as a dictionary key. An override that
 reads a field, such as `GetHashCode() => _name.GetHashCode()`, throws a `NullReferenceException` on a mock.
 
@@ -219,13 +219,37 @@ shape.SetupExtension(e => e.TryDescribe("big", out Out("a big one")).Returns(tru
 - A static or an extension method that runs its real code, as before its first setup, assigns them itself.
 - An `in` or `ref readonly` argument is matched, never assigned.
 
+## Generic methods
+
+Non-virtual generic methods, those of sealed classes, and generic statics are set up per type argument, as on any mock
+(see [generic methods](setup/methods.md#generic-methods)): a setup for `Save<Template>(...)` also matches
+`Save<CustomTemplate>(...)` when `CustomTemplate` derives from `Template`.
+
+```csharp
+var store = new Mock<TemplateStore>();                            // Save and Count are not virtual
+store.Setup(b => b.Save(Any<Template>()).Returns(true));
+store.Setup(b => b.Count<Template>().Returns(1));
+store.Setup(b => b.Count<int>().Returns(100));
+
+store.Instance.Save(new CustomTemplate("reminder"));              // true
+
+using var rates = new StaticMock<ExchangeRates>();
+rates.Setup(s => s.Parse<decimal>(Any<string>()).Returns(1.5m));
+```
+
+- Each call is matched against the type arguments it was made with, also when the code under test makes it with
+  reference types that share one compiled method, such as `Count<string>()` and `Count<Template>()`.
+- A static is taken over for every type argument once one of them has a setup. A call with a type argument that no
+  setup matches, such as `Parse<string>` above, runs its real code, as a static without a setup does.
+
 ## Not supported
 
 - Constructors (`new Mailer()`)
 - Static fields, static events ([DOPPEL009](diagnostics.md)), and the statics of generic types: `StaticMock<List<int>>`
   doesn't compile ([DOPPEL008](diagnostics.md))
 - Private members
-- Generic methods, and members of generic classes
+- Members of generic classes
+- Generic extension blocks and generic static extension members
 - Indexers with `ref`, `out` or `in` parameters
 - `Equals`, `GetHashCode` and `ToString`
 - Sealed classes in `System.Private.CoreLib`

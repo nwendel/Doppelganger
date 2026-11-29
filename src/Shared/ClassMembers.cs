@@ -88,8 +88,9 @@ internal static class ClassMembers
             : member.IsAbstract ? ClassMemberKind.Required : null;
     }
 
-    // The prologue boxes arguments and passes the instance, so skip generics (type arguments unknown) and anything
-    // unboxable. A method's by-ref arguments are assigned after the call; an indexer's have no setup member.
+    // The prologue boxes arguments and passes the instance, so skip anything unboxable, and members of generic classes
+    // (all instantiations share one method token). A generic method passes its type arguments too. A method's by-ref
+    // arguments are assigned after the call; an indexer's have no setup member.
     private static bool IsHookable(ISymbol member)
     {
         if (!Signatures.IsSupported(member) || IsGeneric(member.ContainingType))
@@ -99,7 +100,7 @@ internal static class ClassMembers
 
         return member switch
         {
-            IMethodSymbol method => !method.IsGenericMethod && !method.IsAbstract,
+            IMethodSymbol method => !method.IsAbstract,
             IPropertySymbol property => !property.IsAbstract && property.Parameters.All(static p => p.RefKind == RefKind.None),
             IEventSymbol @event => !@event.IsAbstract,
             _ => false,

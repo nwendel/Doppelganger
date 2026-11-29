@@ -27,4 +27,12 @@ public sealed class ExchangeRates
     public static decimal Fee(in decimal amount) => throw new InvalidOperationException($"No fee for {amount}");
 
     public static void Log(string message) => Logged.Enqueue(message);
+
+    public static T Parse<T>(string text) => throw new InvalidOperationException($"Can't parse {text} as {typeof(T).Name}");
+
+    public static T Convert<T>(decimal amount) => throw new InvalidOperationException($"Can't convert {amount} to {typeof(T).Name}");
+
+    public static bool Publish<T>(T template)
+        where T : Template
+        => throw new InvalidOperationException($"Can't publish {template?.Name}");
 }

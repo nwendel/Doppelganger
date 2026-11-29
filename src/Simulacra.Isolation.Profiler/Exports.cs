@@ -8,14 +8,14 @@ namespace Simulacra.Isolation.Profiler;
 internal static unsafe class Exports
 {
     [UnmanagedCallersOnly(EntryPoint = "simulacra_set_hooks")]
-    public static int SetHooks(nint shouldIntercept, nint intercept, nint getOutput)
+    public static int SetHooks(nint shouldIntercept, nint intercept, nint interceptGeneric, nint getOutput)
     {
         if (IsolationProfiler.Instance is not { } profiler)
         {
             return HResult.E_FAIL;
         }
 
-        profiler.SetHooks(shouldIntercept, intercept, getOutput);
+        profiler.SetHooks(shouldIntercept, intercept, interceptGeneric, getOutput);
         return HResult.S_OK;
     }
 

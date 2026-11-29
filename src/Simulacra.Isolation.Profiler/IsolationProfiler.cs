@@ -21,7 +21,9 @@ namespace Simulacra.Isolation.Profiler;
 // the hooks; the profiler only rewrites. A static method passes its first argument in place of this when that is
 // an object reference, and null otherwise. By-reference arguments are passed as the values they point to; the managed
 // side says which of them are assigned afterwards (ref and out, not in), and keeps their values for GetOutput, as the
-// prologue has no local to hold the array in.
+// prologue has no local to hold the array in. A generic method calls InterceptGeneric instead, which also takes
+// new RuntimeTypeHandle[] { typeof(T1).TypeHandle, ... } for its own type parameters, so the managed side knows the
+// instantiation that was called.
 [Profiler("5D0B4A3E-8F0C-4C3B-9C55-7E2B1D3C9A61")]
 internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
 {
@@ -29,6 +31,7 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
 
     private nint _shouldInterceptHook;
     private nint _interceptHook;
+    private nint _interceptGenericHook;
     private nint _getOutputHook;
 
     public static IsolationProfiler? Instance { get; private set; }
@@ -59,10 +62,11 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
         return ICorProfilerInfo.SetEventMask(COR_PRF_MONITOR.COR_PRF_ENABLE_REJIT);
     }
 
-    public void SetHooks(nint shouldIntercept, nint intercept, nint getOutput)
+    public void SetHooks(nint shouldIntercept, nint intercept, nint interceptGeneric, nint getOutput)
     {
         _shouldInterceptHook = shouldIntercept;
         _interceptHook = intercept;
+        _interceptGenericHook = interceptGeneric;
         _getOutputHook = getOutput;
     }
 
@@ -134,12 +138,22 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
         var signature = ((MethodDef)metadata.ResolveMethod(methodDef)).MethodSig;
         var parameters = metadata.ReadParameters(methodDef);
         var arguments = parameters.Where(p => !p.IsHiddenThisParameter).ToList();
+        var typeArgumentCount = signature.Generic ? (int)signature.GenParamCount : 0;
 
         // Value-type instance methods aren't checked here ('this' would be a managed pointer); the managed side only
         // accepts class methods
         var getOutputSig = MethodSig.CreateStatic(corLib.Object, corLib.Int32);
         var shouldInterceptSig = MethodSig.CreateStatic(corLib.Boolean, corLib.Int32, corLib.Object);
         var interceptSig = MethodSig.CreateStatic(corLib.Object, corLib.Int32, corLib.Object, new SZArraySig(corLib.Object));
+
+        // A generic method also passes its type arguments, as the instantiation was called with them: ldtoken of a
+        // method type parameter gives the exact type even in code shared by reference types
+        ITypeDefOrRef? typeHandle = null;
+        if (typeArgumentCount > 0)
+        {
+            typeHandle = GetCorLibType(metadata, "System", "RuntimeTypeHandle");
+            interceptSig = MethodSig.CreateStatic(corLib.Object, corLib.Int32, corLib.Object, new SZArraySig(corLib.Object), new SZArraySig(new ValueTypeSig(typeHandle)));
+        }
 
         var originalStart = method.Body.Instructions[0];
         var prologue = new List<Instruction>();
@@ -189,7 +203,20 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
             prologue.Add(OpCodes.Stelem_Ref.ToInstruction());
         }
 
-        prologue.Add(Instruction.Create(OpCodes.Ldc_I8, (long)_interceptHook));
+        if (typeHandle is not null)
+        {
+            prologue.Add(Instruction.CreateLdcI4(typeArgumentCount));
+            prologue.Add(Instruction.Create(OpCodes.Newarr, typeHandle));
+            for (var i = 0; i < typeArgumentCount; i++)
+            {
+                prologue.Add(OpCodes.Dup.ToInstruction());
+                prologue.Add(Instruction.CreateLdcI4(i));
+                prologue.Add(Instruction.Create(OpCodes.Ldtoken, metadata.GetTypeSpec(new GenericMVar((uint)i))));
+                prologue.Add(Instruction.Create(OpCodes.Stelem, typeHandle));
+            }
+        }
+
+        prologue.Add(Instruction.Create(OpCodes.Ldc_I8, (long)(typeHandle is null ? _interceptHook : _interceptGenericHook)));
         prologue.Add(OpCodes.Conv_I.ToInstruction());
         prologue.Add(Instruction.Create(OpCodes.Calli, interceptSig));
 
@@ -256,17 +283,16 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
         if (type is CorLibTypeSig && typeDefOrRef.MDToken.Rid == 0)
         {
             var fullName = typeDefOrRef.FullName;
-
-            // Rewriting CoreLib itself (DateTime.Now): its types are TypeDefs
-            if (metadata.CorLibTypes.AssemblyRef is null)
-            {
-                return metadata.GetTypeDef(fullName);
-            }
-
             var dot = fullName.LastIndexOf('.');
-            return metadata.CorLibTypes.GetTypeRef(fullName[..dot], fullName[(dot + 1)..]);
+            return GetCorLibType(metadata, fullName[..dot], fullName[(dot + 1)..]);
         }
 
         return typeDefOrRef;
     }
+
+    // Rewriting CoreLib itself (DateTime.Now): its types are TypeDefs
+    private static ITypeDefOrRef GetCorLibType(InstructionOperandResolver metadata, string @namespace, string name)
+        => metadata.CorLibTypes.AssemblyRef is null
+            ? metadata.GetTypeDef($"{@namespace}.{name}")
+            : metadata.CorLibTypes.GetTypeRef(@namespace, name);
 }

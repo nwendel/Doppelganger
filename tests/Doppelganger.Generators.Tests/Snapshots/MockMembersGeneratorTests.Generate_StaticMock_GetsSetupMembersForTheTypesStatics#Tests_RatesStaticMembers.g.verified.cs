@@ -54,6 +54,20 @@ namespace Doppelganger
                 value = default!;
                 return __setup;
             }
+
+            public global::Doppelganger.ISetup<T, global::System.Func<T>, global::System.Action, global::System.Func<global::System.Exception>> Generic<T>()
+                => global::Doppelganger.Generated.StaticMockSupport.Method<T, global::System.Func<T>, global::System.Action, global::System.Func<global::System.Exception>>(__members, static () => { global::Tests.Rates.Generic<T>(); }, global::Doppelganger.Generated.ResultKind.Value, "Rates.Generic");
+
+            public global::Doppelganger.ISetup<bool, global::System.Func<T, bool>, global::System.Action<T>, global::System.Func<T, global::System.Exception>> Save<T>(T item) where T : class
+                => global::Doppelganger.Generated.StaticMockSupport.Method<bool, global::System.Func<T, bool>, global::System.Action<T>, global::System.Func<T, global::System.Exception>>(__members, static () => { global::Tests.Rates.Save<T>(default(T)!); }, global::Doppelganger.Generated.ResultKind.Value, "Rates.Save", global::Doppelganger.Generated.Slot.Value<T>(item));
+
+            public global::Doppelganger.ISetup<bool, global::Doppelganger.Tests_RatesStaticMembers.TryGetCallback<T>, global::Doppelganger.Tests_RatesStaticMembers.TryGetAction<T>, global::Doppelganger.Tests_RatesStaticMembers.TryGetException<T>> TryGet<T>(string key, out T value) where T : struct
+            {
+                global::System.Runtime.CompilerServices.Unsafe.SkipInit(out value);
+                var __setup = global::Doppelganger.Generated.StaticMockSupport.Method<bool, global::Doppelganger.Tests_RatesStaticMembers.TryGetCallback<T>, global::Doppelganger.Tests_RatesStaticMembers.TryGetAction<T>, global::Doppelganger.Tests_RatesStaticMembers.TryGetException<T>>(__members, static () => { global::Tests.Rates.TryGet<T>(default(string)!, out T _); }, global::Doppelganger.Generated.ResultKind.Value, "Rates.TryGet", global::Doppelganger.Generated.Slot.Value<string>(key), global::Doppelganger.Generated.Slot.Out<T>(ref value));
+                value = default!;
+                return __setup;
+            }
         }
 
         /// <summary>The delegate a setup of <c>ByRef</c> takes, with its by-reference parameters.</summary>
@@ -79,5 +93,14 @@ namespace Doppelganger
 
         /// <summary>The delegate a setup of <c>TryParse</c> takes, with its by-reference parameters.</summary>
         public delegate global::System.Exception TryParse1Exception(string text, in int fallback, out int value);
+
+        /// <summary>The delegate a setup of <c>TryGet</c> takes, with its by-reference parameters.</summary>
+        public delegate bool TryGetCallback<T>(string key, out T value) where T : struct;
+
+        /// <summary>The delegate a setup of <c>TryGet</c> takes, with its by-reference parameters.</summary>
+        public delegate void TryGetAction<T>(string key, out T value) where T : struct;
+
+        /// <summary>The delegate a setup of <c>TryGet</c> takes, with its by-reference parameters.</summary>
+        public delegate global::System.Exception TryGetException<T>(string key, out T value) where T : struct;
     }
 }

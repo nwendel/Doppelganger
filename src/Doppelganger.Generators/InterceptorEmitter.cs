@@ -122,7 +122,9 @@ internal static class InterceptorEmitter
             SyntaxFactory.MemberAccessExpression(SyntaxKind.SimpleMemberAccessExpression, SyntaxFactory.ParseExpression(typeName), access.Name),
             invocation.ArgumentList);
 
-        if (model.GetSpeculativeSymbolInfo(invocation.SpanStart, expression, SpeculativeBindingOption.BindAsExpression).Symbol is not IMethodSymbol { IsStatic: true, MethodKind: MethodKind.Ordinary } method
+        // A generic static binds as an instantiation; the setup member and the interceptor are generic like it
+        if (model.GetSpeculativeSymbolInfo(invocation.SpanStart, expression, SpeculativeBindingOption.BindAsExpression).Symbol is not IMethodSymbol { IsStatic: true, MethodKind: MethodKind.Ordinary } bound
+            || bound.ConstructedFrom is not { } method
             || StaticMembersEmitter.GetSetupType(type, method, model.Compilation) is not { } setupType
             || model.GetInterceptableLocation(invocation, cancellationToken) is not { } location
             || GetMatcherPositions(model, invocation, method.Parameters, cancellationToken) is not { } positions)
@@ -130,8 +132,9 @@ internal static class InterceptorEmitter
             return null;
         }
 
-        var signature = $"{setupType} {{0}}(this {receiver} __members{FormatDeclarations(method.Parameters)})";
-        return new InterceptorModel(location.GetInterceptsLocationAttributeSyntax(), signature, $"__members.{Escape(method.Name)}({FormatArguments(method.Parameters)})", positions);
+        var typeParameters = method.TypeParameters.Length > 0 ? $"<{string.Join(", ", method.TypeParameters.Select(static t => t.Name))}>" : string.Empty;
+        var signature = $"{setupType} {{0}}{typeParameters}(this {receiver} __members{FormatDeclarations(method.Parameters)}){MembersEmitter.FormatConstraints(method.TypeParameters)}";
+        return new InterceptorModel(location.GetInterceptsLocationAttributeSyntax(), signature, $"__members.{Escape(method.Name)}{typeParameters}({FormatArguments(method.Parameters)})", positions);
     }
 
     // Bound as a call of the implementation on each class that declares a static extension of that name for the type:

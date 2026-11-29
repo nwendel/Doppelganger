@@ -241,8 +241,7 @@ internal static class StaticClassMocks
 
         bool IsOwn(ISymbol member) => member switch
         {
-            // Generic methods get no setup member, and the extension check reads the signature
-            IMethodSymbol { IsStatic: true, MethodKind: MethodKind.Ordinary, IsGenericMethod: false } method => !method.IsExtensionMethod && !implementations.Contains(method.OriginalDefinition),
+            IMethodSymbol { IsStatic: true, MethodKind: MethodKind.Ordinary } method => !method.IsExtensionMethod && !implementations.Contains(method.OriginalDefinition),
             IPropertySymbol { IsStatic: true, IsIndexer: false } => true,
             _ => false,
         };

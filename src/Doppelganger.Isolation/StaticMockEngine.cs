@@ -56,9 +56,10 @@ internal sealed class StaticMockEngine : IDisposable
 
     public object Target => _target;
 
-    // Not generic, and with boxable arguments, by value or by reference
+    // A generic method as its definition, of a type that isn't generic. With boxable arguments, by value or by reference.
     public static bool CanIntercept(MethodInfo? method)
-        => method is { IsStatic: true, IsAbstract: false, ContainsGenericParameters: false }
+        => method is { IsStatic: true, IsAbstract: false }
+            && (!method.ContainsGenericParameters || (method.IsGenericMethodDefinition && method.DeclaringType is { ContainsGenericParameters: false }))
             && !method.ReturnType.IsByRef && !method.ReturnType.IsByRefLike && !method.ReturnType.IsPointer
             && method.GetParameters().All(static p => (p.ParameterType.IsByRef ? p.ParameterType.GetElementType()! : p.ParameterType) is { IsByRef: false, IsByRefLike: false, IsPointer: false, IsFunctionPointer: false });
 
@@ -164,7 +165,7 @@ internal sealed class StaticMockEngine : IDisposable
                 _active.AddOrUpdate(method, [this], (_, mocks) => mocks.Add(this));
                 try
                 {
-                    _intercepted.Add(method, Interception.Intercept(method, _scope, (arguments, next) => Handle(method, arguments, next)));
+                    _intercepted.Add(method, Interception.Intercept(method, _scope, (called, arguments, next) => Handle(method, called, arguments, next)));
                 }
                 catch
                 {
@@ -184,7 +185,8 @@ internal sealed class StaticMockEngine : IDisposable
             named = [.. _named];
         }
 
-        Core.VerifyNoOtherCalls(method => Array.Exists(named, n => Accessors.IsSameMethod(n, method)));
+        // A generic method is named by its definition
+        Core.VerifyNoOtherCalls(method => Array.Exists(named, n => Accessors.IsSameMethod(n, method.IsGenericMethod ? method.GetGenericMethodDefinition() : method)));
     }
 
     public void Dispose()
@@ -222,8 +224,9 @@ internal sealed class StaticMockEngine : IDisposable
 
     // While one of this mock's lambdas runs, the call is recorded. Otherwise the latest active mock decides for all:
     // each counts the call, the latest with a matching setup answers, else the latest with any setup returns the
-    // default (or throws when strict). With no setups at all, the real code runs.
-    private object? Handle(MethodInfo method, object?[] arguments, Func<object?[], object?> next)
+    // default (or throws when strict). With no setups at all, the real code runs. method is what was intercepted, called
+    // the method that was called: for a generic definition, the instantiation, which setups match by type argument.
+    private object? Handle(MethodInfo method, MethodInfo called, object?[] arguments, Func<object?[], object?> next)
     {
         // Calls from the mock's own work (e.g. Environment inside a lock or a callback) run as-is
         if (_handling)
@@ -231,16 +234,16 @@ internal sealed class StaticMockEngine : IDisposable
             return next(arguments);
         }
 
-        var (result, passOn) = Decide(method, arguments, next);
+        var (result, passOn) = Decide(method, called, arguments, next);
         return passOn ? next(arguments) : result;
     }
 
-    private (object? Result, bool PassOn) Decide(MethodInfo method, object?[] arguments, Func<object?[], object?> next)
+    private (object? Result, bool PassOn) Decide(MethodInfo method, MethodInfo called, object?[] arguments, Func<object?[], object?> next)
     {
         _handling = true;
         try
         {
-            var invocation = CreateInvocation(_target, method, arguments, next);
+            var invocation = CreateInvocation(_target, called, arguments, next);
             if (Core.IsRecording)
             {
                 return (Core.Execute(invocation, _unhandled).ReturnValue, false);
@@ -258,7 +261,7 @@ internal sealed class StaticMockEngine : IDisposable
                 return (null, true);
             }
 
-            var responder = Array.Find(mocks, m => m.Core.HasMatchingSetup(invocation)) ?? Array.Find(mocks, m => m.Core.HasSetupFor(method));
+            var responder = Array.Find(mocks, m => m.Core.HasMatchingSetup(invocation)) ?? Array.Find(mocks, m => m.Core.HasSetupFor(called));
 
             // A lambda's own code that reads a static without a setup, such as Returns(DateTime.Now.AddHours(1)), isn't
             // a call of the code under test

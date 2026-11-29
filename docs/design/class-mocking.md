@@ -652,8 +652,7 @@ JIT-compiled before the replacement (ReJIT), one not compiled yet, `void`, argum
     uninitialized object to the replacement, which can register instance replacements on it. Tested with
     `new Mailer(host)` inside the service, whose real constructor and `Send` throw: the code under test talks to a
     fake it created itself (Typemock's `Swap.NextInstance`, without a different type).
-- **Not covered yet:** macOS, linux-arm64, musl (Alpine), Microsoft.Testing.Platform, `ref` / `out`, generics, value
-  types, constructors of structs, field initializers (they run in the skipped body), calls from optimized callers that already inlined the target (the Release test run passed, probably only because
+- **Not covered yet:** linux-arm64 and win-arm64, value types, constructors of structs, field initializers (they run in the skipped body), calls from optimized callers that already inlined the target (the Release test run passed, probably only because
   callers were still tier-0), coverage profilers in the same process.
 - **By-reference parameters (2026-11-29):** the prologue passes a `ref`, `out` or `in` argument as the value it points
   to (`ldobj`, boxed), and after `Intercept` assigns each `ref` and `out` one from what the hooks left in its place in
@@ -661,13 +660,22 @@ JIT-compiled before the replacement (ReJIT), one not compiled yet, `void`, argum
   managed side keeps it per thread and hands the values back through a third hook, `GetOutput(index)`. `Rewrite` gets a
   bit mask of the parameters to assign, worked out by reflection: not `in` and `ref readonly` ones, whose location the
   caller may not be able to write. Mocked calls record a copy of the arguments, so `Verify` matches what was passed in.
+- **Generic methods (2026-11-29):** a generic method definition is rewritten once (ReJIT of the MethodDef covers every
+  instantiation, also those compiled before the rewrite). Its prologue calls a fourth hook, `InterceptGeneric`, which
+  also takes `new RuntimeTypeHandle[] { ldtoken !!0, ... }` for the method's own type parameters. In code shared by
+  reference types, `ldtoken !!0` goes through the generic dictionary, so it gives the exact type argument, not
+  `__Canon`. The managed side makes the instantiation with `MakeGenericMethod`, and invocations, recorded calls and
+  `CallOriginal` use it, so setups match per type argument (derived reference types included) as on any mock.
+  `ShouldIntercept` needs no type arguments (instance or scope decide), so only intercepted calls pay for the array.
+  Non-generic methods keep the old prologue byte for byte. Still not hooked: members of generic classes, since all
+  constructions of a class share one MethodDef token and the hooks key on it.
 
 ### Profiler API for non-overridable members (decided 2026-11-04)
 
 **Built (2026-11-04, branch `profiler-based-mocking`)**: steps 1, 2 and 4 of the build order below, decisions 1–3, and
 the packaging and discoverability decisions in the next section. Not built: setup members for `Equals`, `GetHashCode` and
 `ToString` (they keep the real implementation, but `IMockedMembers<T>` already has instance members with those names,
-which win over generated extension members, so they need another syntax), protected members, statics and constructors.
+which win over generated extension members, so they need another syntax), protected members and constructors.
 
 **Constructor calls (2026-11-07):** a sealed class's factory creates the instance with
 `RuntimeHelpers.GetUninitializedObject`, registers it with its pipeline, and only then runs the chosen constructor on it
