@@ -4,7 +4,7 @@ A source-generated mocking library for .NET, with one way to do each thing.
 
 [![CI](https://github.com/nwendel/Doppelganger/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nwendel/Doppelganger/actions/workflows/ci.yml)
 
-Mocks are generated at compile time, so setups are checked by the compiler: a wrong argument type, or a member that returns a value without `Returns`, doesn't build.
+Mocks are generated at compile time, so setups are checked by the compiler: a wrong argument type, or a member that returns a value without Returns, doesn't build.
 
 ```csharp
 var calculator = new Mock<ICalculator>();
@@ -24,11 +24,11 @@ calculator.VerifyNoOtherCalls();
 
 | Package | Description |
 | --- | --- |
-| `Doppelganger` | Mocks of interfaces and delegates, and the virtual and abstract members of non-sealed classes. |
-| `Doppelganger.HttpClient` | Mocks of `HttpClient`, by request. |
-| `Doppelganger.Isolation` | Adds the non-virtual instance members of classes, sealed classes, statics and extension methods. |
+| Doppelganger | Mocks of interfaces and delegates, and the virtual and abstract members of non-sealed classes. |
+| Doppelganger.HttpClient | Mocks of HttpClient, by request. |
+| Doppelganger.Isolation | Adds the non-virtual instance members of classes, sealed classes, statics and extension methods. |
 
-All target .NET 10. Doppelganger is built on `Simulacra`, and Doppelganger.Isolation on `Simulacra.Isolation`, which come along as dependencies.
+All target .NET 10. Doppelganger is built on Simulacra, and Doppelganger.Isolation on Simulacra.Isolation, which come along as dependencies.
 
 ## Documentation
 
