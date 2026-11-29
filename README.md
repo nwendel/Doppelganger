@@ -2,8 +2,9 @@
 
 A source-generated mocking library for .NET, with one way to do each thing.
 
-Mocks are generated at compile time, so setups are checked by the compiler: a wrong argument type, or a member that
-returns a value without `Returns`, doesn't build.
+[![CI](https://github.com/nwendel/Doppelganger/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nwendel/Doppelganger/actions/workflows/ci.yml)
+
+Mocks are generated at compile time, so setups are checked by the compiler: a wrong argument type, or a member that returns a value without `Returns`, doesn't build.
 
 ```csharp
 var calculator = new Mock<ICalculator>();
@@ -21,24 +22,23 @@ calculator.VerifyNoOtherCalls();
 
 ## Packages
 
-| Package | |
-|---|---|
+| Package | Description |
+| --- | --- |
 | `Doppelganger` | Mocks of interfaces and delegates, and the virtual and abstract members of non-sealed classes. |
 | `Doppelganger.HttpClient` | Mocks of `HttpClient`, by request. |
 | `Doppelganger.Isolation` | Adds the non-virtual instance members of classes, sealed classes, statics and extension methods. |
 
-All target .NET 10. Doppelganger is built on `Simulacra`, and Doppelganger.Isolation on `Simulacra.Isolation`, which
-come along as dependencies.
+All target .NET 10. Doppelganger is built on `Simulacra`, and Doppelganger.Isolation on `Simulacra.Isolation`, which come along as dependencies.
 
 ## Documentation
 
-- [Getting started](docs/getting-started.md)
-- [Cheat sheet](docs/cheat-sheet.md)
-- [Creating mocks](docs/creating-mocks.md)
-- Setup: [methods](docs/setup/methods.md), [properties](docs/setup/properties.md), [indexers](docs/setup/indexers.md), [events](docs/setup/events.md)
-- [Parameter matching](docs/parameter-matching.md)
-- [Verify interactions](docs/verify.md)
-- [HttpClient](docs/httpclient.md)
-- [Isolation](docs/isolation.md): non-virtual members, sealed classes, statics and extension methods
-- [Diagnostics](docs/diagnostics.md)
-- [API reference](docs/api.md)
+- [Getting started](https://github.com/nwendel/Doppelganger/blob/main/docs/getting-started.md)
+- [Cheat sheet](https://github.com/nwendel/Doppelganger/blob/main/docs/cheat-sheet.md)
+- [Creating mocks](https://github.com/nwendel/Doppelganger/blob/main/docs/creating-mocks.md)
+- Setup: [methods](https://github.com/nwendel/Doppelganger/blob/main/docs/setup/methods.md), [properties](https://github.com/nwendel/Doppelganger/blob/main/docs/setup/properties.md), [indexers](https://github.com/nwendel/Doppelganger/blob/main/docs/setup/indexers.md), [events](https://github.com/nwendel/Doppelganger/blob/main/docs/setup/events.md)
+- [Parameter matching](https://github.com/nwendel/Doppelganger/blob/main/docs/parameter-matching.md)
+- [Verify interactions](https://github.com/nwendel/Doppelganger/blob/main/docs/verify.md)
+- [HttpClient](https://github.com/nwendel/Doppelganger/blob/main/docs/httpclient.md)
+- [Isolation](https://github.com/nwendel/Doppelganger/blob/main/docs/isolation.md): non-virtual members, sealed classes, statics and extension methods
+- [Diagnostics](https://github.com/nwendel/Doppelganger/blob/main/docs/diagnostics.md)
+- [API reference](https://github.com/nwendel/Doppelganger/blob/main/docs/api.md)
