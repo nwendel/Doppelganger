@@ -238,6 +238,7 @@ internal sealed class StaticMockEngine : IDisposable
             }
 
             var responder = Array.Find(mocks, m => m.Core.HasMatchingSetup(invocation)) ?? Array.Find(mocks, m => m.Core.HasSetupFor(method));
+
             // A lambda's own code that reads a static without a setup, such as Returns(DateTime.Now.AddHours(1)), isn't
             // a call of the code under test
             if (responder is null && _lambdas > 0)
