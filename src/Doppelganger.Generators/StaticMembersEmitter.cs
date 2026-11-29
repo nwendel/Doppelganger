@@ -19,6 +19,22 @@ internal static class StaticMembersEmitter
         return new SourceModel($"{className}.g.cs", "StaticMembers", GetModel(type, "Doppelganger", className, mockClass: false, compilation));
     }
 
+    // Where the delegates of a type's by-reference statics are nested: the class with its setup members
+    private static string GetContainer(INamedTypeSymbol type)
+        => type.IsStatic ? $"{GetMockClassName(type)}.Members" : $"global::Doppelganger.{GetClassName(type)}";
+
+    // Tells apart the delegates of overloads that both have by-reference parameters
+    private static string GetSuffix(INamedTypeSymbol type, IMethodSymbol method, Compilation compilation)
+    {
+        if (!MembersEmitter.HasByReference(method.Parameters))
+        {
+            return string.Empty;
+        }
+
+        var overloads = GetSupportedMembers(type, compilation).OfType<IMethodSymbol>().Where(m => m.Name == method.Name && MembersEmitter.HasByReference(m.Parameters)).ToList();
+        return overloads.Count > 1 ? overloads.FindIndex(m => SymbolEqualityComparer.Default.Equals(m, method)).ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty;
+    }
+
     // e.g. FileStaticMock for File, with an empty nested Members class
     public static string EmitMockClasses(IReadOnlyList<StaticClassInfo> classes)
         => Templates.Templates.Render("StaticClassMocks", new StaticClassMocksModel(classes));
@@ -39,6 +55,7 @@ internal static class StaticMembersEmitter
     {
         var typeName = type.ToDisplayString(MembersEmitter.Format);
         var members = new EquatableList<object>();
+        var callbacks = new EquatableList<CallbackModel>();
         foreach (var member in GetSupportedMembers(type, compilation))
         {
             // A nested class can't have a member with its own name
@@ -49,12 +66,12 @@ internal static class StaticMembersEmitter
 
             members.Add(member switch
             {
-                IMethodSymbol method => GetMethod(type, method),
+                IMethodSymbol method => GetMethod(callbacks, type, method, compilation),
                 _ => GetProperty(type, (IPropertySymbol)member, compilation),
             });
         }
 
-        return new StaticMembersModel(@namespace, className, MembersEmitter.EscapeXml(type.ToDisplayString()), typeName, members, mockClass);
+        return new StaticMembersModel(@namespace, className, MembersEmitter.EscapeXml(type.ToDisplayString()), typeName, members, callbacks, mockClass);
     }
 
     // The generated class isn't in the compilation the generator sees, so the lambda is unbound. Find the class by the
@@ -94,7 +111,7 @@ internal static class StaticMembersEmitter
         }
 
         var (_, result) = MembersEmitter.GetResult(method.ReturnType, method.ReturnsVoid);
-        var callback = MembersEmitter.GetCallback([], type, [], method, string.Empty, result);
+        var callback = MembersEmitter.GetCallback([], GetContainer(type), [], method, GetSuffix(type, method, compilation), result);
         return result is null ? $"global::Doppelganger.IVoidSetup<{callback}>" : $"global::Doppelganger.ISetup<{result}, {callback}>";
     }
 
@@ -124,8 +141,8 @@ internal static class StaticMembersEmitter
         return text.AppendLine("        }").AppendLine("    }").AppendLine("}").ToString();
     }
 
-    // Callable and interceptable. Generic methods and by-ref parameters aren't supported by the profiler yet. Only the
-    // type's own statics, not inherited ones. Cached since lambdas look them up many times.
+    // Callable and interceptable. Generic methods aren't supported by the profiler yet. Only the type's own statics, not
+    // inherited ones. Cached since lambdas look them up many times.
     internal static ImmutableArray<ISymbol> GetSupportedMembers(INamedTypeSymbol type, Compilation compilation)
         => _supportedMembers.Get(type, compilation, static (t, c) => HasSupportedMembers(t) ? [.. t.GetMembers().Where(m => IsSupported(m, c))] : []);
 
@@ -150,7 +167,6 @@ internal static class StaticMembersEmitter
             IMethodSymbol { MethodKind: MethodKind.Ordinary, IsGenericMethod: false } method
                 => compilation.IsSymbolAccessibleWithin(method, within)
                     && method.Parameters.Length < 16
-                    && method.Parameters.All(static p => p.RefKind == RefKind.None)
                     && SourceGeneration.Signatures.IsSupported(method)
                     && !IsObsoleteError(method),
             IPropertySymbol { IsIndexer: false } property
@@ -168,7 +184,7 @@ internal static class StaticMembersEmitter
         return name.Substring(0, name.Length - "MockMembers".Length) + "StaticMembers";
     }
 
-    private static MethodModel GetMethod(INamedTypeSymbol type, IMethodSymbol method)
+    private static MethodModel GetMethod(List<CallbackModel> callbacks, INamedTypeSymbol type, IMethodSymbol method, Compilation compilation)
     {
         var (kind, result) = MembersEmitter.GetResult(method.ReturnType, method.ReturnsVoid);
         return new MethodModel(
@@ -178,7 +194,7 @@ internal static class StaticMembersEmitter
             MembersEmitter.GetParameters(method.Parameters),
             string.Empty,
             result,
-            MembersEmitter.GetCallback([], type, [], method, string.Empty, result),
+            MembersEmitter.GetCallback(callbacks, GetContainer(type), [], method, GetSuffix(type, method, compilation), result),
             kind,
             MembersEmitter.IsOblivious(method.Parameters, method.ReturnsVoid ? null : method.ReturnType));
     }

@@ -15,6 +15,15 @@ public class ShapeReport
         return shape.Label;
     }
 
+    public string? TryDescribe(IShape shape, string prefix) => shape.TryDescribe(prefix, out var description) ? description : null;
+
+    public double Grow(IShape shape, double size)
+    {
+        ArgumentNullException.ThrowIfNull(shape);
+        shape.Grow(ref size);
+        return size;
+    }
+
     public double Scaled(IShape shape, double factor)
     {
         ArgumentNullException.ThrowIfNull(shape);

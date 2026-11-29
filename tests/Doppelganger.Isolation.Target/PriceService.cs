@@ -15,6 +15,18 @@ public class PriceService
 
     public async Task<decimal> ConvertAsync(decimal amount, string currency) => amount * await ExchangeRates.RateAsync(currency).ConfigureAwait(false);
 
+    public decimal? TryConvert(decimal amount, string currency) => ExchangeRates.TryRate(currency, out var rate) ? amount * rate : null;
+
+    public decimal Rounded(decimal amount)
+    {
+        ExchangeRates.Round(ref amount);
+        return amount;
+    }
+
+    public decimal WithFee(decimal amount) => amount + ExchangeRates.Fee(in amount);
+
+    public string Setting(string key) => AppSettings.TryRead(key, out var value) ? value : "(none)";
+
     public string Describe(decimal amount) => $"{amount} {ExchangeRates.BaseCurrency}";
 
     public void Rebase(string currency) => ExchangeRates.BaseCurrency = currency;

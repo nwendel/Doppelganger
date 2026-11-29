@@ -26,13 +26,14 @@ internal static unsafe class ProfilerBridge
 
             // Already loaded by the attach; this returns the same instance
             var library = NativeLibrary.Load(path);
-            var setHooks = (delegate* unmanaged<nint, nint, int>)NativeLibrary.GetExport(library, "simulacra_set_hooks");
+            var setHooks = (delegate* unmanaged<nint, nint, nint, int>)NativeLibrary.GetExport(library, "simulacra_set_hooks");
             _rewrite = NativeLibrary.GetExport(library, "simulacra_rewrite");
             _lastError = NativeLibrary.GetExport(library, "simulacra_last_error");
 
             var shouldIntercept = (nint)(delegate*<int, object?, bool>)&SimulacrumHooks.ShouldIntercept;
             var intercept = (nint)(delegate*<int, object?, object?[], object?>)&SimulacrumHooks.Intercept;
-            Marshal.ThrowExceptionForHR(setHooks(shouldIntercept, intercept));
+            var getOutput = (nint)(delegate*<int, object?>)&SimulacrumHooks.GetOutput;
+            Marshal.ThrowExceptionForHR(setHooks(shouldIntercept, intercept, getOutput));
 
             Failure = null;
         }
@@ -44,7 +45,8 @@ internal static unsafe class ProfilerBridge
         }
     }
 
-    public static void Rewrite(MethodBase method, int id)
+    // outputs has a bit for each parameter, by position, that the prologue assigns after the call
+    public static void Rewrite(MethodBase method, int id, long outputs)
     {
         if (Failure is not null)
         {
@@ -55,7 +57,7 @@ internal static unsafe class ProfilerBridge
 
         fixed (char* path = modulePath)
         {
-            var result = ((delegate* unmanaged<char*, int, int, int, int>)_rewrite)(path, modulePath.Length, method.MetadataToken, id);
+            var result = ((delegate* unmanaged<char*, int, int, int, long, int>)_rewrite)(path, modulePath.Length, method.MetadataToken, id, outputs);
 
             if (result < 0)
             {

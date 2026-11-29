@@ -19,6 +19,10 @@ public class Planner(string folder)
 
     public string Load(string name) => File.ReadAllJson(Path.Combine(folder, name));
 
+    public string? TryLoad(string name) => File.TryReadAllJson(Path.Combine(folder, name), out var json) ? json : null;
+
+    public decimal? TryInverse(string currency) => ExchangeRates.TryInverse(currency, out var rate) ? rate : null;
+
     public void Save(string name, string json) => File.WriteAllJson(Path.Combine(folder, name), json);
 
     public decimal Inverse(string currency) => ExchangeRates.Inverse(currency);

@@ -17,6 +17,8 @@ public sealed class TaxTable
 
     public decimal Rate(string category) => throw new InvalidOperationException($"No tax rates for {category} in {_country}");
 
+    public bool TryRate(string category, out decimal rate) => throw new InvalidOperationException($"No tax rates for {category} in {_country}");
+
     public void Change(decimal rate) => RateChanged?.Invoke(this, rate);
 
     public override bool Equals(object? obj) => obj is TaxTable other && other._country == _country;

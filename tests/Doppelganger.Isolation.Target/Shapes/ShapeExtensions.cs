@@ -12,8 +12,17 @@ public static class ShapeExtensions
         return $"{prefix} {shape.Name}";
     }
 
+    public static bool TryDescribe(this IShape shape, string prefix, out string description)
+    {
+        ArgumentNullException.ThrowIfNull(shape);
+        description = $"{prefix} {shape.Name}";
+        return true;
+    }
+
     extension(IShape shape)
     {
+        public void Grow(ref double size) => size *= shape.Area();
+
         public string Label => "Shape " + shape.Name;
 
         public double Scaled(double factor) => shape.Area() * factor;

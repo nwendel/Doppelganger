@@ -16,7 +16,7 @@ namespace Doppelganger.Interceptors
     /// <summary>Tells the runtime which arguments of setup member calls are matchers.</summary>
     file static class MatcherPositionInterceptors
     {
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "azGeEy1fNS+axYLarACrgosCAAA=")]
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "xXvJf/Fi2Unfguhx7EHw0T8DAAA=")]
         public static global::Doppelganger.ISetup<string, global::System.Func<int, string>, global::System.Action<int>, global::System.Func<int, global::System.Exception>> Intercept0(this global::Doppelganger.IMockedMembers<global::Library.IShape> __members, int width)
         {
             global::Doppelganger.Generated.MockSupport.MatcherPositions("");

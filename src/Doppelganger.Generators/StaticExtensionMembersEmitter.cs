@@ -10,7 +10,7 @@ namespace Doppelganger.Generators;
 // ExtensionIndex.GetStatic). T is the type for StaticMock<T>, and the nested Members class for a generated static class
 // mock, such as FileStaticMock.Members, since a static class can't be a type argument.
 //
-// Exact type only, non-generic blocks and members, no by-ref parameters, and not hidden, experimental or error-obsolete.
+// Exact type only, non-generic blocks and members, and not hidden, experimental or error-obsolete.
 // One named like one of the type's own statics is left out, as the own static wins. Same-signature duplicates from
 // different classes: the one in scope at the call wins, otherwise neither is generated and DOPPEL007 is reported. A
 // method named like a property for the same type is dropped.
@@ -138,6 +138,12 @@ internal static class StaticExtensionMembersEmitter
                 className = $"{model.ClassName}_{i}";
             }
 
+            // Their delegates are named by the class
+            if (className != model.ClassName)
+            {
+                entries.RemoveAll(static e => e.Member.Callbacks.Count > 0);
+            }
+
             model = model with { ClassName = className, Members = new(entries.Select(static e => e.Member)) };
             generated.Add(new GeneratedType(set.Key, set.TypeOf, new(entries), new SourceModel($"{className}.g.cs", "StaticExtensionMembers", model)));
         }
@@ -239,11 +245,19 @@ internal static class StaticExtensionMembersEmitter
             return null;
         }
 
+        var name = StaticMembersEmitter.GetClassName(extended);
+        var className = name.Substring(0, name.Length - "StaticMembers".Length) + "StaticExtensions";
+
+        // Overloads that both have by-reference parameters get delegates of their own
+        var byReference = extensions.Where(static e => MembersEmitter.HasByReference(e.Parameters)).ToList();
+        string GetSuffix(ExtensionIndex.StaticExtension extension)
+            => byReference.Count(e => e.Name == extension.Name) > 1 ? byReference.IndexOf(extension).ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty;
+
         var entries = new List<StaticEntry>();
         var duplicates = new List<StaticDuplicateGroup>();
         foreach (var group in extensions.GroupBy(static e => (e.IsProperty, e.Name, e.Signature)))
         {
-            var members = group.Select(GetEntry).ToList();
+            var members = group.Select(e => GetEntry(e, $"global::Doppelganger.{className}", GetSuffix(e))).ToList();
             if (members is [var only])
             {
                 entries.Add(only);
@@ -254,8 +268,6 @@ internal static class StaticExtensionMembersEmitter
             }
         }
 
-        var name = StaticMembersEmitter.GetClassName(extended);
-        var className = name.Substring(0, name.Length - "StaticMembers".Length) + "StaticExtensions";
         var key = extended.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         var model = new StaticExtensionMembersModel(
             className,
@@ -265,7 +277,9 @@ internal static class StaticExtensionMembersEmitter
         return new StaticExtensionSet(key, extended.ToDisplayString(), key, model, new(entries), new(duplicates));
     }
 
-    private static StaticEntry GetEntry(ExtensionIndex.StaticExtension e)
+    // container is the class the delegates of a member with by-reference parameters are nested in, and suffix tells
+    // those of overloads apart
+    private static StaticEntry GetEntry(ExtensionIndex.StaticExtension e, string container, string suffix)
     {
         var declaring = e.Class.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         var member = $"{e.Class.Name}.{e.Name}";
@@ -274,18 +288,24 @@ internal static class StaticExtensionMembersEmitter
             var type = property.Type.ToDisplayString(_format);
             var getter = e.Getter is { } get ? $"new global::System.Func<{type}>({declaring}.{get.Name})" : null;
             var setter = e.Setter is { } set ? $"new global::System.Action<{type}>({declaring}.{set.Name})" : null;
-            var propertyModel = new StaticExtensionMemberModel("property", MembersEmitter.Escape(e.Name), member, [], null, string.Empty, "Value", type, null, getter, setter, MembersEmitter.IsOblivious([], property.Type));
+            var propertyModel = new StaticExtensionMemberModel("property", MembersEmitter.Escape(e.Name), member, [], null, string.Empty, "Value", type, null, getter, setter, MembersEmitter.IsOblivious([], property.Type), []);
             return new StaticEntry(e.Name, true, e.Class.ToDisplayString(), declaring, string.Empty, 0, 0, propertyModel, new(new[] { getter, setter }.OfType<string>()), null);
         }
 
         var method = e.Implementation!;
         var types = method.Parameters.Select(static p => p.Type.ToDisplayString(_format)).ToList();
         var (kind, result) = MembersEmitter.GetResult(method.ReturnType, method.ReturnsVoid);
-        var callback = MembersEmitter.GetCallback([], e.Class, [], method, string.Empty, result);
+        var oblivious = MembersEmitter.IsOblivious(method.Parameters, method.ReturnsVoid ? null : method.ReturnType);
+        var callbacks = new EquatableList<CallbackModel>();
+        var callback = MembersEmitter.GetCallback(callbacks, container, [], e.Name, suffix, method.Parameters, 0, result, oblivious);
         var delegateTypes = types.Concat(method.ReturnsVoid ? [] : [method.ReturnType.ToDisplayString(_format)]).ToList();
-        var delegateType = method.ReturnsVoid
-            ? (delegateTypes.Count == 0 ? "global::System.Action" : $"global::System.Action<{string.Join(", ", delegateTypes)}>")
-            : $"global::System.Func<{string.Join(", ", delegateTypes)}>";
+
+        // A Func or Action can't have by-reference parameters
+        var delegateType = MembersEmitter.HasByReference(method.Parameters)
+            ? MembersEmitter.AddDelegate(callbacks, container, [], e.Name, $"{e.Name}{suffix}Method", method.Parameters, 0, method.ReturnsVoid ? "void" : method.ReturnType.ToDisplayString(_format), oblivious)
+            : method.ReturnsVoid
+                ? (delegateTypes.Count == 0 ? "global::System.Action" : $"global::System.Action<{string.Join(", ", delegateTypes)}>")
+                : $"global::System.Func<{string.Join(", ", delegateTypes)}>";
         var implementation = $"new {delegateType}({declaring}.{MembersEmitter.Escape(method.Name)})";
         var methodModel = new StaticExtensionMemberModel(
             "method",
@@ -299,7 +319,8 @@ internal static class StaticExtensionMembersEmitter
             implementation,
             null,
             null,
-            MembersEmitter.IsOblivious(method.Parameters, method.ReturnsVoid ? null : method.ReturnType));
+            oblivious,
+            callbacks);
         return new StaticEntry(
             e.Name,
             false,

@@ -29,6 +29,10 @@ public static class SimulacrumHooks
     [ThreadStatic]
     private static (object? Instance, int Id) _bypass;
 
+    // The arguments of the call Intercept just answered, until the prologue has assigned the last by-reference one
+    [ThreadStatic]
+    private static (object?[]? Arguments, int Last) _outputs;
+
     /// <summary>
     /// Called by generated simulacra: makes the profiler rewrite <paramref name="methods"/>, once each, so their calls
     /// on simulacra go through the pipeline.
@@ -111,9 +115,10 @@ public static class SimulacrumHooks
         // A generic method definition's shared body is rewritten once; replacements say which instantiation runs the
         // real code
         var genericDefinition = method is MethodInfo { IsGenericMethodDefinition: true } && method.DeclaringType is { ContainsGenericParameters: false };
-        if (method.IsAbstract || (method.ContainsGenericParameters && !genericDefinition) || method.GetParameters().Any(static p => p.ParameterType.IsByRef))
+        var parameters = method.GetParameters();
+        if (method.IsAbstract || (method.ContainsGenericParameters && !genericDefinition) || parameters.Skip(64).Any(static p => p.ParameterType.IsByRef) || parameters.Any(static p => !IsBoxable(p.ParameterType)))
         {
-            throw new ArgumentException($"{method.DeclaringType}.{method.Name} can't be hooked: only methods with a body and no by-reference parameters can, generic ones only as their definition.", nameof(method));
+            throw new ArgumentException($"{method.DeclaringType}.{method.Name} can't be hooked: only methods with a body can, whose arguments can be boxed, generic ones only as their definition.", nameof(method));
         }
 
         lock (_rewriteLock)
@@ -121,7 +126,7 @@ public static class SimulacrumHooks
             if (!_byMethod.TryGetValue(method, out hooked))
             {
                 hooked = new HookedMethod(_byId.Count + 1, method);
-                ProfilerBridge.Rewrite(method, hooked.Id);
+                ProfilerBridge.Rewrite(method, hooked.Id, hooked.Outputs);
                 _byId[hooked.Id] = hooked;
                 _byMethod[method] = hooked;
             }
@@ -153,13 +158,42 @@ public static class SimulacrumHooks
         => method.IsStatic && method.GetParameters() is [{ ParameterType: var type }, ..]
             && type is { IsValueType: false, IsGenericParameter: false, IsByRef: false, IsPointer: false, IsFunctionPointer: false };
 
+    // By-reference arguments come as the values they point to. What is left in their place in arguments when the call
+    // has been answered is assigned to the ref and out ones.
     internal static object? Intercept(int id, object? instance, object?[] arguments)
     {
         var method = _byId[id];
         var replacements = method.FindReplacements(instance);
-        return replacements.Count > 0
+        var result = replacements.Count > 0
             ? Replace(method, instance, replacements, 0, arguments)
             : CallSimulacrum(method, instance, arguments);
+
+        if (method.Outputs != 0)
+        {
+            method.CompleteOutputs(arguments, replacements);
+            _outputs = (arguments, method.LastOutput);
+        }
+
+        return result;
+    }
+
+    // Called by the prologue after Intercept, once for each ref or out argument, in order
+    internal static object? GetOutput(int index)
+    {
+        var (arguments, last) = _outputs;
+        if (index == last)
+        {
+            _outputs = default;
+        }
+
+        return arguments![index];
+    }
+
+    // By value, or by reference to a value
+    private static bool IsBoxable(Type type)
+    {
+        type = type.IsByRef ? type.GetElementType()! : type;
+        return type is { IsByRef: false, IsByRefLike: false, IsPointer: false, IsFunctionPointer: false };
     }
 
     // Each replacement can pass on to the one before it; after the last, the simulacrum's pipeline or the real method
@@ -174,8 +208,20 @@ public static class SimulacrumHooks
     private static object? CallSimulacrum(HookedMethod method, object? instance, object?[] arguments)
     {
         var (simulacrum, pipeline) = FindSimulacrum(instance!) ?? throw new InvalidOperationException($"{method.Method.Name} was intercepted, but its instance is no longer a simulacrum.");
-        var invocation = new MethodInvocation(simulacrum, (MethodInfo)method.Method, arguments, (_, originalArguments) => CallOriginal(instance!, method, originalArguments));
-        return pipeline.Execute(invocation).ReturnValue;
+        if (method.Outputs == 0)
+        {
+            return pipeline.Execute(new MethodInvocation(simulacrum, (MethodInfo)method.Method, arguments, (_, originalArguments) => CallOriginal(instance!, method, originalArguments))).ReturnValue;
+        }
+
+        // The invocation keeps the values the call was made with
+        var invocation = new MethodInvocation(simulacrum, (MethodInfo)method.Method, (object?[])arguments.Clone(), (_, originalArguments) => CallOriginal(instance!, method, originalArguments));
+        var result = pipeline.Execute(invocation);
+        for (var i = 0; i < arguments.Length; i++)
+        {
+            arguments[i] = result.Arguments[i];
+        }
+
+        return result.ReturnValue;
     }
 
     // The prologue lets this one call through. A static's prologue passes the first argument, which the call may have
@@ -222,6 +268,52 @@ public static class SimulacrumHooks
         public MethodBase Method { get; } = method;
 
         public bool ForSimulacra { get; set; }
+
+        // A bit for each ref or out parameter, by position: those the prologue assigns after the call. Not in and
+        // ref readonly ones, which the caller may have given a location that can't be written.
+        public long Outputs { get; } = GetOutputs(method);
+
+        public int LastOutput => 63 - (int)long.LeadingZeroCount(Outputs);
+
+        // The prologue unboxes what it assigns, so a value type needs a value. A generic definition's types are those of
+        // the instantiation that was called, when a replacement knows it.
+        public void CompleteOutputs(object?[] arguments, IReadOnlyList<Replacement> replacements)
+        {
+            MethodBase called = Method;
+            for (var i = 0; i < replacements.Count && called.ContainsGenericParameters; i++)
+            {
+                called = replacements[i].Original ?? called;
+            }
+
+            var parameters = called.GetParameters();
+            for (var i = 0; i < arguments.Length && i < 64; i++)
+            {
+                if ((Outputs & (1L << i)) != 0 && arguments[i] is null
+                    && parameters[i].ParameterType.GetElementType() is { IsValueType: true, IsGenericParameter: false } type
+                    && Nullable.GetUnderlyingType(type) is null)
+                {
+                    arguments[i] = RuntimeHelpers.GetUninitializedObject(type);
+                }
+            }
+        }
+
+        private static long GetOutputs(MethodBase method)
+        {
+            var outputs = 0L;
+            var parameters = method.GetParameters();
+            for (var i = 0; i < parameters.Length && i < 64; i++)
+            {
+                var parameter = parameters[i];
+                if (parameter.ParameterType.IsByRef
+                    && (parameter.IsOut || !parameter.IsIn)
+                    && !parameter.GetCustomAttributesData().Any(static a => a.AttributeType.FullName is "System.Runtime.CompilerServices.RequiresLocationAttribute" or "System.Runtime.CompilerServices.IsReadOnlyAttribute"))
+                {
+                    outputs |= 1L << i;
+                }
+            }
+
+            return outputs;
+        }
 
         public Replacement? FindReplacement(object? instance)
         {

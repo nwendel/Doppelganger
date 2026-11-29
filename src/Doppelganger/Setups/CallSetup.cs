@@ -37,17 +37,26 @@ internal abstract class CallSetup(Func<CallMatcher> record, object? root, Result
         _response = response;
     }
 
-    // Extension calls on the mock leave out the receiver, as the delegate has the setup member's parameters
+    // Extension calls on the mock leave out the receiver, as the delegate has the setup member's parameters. What the
+    // delegate assigns to its out and ref parameters is kept in arguments.
     protected object? Invoke(Delegate function, object?[] arguments)
     {
+        var passed = Matcher.HasReceiver ? arguments[1..] : arguments;
         try
         {
-            return function.DynamicInvoke(Matcher.HasReceiver ? arguments[1..] : arguments);
+            return function.DynamicInvoke(passed);
         }
         catch (TargetInvocationException exception) when (exception.InnerException is not null)
         {
             ExceptionDispatchInfo.Throw(exception.InnerException);
             throw;
+        }
+        finally
+        {
+            if (Matcher.HasReceiver)
+            {
+                passed.CopyTo(arguments, 1);
+            }
         }
     }
 }

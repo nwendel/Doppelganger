@@ -12,7 +12,7 @@ namespace Doppelganger
         internal static void Register()
         {
             global::Doppelganger.Generated.StaticMockSupport.Register(typeof(global::GlobalSettings), "Level");
-            global::Doppelganger.Generated.StaticMockSupport.Register(typeof(global::Tests.Settings), "Load", "Log", "Retries", "Shout");
+            global::Doppelganger.Generated.StaticMockSupport.Register(typeof(global::Tests.Settings), "ByRef", "Load", "Log", "Retries", "Shout");
         }
     }
 }

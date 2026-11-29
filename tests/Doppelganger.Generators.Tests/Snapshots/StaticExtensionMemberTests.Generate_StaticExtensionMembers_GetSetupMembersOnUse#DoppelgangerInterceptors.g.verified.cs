@@ -16,22 +16,29 @@ namespace Doppelganger.Interceptors
     /// <summary>Tells the runtime which arguments of setup member calls are matchers.</summary>
     file static class MatcherPositionInterceptors
     {
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "g02Tvouvl2jiwJcbyeH5gHABAAA=")]
-        public static global::Doppelganger.ISetup<global::System.DateTime, global::System.Func<int, int, global::System.DateTime>, global::System.Action<int, int>, global::System.Func<int, int, global::System.Exception>> Intercept0(this global::Doppelganger.IMockedStaticExtensions<global::System.DateTime> __members, int year, int month)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "0gUHTcUnloXQpJ7RyjrHu8UBAAA=")]
+        public static global::Doppelganger.ISetup<bool, global::Doppelganger.System_DateTimeStaticExtensions.TryStartOfMonthCallback, global::Doppelganger.System_DateTimeStaticExtensions.TryStartOfMonthAction, global::Doppelganger.System_DateTimeStaticExtensions.TryStartOfMonthException> Intercept0(this global::Doppelganger.IMockedStaticExtensions<global::System.DateTime> __members, string text, out global::System.DateTime start)
+        {
+            global::Doppelganger.Generated.MockSupport.MatcherPositions("0");
+            return __members.TryStartOfMonth(text, out start);
+        }
+
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "0gUHTcUnloXQpJ7RyjrHu3ABAAA=")]
+        public static global::Doppelganger.ISetup<global::System.DateTime, global::System.Func<int, int, global::System.DateTime>, global::System.Action<int, int>, global::System.Func<int, int, global::System.Exception>> Intercept1(this global::Doppelganger.IMockedStaticExtensions<global::System.DateTime> __members, int year, int month)
         {
             global::Doppelganger.Generated.MockSupport.MatcherPositions("1");
             return __members.StartOfMonth(year, month);
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "g02Tvouvl2jiwJcbyeH5gH0CAAA=")]
-        public static global::Doppelganger.ISetup<string, global::System.Func<string, string>, global::System.Action<string>, global::System.Func<string, global::System.Exception>> Intercept1(this global::Doppelganger.IMockedStaticExtensions<global::Library.SettingsStaticMock.Members> __members, string key)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "0gUHTcUnloXQpJ7RyjrHu/cCAAA=")]
+        public static global::Doppelganger.ISetup<string, global::System.Func<string, string>, global::System.Action<string>, global::System.Func<string, global::System.Exception>> Intercept2(this global::Doppelganger.IMockedStaticExtensions<global::Library.SettingsStaticMock.Members> __members, string key)
         {
             global::Doppelganger.Generated.MockSupport.MatcherPositions("");
             return __members.Name(key);
         }
 
-        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "g02Tvouvl2jiwJcbyeH5gEcCAAA=")]
-        public static global::Doppelganger.IVoidSetup<global::System.Action, global::System.Func<global::System.Exception>> Intercept2(this global::Doppelganger.IMockedStaticExtensions<global::Library.SettingsStaticMock.Members> __members)
+        [global::System.Runtime.CompilerServices.InterceptsLocationAttribute(1, "0gUHTcUnloXQpJ7RyjrHu8ECAAA=")]
+        public static global::Doppelganger.IVoidSetup<global::System.Action, global::System.Func<global::System.Exception>> Intercept3(this global::Doppelganger.IMockedStaticExtensions<global::Library.SettingsStaticMock.Members> __members)
         {
             global::Doppelganger.Generated.MockSupport.MatcherPositions("");
             return __members.Reset();

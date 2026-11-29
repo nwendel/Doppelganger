@@ -80,6 +80,7 @@ clock.Setup(s => s.Now.Returns(new DateTime(2026, 11, 15)));
 
 using var file = new FileStaticMock();                           // statics of a static class
 file.Setup(s => s.Exists(Any<string>()).Returns(true));
+clock.Setup(s => s.TryParse("soon", out Out(DateTime.MaxValue)).Returns(true));   // out, ref and in as on any mock
 clock.SetupExtension(e => e.Tomorrow.Returns(new DateTime(2026, 11, 16)));   // static extension members (C# 14)
 file.VerifyExtension(e => e.ReadAllJson("a.json"), Times.Once);
 

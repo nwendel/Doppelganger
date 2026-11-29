@@ -53,11 +53,14 @@ public class StaticExtensionMemberTests
 
                     public static DateTime StartOfMonth(int year, int month = 1) => default;
 
-                    // Left out: DateTime.Now wins; generic, by-ref, hidden, experimental, error-obsolete, internal; and
-                    // an instance member, which is for Mock<T>.SetupExtension
+                    public static bool TryStartOfMonth(string text, out DateTime start) { start = default; return false; }
+
+                    public static void Fill(ref int value) { }
+
+                    // Left out: DateTime.Now wins; generic, hidden, experimental, error-obsolete, internal; and an
+                    // instance member, which is for Mock<T>.SetupExtension
                     public static DateTime Now => default;
                     public static T Default<T>() => default!;
-                    public static void Fill(ref int value) { }
                     [EditorBrowsable(EditorBrowsableState.Never)] public static int Hidden => 0;
                     [Experimental("LIB001")] public static int Preview => 0;
                     [Obsolete("Gone", true)] public static int Gone => 0;
@@ -147,6 +150,7 @@ public class StaticExtensionMemberTests
                         using var clock = new StaticMock<DateTime>();
                         clock.SetupExtension(e => e.Tomorrow.Returns(new DateTime(2026, 1, 2)));
                         clock.VerifyExtension(e => e.StartOfMonth(2026, Any<int>()), Times.Once);
+                        clock.SetupExtension(e => e.TryStartOfMonth(Any<string>(), out Out(new DateTime(2026, 1, 1))).Returns(true));
 
                         using var settings = new SettingsStaticMock();
                         settings.SetupExtension(e => e.Limit.Set(Any<int>()));
@@ -183,7 +187,8 @@ public class StaticExtensionMemberTests
         var members = sources["System_DateTimeStaticExtensions.g.cs"];
         Assert.Contains(" Tomorrow ", members, StringComparison.Ordinal);
         Assert.Contains(" StartOfMonth(", members, StringComparison.Ordinal);
-        foreach (var name in new[] { " Now ", "Default", "Fill", "Hidden", "Preview", "Gone", "Internal", "Instance", "Rank", "Secret", "Early" })
+        Assert.Contains(" Fill(ref int value)", members, StringComparison.Ordinal);
+        foreach (var name in new[] { " Now ", "Default", "Hidden", "Preview", "Gone", "Internal", "Instance", "Rank", "Secret", "Early" })
         {
             Assert.DoesNotContain(name, members, StringComparison.Ordinal);
         }

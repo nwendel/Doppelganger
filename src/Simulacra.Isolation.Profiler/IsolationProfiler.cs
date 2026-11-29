@@ -8,20 +8,28 @@ namespace Simulacra.Isolation.Profiler;
 
 // Rewrites the methods Simulacra.Isolation asks for, through ReJIT, with one fixed prologue:
 //
-//     if (ShouldIntercept(id, this)) return (TResult)Intercept(id, this, new object[] { arg0, arg1, ... });
+//     if (ShouldIntercept(id, this))
+//     {
+//         var result = Intercept(id, this, new object[] { arg0, arg1, ... });
+//         arg1 = (T1)GetOutput(1);    // for each ref or out argument
+//         return (TResult)result;
+//     }
 //     // original body
 //
-// Both hooks are managed methods in Simulacra.Isolation, called through function pointers it hands over, so the
+// The hooks are managed methods in Simulacra.Isolation, called through function pointers it hands over, so the
 // rewritten module needs no reference to Simulacra. All decisions (which instance, which replacement) are made by
 // the hooks; the profiler only rewrites. A static method passes its first argument in place of this when that is
-// an object reference, and null otherwise.
+// an object reference, and null otherwise. By-reference arguments are passed as the values they point to; the managed
+// side says which of them are assigned afterwards (ref and out, not in), and keeps their values for GetOutput, as the
+// prologue has no local to hold the array in.
 [Profiler("5D0B4A3E-8F0C-4C3B-9C55-7E2B1D3C9A61")]
 internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
 {
-    private readonly ConcurrentDictionary<(ModuleId Module, int Token), int> _methodIds = new();
+    private readonly ConcurrentDictionary<(ModuleId Module, int Token), (int Id, long Outputs)> _methodIds = new();
 
     private nint _shouldInterceptHook;
     private nint _interceptHook;
+    private nint _getOutputHook;
 
     public static IsolationProfiler? Instance { get; private set; }
 
@@ -51,13 +59,15 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
         return ICorProfilerInfo.SetEventMask(COR_PRF_MONITOR.COR_PRF_ENABLE_REJIT);
     }
 
-    public void SetHooks(nint shouldIntercept, nint intercept)
+    public void SetHooks(nint shouldIntercept, nint intercept, nint getOutput)
     {
         _shouldInterceptHook = shouldIntercept;
         _interceptHook = intercept;
+        _getOutputHook = getOutput;
     }
 
-    public HResult Rewrite(string modulePath, int methodToken, int methodId)
+    // outputs has a bit for each argument, by position, that is assigned after the call
+    public HResult Rewrite(string modulePath, int methodToken, int methodId, long outputs)
     {
         var moduleId = FindModule(modulePath);
 
@@ -67,7 +77,7 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
             return HResult.E_FAIL;
         }
 
-        _methodIds[(moduleId.Value, methodToken)] = methodId;
+        _methodIds[(moduleId.Value, methodToken)] = (methodId, outputs);
 
         return ICorProfilerInfo4.RequestReJIT([moduleId.Value], [new MdMethodDef(methodToken)]);
     }
@@ -92,7 +102,7 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
 
     protected override HResult GetReJITParameters(ModuleId moduleId, MdMethodDef methodId, ICorProfilerFunctionControl functionControl)
     {
-        if (!_methodIds.TryGetValue((moduleId, methodId.Value), out var id))
+        if (!_methodIds.TryGetValue((moduleId, methodId.Value), out var hooked))
         {
             return HResult.S_OK;
         }
@@ -102,7 +112,7 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
             var rewriter = IlRewriter.CreateForReJit(ICorProfilerInfo3, functionControl);
             using var method = rewriter.Import(moduleId, methodId);
 
-            if (AddPrologue(method, methodId, id))
+            if (AddPrologue(method, methodId, hooked.Id, hooked.Outputs))
             {
                 rewriter.Export(method);
             }
@@ -117,7 +127,7 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
         return HResult.S_OK;
     }
 
-    private bool AddPrologue(Method method, MdMethodDef methodDef, int id)
+    private bool AddPrologue(Method method, MdMethodDef methodDef, int id, long outputs)
     {
         var metadata = method.Metadata;
         var corLib = metadata.CorLibTypes;
@@ -125,14 +135,9 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
         var parameters = metadata.ReadParameters(methodDef);
         var arguments = parameters.Where(p => !p.IsHiddenThisParameter).ToList();
 
-        // ref/out not supported (needs write-back). Value-type instance methods aren't checked here ('this' would be a
-        // managed pointer); the managed side only accepts class methods
-        if (arguments.Any(p => p.Type.IsByRef))
-        {
-            LastError = $"Unsupported signature for 0x{methodDef.Value:x8}";
-            return false;
-        }
-
+        // Value-type instance methods aren't checked here ('this' would be a managed pointer); the managed side only
+        // accepts class methods
+        var getOutputSig = MethodSig.CreateStatic(corLib.Object, corLib.Int32);
         var shouldInterceptSig = MethodSig.CreateStatic(corLib.Boolean, corLib.Int32, corLib.Object);
         var interceptSig = MethodSig.CreateStatic(corLib.Object, corLib.Int32, corLib.Object, new SZArraySig(corLib.Object));
 
@@ -168,9 +173,17 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
             prologue.Add(Instruction.CreateLdcI4(i));
             prologue.Add(Instruction.Create(OpCodes.Ldarg, arguments[i]));
 
-            if (NeedsBox(arguments[i].Type))
+            // A by-reference argument is passed as the value it points to
+            var type = arguments[i].Type;
+            if (GetReferent(type) is { } referent)
             {
-                prologue.Add(Instruction.Create(OpCodes.Box, ToTypeDefOrRef(metadata, arguments[i].Type)));
+                type = referent;
+                prologue.Add(Instruction.Create(OpCodes.Ldobj, ToTypeDefOrRef(metadata, type)));
+            }
+
+            if (NeedsBox(type))
+            {
+                prologue.Add(Instruction.Create(OpCodes.Box, ToTypeDefOrRef(metadata, type)));
             }
 
             prologue.Add(OpCodes.Stelem_Ref.ToInstruction());
@@ -179,6 +192,24 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
         prologue.Add(Instruction.Create(OpCodes.Ldc_I8, (long)_interceptHook));
         prologue.Add(OpCodes.Conv_I.ToInstruction());
         prologue.Add(Instruction.Create(OpCodes.Calli, interceptSig));
+
+        // The result stays on the stack below
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            if (i >= 64 || (outputs & (1L << i)) == 0 || GetReferent(arguments[i].Type) is not { } referent)
+            {
+                continue;
+            }
+
+            var type = ToTypeDefOrRef(metadata, referent);
+            prologue.Add(Instruction.Create(OpCodes.Ldarg, arguments[i]));
+            prologue.Add(Instruction.CreateLdcI4(i));
+            prologue.Add(Instruction.Create(OpCodes.Ldc_I8, (long)_getOutputHook));
+            prologue.Add(OpCodes.Conv_I.ToInstruction());
+            prologue.Add(Instruction.Create(OpCodes.Calli, getOutputSig));
+            prologue.Add(Instruction.Create(OpCodes.Unbox_Any, type));
+            prologue.Add(Instruction.Create(OpCodes.Stobj, type));
+        }
 
         if (signature.RetType.ElementType == ElementType.Void)
         {
@@ -200,6 +231,10 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
     }
 
     private static bool NeedsBox(TypeSig type) => type.IsValueType || type.IsGenericParameter;
+
+    // What a by-reference parameter points to, or null for one passed by value
+    private static TypeSig? GetReferent(TypeSig type)
+        => type.RemovePinnedAndModifiers() is ByRefSig { Next: var referent } ? referent.RemovePinnedAndModifiers() : null;
 
     // Same rule as SimulacrumHooks.PassesFirstArgument
     private static bool IsReference(TypeSig type)

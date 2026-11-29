@@ -10,5 +10,11 @@ public static class ExchangeRatesExtensions
         public static decimal Inverse(string currency) => 1 / ExchangeRates.Rate(currency);
 
         public static decimal Inverse(string from, string to) => 1 / ExchangeRates.Rate(from, to);
+
+        public static bool TryInverse(string currency, out decimal rate)
+        {
+            rate = 1 / ExchangeRates.Rate(currency);
+            return true;
+        }
     }
 }

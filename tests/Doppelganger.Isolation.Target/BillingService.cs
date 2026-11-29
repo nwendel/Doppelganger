@@ -13,5 +13,16 @@ public class BillingService(InvoiceRepository repository, TaxTable taxes)
         return total;
     }
 
+    public decimal? TryBill(int id)
+        => repository.TryLoad(id, out var invoice) && taxes.TryRate("standard", out var rate) ? invoice!.Amount * (1 + rate) : null;
+
+    public int Renumber(int id)
+    {
+        repository.Renumber(ref id);
+        return id;
+    }
+
+    public decimal Discounted(decimal amount) => amount - repository.Discount(in amount);
+
     public string Describe() => $"{repository.Name}: {repository.Pending()} pending";
 }

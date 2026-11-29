@@ -51,10 +51,12 @@ public class ExtensionMethodTests
                 public static int Sum(this ISequence<int> source) => 0;
                 public static int Sum<TSource>(this ISequence<TSource> source) => 0;
 
-                // Left out: TResult not given by the receiver, ref parameter, type parameter receiver, unsatisfied
-                // constraint, hidden, experimental, error-obsolete, internal
-                public static ISequence<TResult> Cast<TResult>(this ISequence<object> source) => null!;
                 public static void Fill<TSource>(this ISequence<TSource> source, ref TSource value) { }
+                public static bool TryFirst<TSource>(this ISequence<TSource> source, out TSource first) { first = default!; return false; }
+
+                // Left out: TResult not given by the receiver, type parameter receiver, unsatisfied constraint, hidden,
+                // experimental, error-obsolete, internal
+                public static ISequence<TResult> Cast<TResult>(this ISequence<object> source) => null!;
                 public static T Self<T>(this T value) => value;
                 public static TShape Widest<TShape>(this ISequence<TShape> source) where TShape : IShape => default!;
                 [EditorBrowsable(EditorBrowsableState.Never)] public static int Hidden<TSource>(this ISequence<TSource> source) => 0;
@@ -145,6 +147,8 @@ public class ExtensionMethodTests
                         bag.SetupExtension(e => e.Count().Returns(3));
                         bag.SetupExtension(e => e.None.Returns(false));
                         bag.SetupExtension(e => e.CountAsync().Returns(3));
+                        bag.SetupExtension(e => e.TryFirst(out Out(1)).Returns(true));
+                        bag.SetupExtension(e => e.Fill(ref Ref(Any<int>())).Callback((ref int value) => value = 1));
 
                         var shape = new Mock<IShape>();
                         shape.SetupExtension(e => e.Label.Returns("label"));

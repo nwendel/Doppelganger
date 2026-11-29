@@ -81,7 +81,7 @@ internal static class MembersEmitter
             if (supported is IMethodSymbol supportedMethod)
             {
                 var (_, result) = GetResult(supportedMethod.ReturnType, supportedMethod.ReturnsVoid);
-                var callback = GetCallback([], @interface, GetTypeParameters(@interface), supportedMethod, suffix, result);
+                var callback = GetCallback([], GetClassName(@interface), GetTypeParameters(@interface), supportedMethod, suffix, result);
                 return result is null ? $"global::Doppelganger.IVoidSetup<{callback}>" : $"global::Doppelganger.ISetup<{result}, {callback}>";
             }
 
@@ -159,7 +159,7 @@ internal static class MembersEmitter
             GetParameters(method.Parameters),
             FormatConstraints(method.TypeParameters),
             result,
-            GetCallback(callbacks, @interface, interfaceTypeParameters, method, suffix, result),
+            GetCallback(callbacks, GetClassName(@interface), interfaceTypeParameters, method, suffix, result),
             kind,
             IsOblivious(method.Parameters, method.ReturnsVoid ? null : method.ReturnType));
     }
@@ -203,30 +203,37 @@ internal static class MembersEmitter
     }
 
     // Returns, Callback and ThrowsUsing delegates (only the last two for void). Func/Action when possible, otherwise a
-    // generated delegate.
-    internal static string GetCallback(List<CallbackModel> callbacks, INamedTypeSymbol @interface, ImmutableArray<ITypeParameterSymbol> interfaceTypeParameters, IMethodSymbol method, string suffix, string? result)
+    // generated delegate, nested in container.
+    internal static string GetCallback(List<CallbackModel> callbacks, string container, ImmutableArray<ITypeParameterSymbol> interfaceTypeParameters, IMethodSymbol method, string suffix, string? result)
+        => GetCallback(callbacks, container, [.. interfaceTypeParameters, .. method.TypeParameters], method.Name, suffix, method.Parameters, 0, result, IsOblivious(method.Parameters, method.ReturnsVoid ? null : method.ReturnType));
+
+    // parameters are those the delegates take, after skipped leading ones, e.g. an extension's receiver
+    internal static string GetCallback(List<CallbackModel> callbacks, string container, IReadOnlyList<ITypeParameterSymbol> typeParameters, string methodName, string suffix, ImmutableArray<IParameterSymbol> parameters, int skipped, string? result, bool oblivious)
     {
-        var types = method.Parameters.Select(static p => p.Type.ToDisplayString(_format)).ToList();
-        if (method.Parameters.All(static p => p.RefKind == RefKind.None) && types.Count < 16)
+        var types = parameters.Select(static p => p.Type.ToDisplayString(_format)).ToList();
+        if (!HasByReference(parameters) && types.Count < 16)
         {
             var action = types.Count == 0 ? "global::System.Action" : $"global::System.Action<{string.Join(", ", types)}>";
             var exception = $"global::System.Func<{string.Join(", ", types.Append("global::System.Exception"))}>";
             return result is null ? $"{action}, {exception}" : $"global::System.Func<{string.Join(", ", types.Append(result))}>, {action}, {exception}";
         }
 
-        var typeParameters = interfaceTypeParameters.Concat(method.TypeParameters).ToArray();
-        var oblivious = IsOblivious(method.Parameters, method.ReturnsVoid ? null : method.ReturnType);
         string Add(string kind, string returns)
-        {
-            var name = $"{method.Name}{suffix}{kind}";
-            callbacks.Add(new CallbackModel(EscapeXml(method.Name), returns, name, FormatTypeParameters(typeParameters), GetParameters(method.Parameters), FormatConstraints(typeParameters), oblivious));
-            return $"{GetClassName(@interface)}.{name}{FormatTypeParameters(typeParameters)}";
-        }
+            => AddDelegate(callbacks, container, typeParameters, methodName, $"{methodName}{suffix}{kind}", parameters, skipped, returns, oblivious);
 
         return result is null
             ? $"{Add("Callback", "void")}, {Add("Exception", "global::System.Exception")}"
             : $"{Add("Callback", result)}, {Add("Action", "void")}, {Add("Exception", "global::System.Exception")}";
     }
+
+    // A delegate nested in container; returns its name there
+    internal static string AddDelegate(List<CallbackModel> callbacks, string container, IReadOnlyList<ITypeParameterSymbol> typeParameters, string methodName, string name, ImmutableArray<IParameterSymbol> parameters, int skipped, string returns, bool oblivious)
+    {
+        callbacks.Add(new CallbackModel(EscapeXml(methodName), returns, name, FormatTypeParameters(typeParameters), GetParameters(parameters, skipped), FormatConstraints(typeParameters), oblivious));
+        return $"{container}.{name}{FormatTypeParameters(typeParameters)}";
+    }
+
+    internal static bool HasByReference(ImmutableArray<IParameterSymbol> parameters) => parameters.Any(static p => p.RefKind != RefKind.None);
 
     // out arguments by reference so Out can find them; params elements one by one. skipped counts leading parameters
     // left out, e.g. an extension's receiver.
@@ -302,7 +309,7 @@ internal static class MembersEmitter
     private static bool IsSupported(ITypeSymbol type, bool returnsByRef, IEnumerable<IParameterSymbol> parameters)
         => SourceGeneration.Signatures.IsSupported(type, returnsByRef, parameters);
 
-    private static string FormatRefKind(RefKind refKind) => refKind switch
+    internal static string FormatRefKind(RefKind refKind) => refKind switch
     {
         RefKind.Ref => "ref ",
         RefKind.Out => "out ",

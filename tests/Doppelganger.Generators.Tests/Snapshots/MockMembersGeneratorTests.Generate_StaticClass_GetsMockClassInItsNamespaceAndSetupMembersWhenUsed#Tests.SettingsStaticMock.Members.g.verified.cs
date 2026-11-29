@@ -29,7 +29,16 @@ namespace Tests
                 => global::Doppelganger.Generated.StaticMockSupport.Method<string, global::System.Func<string, int, string>, global::System.Action<string, int>, global::System.Func<string, int, global::System.Exception>>(__members, static () => { global::Tests.Settings.Shout(default(string)!, default(int)!); }, global::Doppelganger.Generated.ResultKind.Value, "Settings.Shout", global::Doppelganger.Generated.Slot.Value<string>(text), global::Doppelganger.Generated.Slot.Value<int>(times));
 #nullable enable annotations
 
+            public global::Doppelganger.IVoidSetup<global::Tests.SettingsStaticMock.Members.ByRefCallback, global::Tests.SettingsStaticMock.Members.ByRefException> ByRef(ref int value)
+                => global::Doppelganger.Generated.StaticMockSupport.VoidMethod<global::Tests.SettingsStaticMock.Members.ByRefCallback, global::Tests.SettingsStaticMock.Members.ByRefException>(__members, static () => { int __0 = default!; global::Tests.Settings.ByRef(ref __0); }, global::Doppelganger.Generated.ResultKind.Value, "Settings.ByRef", global::Doppelganger.Generated.Slot.Value<int>(value));
+
             public global::Doppelganger.IPropertySetup<int> Retries => global::Doppelganger.Generated.StaticMockSupport.Property<int>(__members, static () => _ = global::Tests.Settings.Retries, static () => global::Tests.Settings.Retries = default!, "Settings.Retries");
+
+            /// <summary>The delegate a setup of <c>ByRef</c> takes, with its by-reference parameters.</summary>
+            public delegate void ByRefCallback(ref int value);
+
+            /// <summary>The delegate a setup of <c>ByRef</c> takes, with its by-reference parameters.</summary>
+            public delegate global::System.Exception ByRefException(ref int value);
         }
     }
 }

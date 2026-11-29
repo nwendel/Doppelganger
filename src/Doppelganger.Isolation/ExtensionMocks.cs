@@ -93,7 +93,7 @@ internal static class ExtensionMocks
             _handling = true;
             try
             {
-                var invocation = new MethodInvocation(_target, method, arguments, (_, original) => next(original));
+                var invocation = StaticMockEngine.CreateInvocation(_target, method, arguments, next);
                 if (core.IsRecording)
                 {
                     return (core.Execute(invocation, _unhandled).ReturnValue, false);
@@ -112,7 +112,7 @@ internal static class ExtensionMocks
                     return (null, true);
                 }
 
-                return (core.Execute(invocation, _unhandled).ThrowIfException().ReturnValue, false);
+                return (StaticMockEngine.Complete(invocation, core.Execute(invocation, _unhandled).ThrowIfException(), arguments), false);
             }
             finally
             {

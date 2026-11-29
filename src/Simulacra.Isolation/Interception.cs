@@ -40,7 +40,9 @@ internal static class Interception
     }
 
     // Calls made where the scope is active run the handler until the handle is disposed. next passes a call on to the
-    // handler added before, or to the real method. The first interception of a method rewrites it.
+    // handler added before, or to the real method. The first interception of a method rewrites it. By-reference
+    // arguments are given as the values they point to; what the handler leaves in their place in the array it was given
+    // is assigned to the ref and out ones.
     public static IDisposable Intercept(MethodInfo method, InterceptionScope scope, Func<object?[], Func<object?[], object?>, object?> handler)
     {
         ArgumentNullException.ThrowIfNull(method);

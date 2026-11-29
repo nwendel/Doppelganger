@@ -94,6 +94,42 @@ public class InterceptionTests
     }
 
     [Fact]
+    public void Replace_ByReferenceParameters_PassesTheValuesAndAssignsRefAndOut()
+    {
+        var tryRate = typeof(ExchangeRates).GetMethod(nameof(ExchangeRates.TryRate))!;
+        var round = typeof(ExchangeRates).GetMethod(nameof(ExchangeRates.Round))!;
+        var fee = typeof(ExchangeRates).GetMethod(nameof(ExchangeRates.Fee))!;
+        var amount = 2.346m;
+        var unchanged = 10m;
+
+        using (Interception.Replace(tryRate, (_, arguments) =>
+        {
+            arguments[1] = 11m;
+            return (string?)arguments[0] == "SEK";
+        }))
+        using (Interception.Replace(round, (_, arguments) => arguments[0] = (decimal)arguments[0]! * 2))
+        using (Interception.Replace(fee, (_, arguments) =>
+        {
+            var result = arguments[0];
+            arguments[0] = -1m;
+            return result;
+        }))
+        {
+            Assert.True(ExchangeRates.TryRate("SEK", out var rate));
+            Assert.Equal(11m, rate);
+            ExchangeRates.Round(ref amount);
+            Assert.Equal(4.692m, amount);
+
+            // An in argument isn't assigned
+            Assert.Equal(10m, ExchangeRates.Fee(in unchanged));
+            Assert.Equal(10m, unchanged);
+        }
+
+        ExchangeRates.Round(ref amount);
+        Assert.Equal(4.69m, amount);
+    }
+
+    [Fact]
     public async Task Replace_AcrossAwait_Holds()
     {
         var calculator = new Calculator();

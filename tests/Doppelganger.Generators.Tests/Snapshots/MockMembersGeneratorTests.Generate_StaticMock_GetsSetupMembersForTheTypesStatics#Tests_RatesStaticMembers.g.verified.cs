@@ -35,6 +35,49 @@ namespace Doppelganger
 
             public global::Doppelganger.ISetup<int, global::System.Func<int>, global::System.Action, global::System.Func<global::System.Exception>> Internal()
                 => global::Doppelganger.Generated.StaticMockSupport.Method<int, global::System.Func<int>, global::System.Action, global::System.Func<global::System.Exception>>(__members, static () => { global::Tests.Rates.Internal(); }, global::Doppelganger.Generated.ResultKind.Value, "Rates.Internal");
+
+            public global::Doppelganger.IVoidSetup<global::Doppelganger.Tests_RatesStaticMembers.ByRefCallback, global::Doppelganger.Tests_RatesStaticMembers.ByRefException> ByRef(ref int value)
+                => global::Doppelganger.Generated.StaticMockSupport.VoidMethod<global::Doppelganger.Tests_RatesStaticMembers.ByRefCallback, global::Doppelganger.Tests_RatesStaticMembers.ByRefException>(__members, static () => { int __0 = default!; global::Tests.Rates.ByRef(ref __0); }, global::Doppelganger.Generated.ResultKind.Value, "Rates.ByRef", global::Doppelganger.Generated.Slot.Value<int>(value));
+
+            public global::Doppelganger.ISetup<bool, global::Doppelganger.Tests_RatesStaticMembers.TryParse0Callback, global::Doppelganger.Tests_RatesStaticMembers.TryParse0Action, global::Doppelganger.Tests_RatesStaticMembers.TryParse0Exception> TryParse(string text, out int value)
+            {
+                global::System.Runtime.CompilerServices.Unsafe.SkipInit(out value);
+                var __setup = global::Doppelganger.Generated.StaticMockSupport.Method<bool, global::Doppelganger.Tests_RatesStaticMembers.TryParse0Callback, global::Doppelganger.Tests_RatesStaticMembers.TryParse0Action, global::Doppelganger.Tests_RatesStaticMembers.TryParse0Exception>(__members, static () => { global::Tests.Rates.TryParse(default(string)!, out int _); }, global::Doppelganger.Generated.ResultKind.Value, "Rates.TryParse", global::Doppelganger.Generated.Slot.Value<string>(text), global::Doppelganger.Generated.Slot.Out<int>(ref value));
+                value = default!;
+                return __setup;
+            }
+
+            public global::Doppelganger.ISetup<bool, global::Doppelganger.Tests_RatesStaticMembers.TryParse1Callback, global::Doppelganger.Tests_RatesStaticMembers.TryParse1Action, global::Doppelganger.Tests_RatesStaticMembers.TryParse1Exception> TryParse(string text, in int fallback, out int value)
+            {
+                global::System.Runtime.CompilerServices.Unsafe.SkipInit(out value);
+                var __setup = global::Doppelganger.Generated.StaticMockSupport.Method<bool, global::Doppelganger.Tests_RatesStaticMembers.TryParse1Callback, global::Doppelganger.Tests_RatesStaticMembers.TryParse1Action, global::Doppelganger.Tests_RatesStaticMembers.TryParse1Exception>(__members, static () => { int __1 = default!; global::Tests.Rates.TryParse(default(string)!, in __1, out int _); }, global::Doppelganger.Generated.ResultKind.Value, "Rates.TryParse", global::Doppelganger.Generated.Slot.Value<string>(text), global::Doppelganger.Generated.Slot.Value<int>(fallback), global::Doppelganger.Generated.Slot.Out<int>(ref value));
+                value = default!;
+                return __setup;
+            }
         }
+
+        /// <summary>The delegate a setup of <c>ByRef</c> takes, with its by-reference parameters.</summary>
+        public delegate void ByRefCallback(ref int value);
+
+        /// <summary>The delegate a setup of <c>ByRef</c> takes, with its by-reference parameters.</summary>
+        public delegate global::System.Exception ByRefException(ref int value);
+
+        /// <summary>The delegate a setup of <c>TryParse</c> takes, with its by-reference parameters.</summary>
+        public delegate bool TryParse0Callback(string text, out int value);
+
+        /// <summary>The delegate a setup of <c>TryParse</c> takes, with its by-reference parameters.</summary>
+        public delegate void TryParse0Action(string text, out int value);
+
+        /// <summary>The delegate a setup of <c>TryParse</c> takes, with its by-reference parameters.</summary>
+        public delegate global::System.Exception TryParse0Exception(string text, out int value);
+
+        /// <summary>The delegate a setup of <c>TryParse</c> takes, with its by-reference parameters.</summary>
+        public delegate bool TryParse1Callback(string text, in int fallback, out int value);
+
+        /// <summary>The delegate a setup of <c>TryParse</c> takes, with its by-reference parameters.</summary>
+        public delegate void TryParse1Action(string text, in int fallback, out int value);
+
+        /// <summary>The delegate a setup of <c>TryParse</c> takes, with its by-reference parameters.</summary>
+        public delegate global::System.Exception TryParse1Exception(string text, in int fallback, out int value);
     }
 }

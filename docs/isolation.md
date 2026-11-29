@@ -101,8 +101,7 @@ Messages show the member on its declaring class, such as `DateTimeExtensions.Tom
 - One with the name and parameters of one of the type's own statics isn't included: `DateTime.Now` calls the own static.
 - Duplicates, and members marked hidden, `[Experimental]` or obsolete as an error, are handled as for extension
   methods ([DOPPEL007](diagnostics.md)).
-- Not included: generic extension blocks, generic members, indexers, `ref`, `out` and `in` parameters, and the test
-  project's own extension blocks.
+- Not included: generic extension blocks, generic members, indexers, and the test project's own extension blocks.
 - A static class without statics of its own gets no mock class, so static extension members declared for it can't be
   set up.
 
@@ -174,7 +173,7 @@ project's own extension methods, such as test helpers, aren't included, as for s
 - Extension methods marked `[EditorBrowsable(EditorBrowsableState.Never)]`, `[Experimental]` or obsolete as an error
   aren't included, nor are those of classes marked so.
 - Arguments mix values and matchers only when all of them are matchers or none is: extension calls in lambdas aren't
-  intercepted for their matcher positions yet.
+  intercepted for their matcher positions yet. `out` arguments don't count.
 
 How extension methods differ from the mock's own members:
 
@@ -187,9 +186,38 @@ How extension methods differ from the mock's own members:
 | `VerifyNoOtherCalls` | Sees every call | Sees the extension calls the mock answered, and the calls a real extension method makes on the mocked type's own members |
 
 Not supported: extension methods whose receiver is a type parameter (`this T value`) or a value type, type parameters
-the receiver doesn't give, static extension members (those are on static mocks), extension operators, `ref`, `out`
-and `in` parameters and `ref struct` types such as spans. Covariant calls aren't told apart: calling `Any<object>()` on
-a mocked `IEnumerable<string>` reaches its `Any<string>()` setup.
+the receiver doesn't give, static extension members (those are on static mocks), extension operators and `ref struct`
+types such as spans. Covariant calls aren't told apart: calling `Any<object>()` on a mocked `IEnumerable<string>`
+reaches its `Any<string>()` setup.
+
+## `out`, `ref` and `in` parameters
+
+Non-virtual members, statics and extension members with `out`, `ref` and `in` parameters are set up and verified as on
+any mock (see [parameter matching](parameter-matching.md#out-ref-and-in-parameters)): `out Out(value)` assigns a value,
+`ref Ref(...)` matches one, and `ReturnsUsing`, `Callback` and `ThrowsUsing` take a lambda with the same parameters.
+
+```csharp
+using var numbers = new StaticMock<int>();
+numbers.Setup(s => s.TryParse("forty-two", out Out(42)).Returns(true));
+
+using var rates = new StaticMock<ExchangeRates>();
+rates.Setup(s => s.TryRate(Any<string>(), out _).ReturnsUsing((string currency, out decimal rate) =>
+{
+    rate = currency == "SEK" ? 11m : 1m;
+    return true;
+}));
+
+var repository = new Mock<InvoiceRepository>();                  // Renumber is not virtual
+repository.Setup(b => b.Renumber(ref Ref(Any<int>())).Callback((ref int id) => id += 1000));
+
+var shape = new Mock<IShape>();
+shape.SetupExtension(e => e.TryDescribe("big", out Out("a big one")).Returns(true));
+```
+
+- A mocked call without a matching setup assigns its `out` arguments their defaults and leaves `ref` arguments as they
+  are, as on any mock.
+- A static or an extension method that runs its real code, as before its first setup, assigns them itself.
+- An `in` or `ref readonly` argument is matched, never assigned.
 
 ## Not supported
 
@@ -198,7 +226,7 @@ a mocked `IEnumerable<string>` reaches its `Any<string>()` setup.
   doesn't compile ([DOPPEL008](diagnostics.md))
 - Private members
 - Generic methods, and members of generic classes
-- Members with `ref`, `out` or `in` parameters
+- Indexers with `ref`, `out` or `in` parameters
 - `Equals`, `GetHashCode` and `ToString`
 - Sealed classes in `System.Private.CoreLib`
 

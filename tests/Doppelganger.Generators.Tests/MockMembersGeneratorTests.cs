@@ -42,12 +42,13 @@ public class MockMembersGeneratorTests
                 public static int Counter { set { } }
                 public static string Init { get; } = "";
                 internal static int Internal() => 0;
+                public static void ByRef(ref int value) { }
+                public static bool TryParse(string text, out int value) { value = 0; return false; }
+                public static bool TryParse(string text, in int fallback, out int value) { value = 0; return false; }
 
                 // None of these get a setup member
                 public int Instance() => 0;
                 public static T Generic<T>() => default!;
-                public static void ByRef(ref int value) { }
-                public static bool TryParse(string text, out int value) { value = 0; return false; }
                 public static int Span(ReadOnlySpan<char> text) => 0;
                 protected static int Protected() => 0;
                 private static int Private() => 0;
@@ -64,6 +65,8 @@ public class MockMembersGeneratorTests
                     rates.Setup(s => s.Rate(Any<string>(), "EUR").Returns(2m));
                     rates.Setup(s => s.Currency.Returns("SEK"));
                     rates.Verify(s => s.Log("a", 1, Any<object>()), Times.Once);
+                    rates.Setup(s => s.TryParse(Any<string>(), out Out(1)).Returns(true));
+                    rates.Setup(s => s.ByRef(ref Ref(Any<int>())).Callback((ref int value) => value++));
                 }
             }
             """));
@@ -120,6 +123,7 @@ public class MockMembersGeneratorTests
                         settings.Setup(s => s.Retries.Returns(3));
                         settings.Setup(s => s.Shout(Any<string>(), 2).Returns("A"));
                         settings.Verify(s => s.Log("a", 1, Any<object>()), Times.Once);
+                        settings.Setup(s => s.ByRef(ref Ref(1)));
 
                         using var global = new GlobalSettingsStaticMock();
                         global.Setup(s => s.Level.Returns(2));

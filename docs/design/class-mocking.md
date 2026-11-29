@@ -655,6 +655,12 @@ JIT-compiled before the replacement (ReJIT), one not compiled yet, `void`, argum
 - **Not covered yet:** macOS, linux-arm64, musl (Alpine), Microsoft.Testing.Platform, `ref` / `out`, generics, value
   types, constructors of structs, field initializers (they run in the skipped body), calls from optimized callers that already inlined the target (the Release test run passed, probably only because
   callers were still tier-0), coverage profilers in the same process.
+- **By-reference parameters (2026-11-29):** the prologue passes a `ref`, `out` or `in` argument as the value it points
+  to (`ldobj`, boxed), and after `Intercept` assigns each `ref` and `out` one from what the hooks left in its place in
+  the arguments array. The prologue has no local to keep the array in (adding one means a new LocalVarSig), so the
+  managed side keeps it per thread and hands the values back through a third hook, `GetOutput(index)`. `Rewrite` gets a
+  bit mask of the parameters to assign, worked out by reflection: not `in` and `ref readonly` ones, whose location the
+  caller may not be able to write. Mocked calls record a copy of the arguments, so `Verify` matches what was passed in.
 
 ### Profiler API for non-overridable members (decided 2026-11-04)
 

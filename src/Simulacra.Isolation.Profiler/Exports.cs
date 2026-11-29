@@ -8,19 +8,19 @@ namespace Simulacra.Isolation.Profiler;
 internal static unsafe class Exports
 {
     [UnmanagedCallersOnly(EntryPoint = "simulacra_set_hooks")]
-    public static int SetHooks(nint shouldIntercept, nint intercept)
+    public static int SetHooks(nint shouldIntercept, nint intercept, nint getOutput)
     {
         if (IsolationProfiler.Instance is not { } profiler)
         {
             return HResult.E_FAIL;
         }
 
-        profiler.SetHooks(shouldIntercept, intercept);
+        profiler.SetHooks(shouldIntercept, intercept, getOutput);
         return HResult.S_OK;
     }
 
     [UnmanagedCallersOnly(EntryPoint = "simulacra_rewrite")]
-    public static int Rewrite(char* modulePath, int modulePathLength, int methodToken, int methodId)
+    public static int Rewrite(char* modulePath, int modulePathLength, int methodToken, int methodId, long outputs)
     {
         if (IsolationProfiler.Instance is not { } profiler)
         {
@@ -30,7 +30,7 @@ internal static unsafe class Exports
         var path = new string(modulePath, 0, modulePathLength);
 
         // Like Silhouette's sample: request ReJIT from a profiler thread, not the instrumented runtime's calling thread
-        return Task.Run(() => profiler.Rewrite(path, methodToken, methodId)).Result;
+        return Task.Run(() => profiler.Rewrite(path, methodToken, methodId, outputs)).Result;
     }
 
     [UnmanagedCallersOnly(EntryPoint = "simulacra_last_error")]

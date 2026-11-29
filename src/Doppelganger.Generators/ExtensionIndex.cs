@@ -143,7 +143,7 @@ internal static class ExtensionIndex
             return false;
         }
 
-        return implementations.OfType<IMethodSymbol>().All(static i => i.Parameters.Length < 16 && i.Parameters.All(static p => p.RefKind == RefKind.None) && SourceGeneration.Signatures.IsSupported(i))
+        return implementations.OfType<IMethodSymbol>().All(static i => i.Parameters.Length < 16 && SourceGeneration.Signatures.IsSupported(i))
             && !StaticClassMocks.IsObsoleteError(member)
             && !StaticClassMocks.IsHidden(member)
             && !StaticClassMocks.HasExperimental(member)
@@ -234,7 +234,6 @@ internal static class ExtensionIndex
         var parameters = extension.Parameters;
         return compilation.IsSymbolAccessibleWithin(method, compilation.Assembly)
             && parameters.Length < 16
-            && parameters.All(static p => p.RefKind == RefKind.None)
             && SourceGeneration.Signatures.IsSupported(method.ReturnType, method.ReturnsByRef || method.ReturnsByRefReadonly, parameters)
             && !StaticClassMocks.IsObsoleteError(method.OriginalDefinition)
             && !StaticClassMocks.IsObsoleteError(member)
@@ -242,6 +241,10 @@ internal static class ExtensionIndex
             && !StaticClassMocks.HasExperimental(member)
             && SatisfiesConstraints(method, compilation);
     }
+
+    // Tells overloads apart: one by value and one by reference can have the same types
+    public static string FormatSignature(ImmutableArray<IParameterSymbol> parameters)
+        => string.Join(",", parameters.Select(static p => (p.RefKind == RefKind.None ? string.Empty : "&") + p.Type.ToDisplayString()));
 
     private static bool SameParameters(ImmutableArray<IParameterSymbol> x, ImmutableArray<IParameterSymbol> y)
         => x.Length == y.Length && x.Zip(y, static (a, b) => SymbolEqualityComparer.Default.Equals(a.Type, b.Type) && a.RefKind == b.RefKind).All(static same => same);
@@ -337,8 +340,7 @@ internal static class ExtensionIndex
     {
         public ImmutableArray<IParameterSymbol> Parameters => Implementation.Parameters.RemoveAt(0);
 
-        // Tells overloads apart
-        public string Signature => string.Join(",", Parameters.Select(static p => p.Type.ToDisplayString()));
+        public string Signature => FormatSignature(Parameters);
     }
 
     // A static method with its implementation, or a static property with the implementations of its accessors that
@@ -351,8 +353,7 @@ internal static class ExtensionIndex
 
         public ImmutableArray<IParameterSymbol> Parameters => Implementation?.Parameters ?? [];
 
-        // Tells overloads apart
-        public string Signature => string.Join(",", Parameters.Select(static p => p.Type.ToDisplayString()));
+        public string Signature => FormatSignature(Parameters);
     }
 
     // A static member of a non-generic block, for the type it extends

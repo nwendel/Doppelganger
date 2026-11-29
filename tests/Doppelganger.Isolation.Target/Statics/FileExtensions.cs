@@ -10,6 +10,12 @@ public static class FileExtensions
     {
         public static string ReadAllJson(string path) => File.ReadAllText(path);
 
+        public static bool TryReadAllJson(string path, out string json)
+        {
+            json = File.ReadAllText(path);
+            return true;
+        }
+
         public static void WriteAllJson(string path, string json) => File.WriteAllText(path, json);
     }
 }

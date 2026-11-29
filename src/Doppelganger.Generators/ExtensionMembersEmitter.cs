@@ -11,8 +11,8 @@ namespace Doppelganger.Generators;
 // Enumerable.Any via covariance on IMockedExtensions<IEnumerable<int>>.
 //
 // Generic extensions are included when unification gives all type arguments. Skipped: receivers that are type
-// parameters or value types, static members, operators, by-ref parameters, unboxable signatures, and hidden,
-// experimental or error-obsolete members.
+// parameters or value types, static members, operators, unboxable signatures, and hidden, experimental or
+// error-obsolete members.
 //
 // One extension block per receiver type, so C# picks like on a real object (Queryable.Any over Enumerable.Any on
 // IQueryable<int>). Same-signature duplicates from different classes would be ambiguous: the one in scope at the call
@@ -154,6 +154,12 @@ internal static class ExtensionMembersEmitter
                 className = $"{model.ClassName}_{i}";
             }
 
+            // Their delegates are named by the class
+            if (className != model.ClassName)
+            {
+                entries.RemoveAll(static e => e.Member.Callbacks.Count > 0);
+            }
+
             if (entries.Count != receiver.Entries.Count || added.Count > 0 || className != model.ClassName)
             {
                 model = model with { ClassName = className, Members = new([.. OrderByClass(entries).Select(static e => e.Member)]) };
@@ -253,11 +259,19 @@ internal static class ExtensionMembersEmitter
 
         var receiverType = receiver.ToDisplayString(_format);
         var key = receiver.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        var name = MembersEmitter.GetClassName(receiver);
+        var className = name.Substring(0, name.Length - "MockMembers".Length) + "MockExtensions";
+
+        // Overloads that both have by-reference parameters get delegates of their own
+        var byReference = extensions.Where(static e => MembersEmitter.HasByReference(e.Parameters)).ToList();
+        string GetSuffix(ExtensionIndex.Extension extension)
+            => byReference.Count(e => e.Name == extension.Name) > 1 ? byReference.IndexOf(extension).ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty;
+
         var entries = new List<ExtensionEntry>();
         var duplicates = new List<DuplicateGroup>();
         foreach (var group in extensions.GroupBy(static e => (e.IsProperty, e.Name, e.Signature)))
         {
-            var members = group.Select(e => GetEntry(e, receiverType)).ToList();
+            var members = group.Select(e => GetEntry(e, receiverType, $"global::Doppelganger.{className}", GetSuffix(e))).ToList();
             if (members is [var only])
             {
                 entries.Add(only);
@@ -268,8 +282,6 @@ internal static class ExtensionMembersEmitter
             }
         }
 
-        var name = MembersEmitter.GetClassName(receiver);
-        var className = name.Substring(0, name.Length - "MockMembers".Length) + "MockExtensions";
         var model = new ExtensionMembersModel(
             className,
             MembersEmitter.EscapeXml(receiver.OriginalDefinition.ToDisplayString()),
@@ -286,18 +298,26 @@ internal static class ExtensionMembersEmitter
             new(duplicates));
     }
 
-    private static ExtensionEntry GetEntry(ExtensionIndex.Extension e, string receiverType)
+    // container is the class the delegates of a method with by-reference parameters are nested in, and suffix tells
+    // those of overloads apart
+    private static ExtensionEntry GetEntry(ExtensionIndex.Extension e, string receiverType, string container, string suffix)
     {
         var parameters = e.Parameters;
         var types = parameters.Select(static p => p.Type.ToDisplayString(_format)).ToList();
         var method = e.Implementation;
         var (kind, result) = MembersEmitter.GetResult(method.ReturnType, method.ReturnsVoid);
         var returnType = method.ReturnType.ToDisplayString(_format);
-        var action = types.Count == 0 ? "global::System.Action" : $"global::System.Action<{string.Join(", ", types)}>";
-        var exception = $"global::System.Func<{string.Join(", ", types.Append("global::System.Exception"))}>";
-        var callback = result is null ? $"{action}, {exception}" : $"global::System.Func<{string.Join(", ", types.Append(result))}>, {action}, {exception}";
+        var oblivious = MembersEmitter.IsOblivious(method.Parameters, method.ReturnsVoid ? null : method.ReturnType);
+        var callbacks = new EquatableList<CallbackModel>();
+        var callback = MembersEmitter.GetCallback(callbacks, container, [], e.Name, suffix, parameters, 1, result, oblivious);
         var delegateTypes = string.Join(", ", types.Prepend(receiverType).Concat(method.ReturnsVoid ? [] : [returnType]));
         var implementation = $"{e.Class.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}.{MembersEmitter.Escape(method.Name)}";
+
+        // A Func or Action can't have by-reference parameters: a delegate with the implementation's own parameters,
+        // receiver first
+        var byReference = MembersEmitter.HasByReference(parameters)
+            ? MembersEmitter.AddDelegate(callbacks, container, [], e.Name, $"{e.Name}{suffix}Method", method.Parameters, 0, method.ReturnsVoid ? "void" : returnType, oblivious)
+            : null;
         var member = new ExtensionMemberModel(
             e.IsProperty ? "property" : "method",
             MembersEmitter.Escape(e.Name),
@@ -307,13 +327,14 @@ internal static class ExtensionMembersEmitter
             callback,
             kind,
             returnType,
-            method.ReturnsVoid ? $"global::System.Action<{delegateTypes}>" : $"global::System.Func<{delegateTypes}>",
+            byReference ?? (method.ReturnsVoid ? $"global::System.Action<{delegateTypes}>" : $"global::System.Func<{delegateTypes}>"),
             implementation,
-            MembersEmitter.IsOblivious(method.Parameters, method.ReturnsVoid ? null : method.ReturnType));
+            oblivious,
+            callbacks);
 
         // The implementation's own parameter types, receiver first
         var registrationTypes = string.Join(", ", method.Parameters.Select(static p => p.Type.ToDisplayString(_format)).Concat(method.ReturnsVoid ? [] : [returnType]));
-        var registration = $"new global::System.{(method.ReturnsVoid ? "Action" : "Func")}<{registrationTypes}>({implementation})";
+        var registration = $"new {byReference ?? $"global::System.{(method.ReturnsVoid ? "Action" : "Func")}<{registrationTypes}>"}({implementation})";
         return new ExtensionEntry(
             e.Name,
             e.IsProperty,

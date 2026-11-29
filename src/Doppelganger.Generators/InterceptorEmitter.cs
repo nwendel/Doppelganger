@@ -95,8 +95,8 @@ internal static class InterceptorEmitter
         var allTypeParameters = (generic ? receiverInterface.TypeParameters : []).Concat(methodTypeParameters).ToList();
         var typeParameters = allTypeParameters.Count > 0 ? $"<{string.Join(", ", allTypeParameters.Select(static t => t.Name))}>" : string.Empty;
         var callTypeArguments = methodTypeParameters.Length > 0 ? $"<{string.Join(", ", methodTypeParameters.Select(static t => t.Name))}>" : string.Empty;
-        var declarations = string.Concat(parameters.Select(static p => $", {(p.IsParams ? "params " : string.Empty)}{FormatRefKind(p.RefKind)}{p.Type.ToDisplayString(_format)} {Escape(p.Name)}"));
-        var arguments = string.Join(", ", parameters.Select(static p => FormatRefKind(p.RefKind).Replace("ref readonly ", "in ") + Escape(p.Name)));
+        var declarations = FormatDeclarations(parameters);
+        var arguments = FormatArguments(parameters);
         var name = method is null ? "Indexer" : Escape(method.Name);
 
         var signature = $"{setupType} {{0}}{typeParameters}(this global::Doppelganger.IMockedMembers<{receiverInterface.ToDisplayString(_format)}> __members{declarations}){MembersEmitter.FormatConstraints(allTypeParameters)}";
@@ -130,10 +130,8 @@ internal static class InterceptorEmitter
             return null;
         }
 
-        var declarations = string.Concat(method.Parameters.Select(static p => $", {(p.IsParams ? "params " : string.Empty)}{p.Type.ToDisplayString(_format)} {Escape(p.Name)}"));
-        var arguments = string.Join(", ", method.Parameters.Select(static p => Escape(p.Name)));
-        var signature = $"{setupType} {{0}}(this {receiver} __members{declarations})";
-        return new InterceptorModel(location.GetInterceptsLocationAttributeSyntax(), signature, $"__members.{Escape(method.Name)}({arguments})", positions);
+        var signature = $"{setupType} {{0}}(this {receiver} __members{FormatDeclarations(method.Parameters)})";
+        return new InterceptorModel(location.GetInterceptsLocationAttributeSyntax(), signature, $"__members.{Escape(method.Name)}({FormatArguments(method.Parameters)})", positions);
     }
 
     // Bound as a call of the implementation on each class that declares a static extension of that name for the type:
@@ -155,7 +153,7 @@ internal static class InterceptorEmitter
                 SyntaxFactory.MemberAccessExpression(SyntaxKind.SimpleMemberAccessExpression, SyntaxFactory.ParseExpression(declaring), access.Name),
                 invocation.ArgumentList);
             if (model.GetSpeculativeSymbolInfo(invocation.SpanStart, expression, SpeculativeBindingOption.BindAsExpression).Symbol is IMethodSymbol { IsStatic: true, MethodKind: MethodKind.Ordinary } method
-                && entries.FirstOrDefault(e => e.QualifiedClass == declaring && e.Signature == string.Join(",", method.Parameters.Select(static p => p.Type.ToDisplayString()))) is { } entry)
+                && entries.FirstOrDefault(e => e.QualifiedClass == declaring && e.Signature == ExtensionIndex.FormatSignature(method.Parameters)) is { } entry)
             {
                 found.Add((entry, method));
             }
@@ -171,10 +169,8 @@ internal static class InterceptorEmitter
         }
 
         var parameters = found[0].Method.Parameters;
-        var declarations = string.Concat(parameters.Select(static p => $", {(p.IsParams ? "params " : string.Empty)}{p.Type.ToDisplayString(_format)} {Escape(p.Name)}"));
-        var arguments = string.Join(", ", parameters.Select(static p => Escape(p.Name)));
-        var signature = $"{found[0].Entry.SetupType} {{0}}(this {receiver} __members{declarations})";
-        return new InterceptorModel(location.GetInterceptsLocationAttributeSyntax(), signature, $"__members.{Escape(name)}({arguments})", positions);
+        var signature = $"{found[0].Entry.SetupType} {{0}}(this {receiver} __members{FormatDeclarations(parameters)})";
+        return new InterceptorModel(location.GetInterceptsLocationAttributeSyntax(), signature, $"__members.{Escape(name)}({FormatArguments(parameters)})", positions);
     }
 
     public static string Emit(IEnumerable<InterceptorModel> interceptors)
@@ -220,6 +216,14 @@ internal static class InterceptorEmitter
 
         return text.AppendLine("    }").AppendLine("}").ToString();
     }
+
+    // After the receiver
+    private static string FormatDeclarations(ImmutableArray<IParameterSymbol> parameters)
+        => string.Concat(parameters.Select(static p => $", {(p.IsParams ? "params " : string.Empty)}{MembersEmitter.FormatRefKind(p.RefKind)}{p.Type.ToDisplayString(_format)} {Escape(p.Name)}"));
+
+    // ref readonly is passed like in
+    private static string FormatArguments(ImmutableArray<IParameterSymbol> parameters)
+        => string.Join(", ", parameters.Select(static p => MembersEmitter.FormatRefKind(p.RefKind).Replace("ref readonly ", "in ") + Escape(p.Name)));
 
     private static ISymbol? Bind(SemanticModel model, InvocationExpressionSyntax invocation, MemberAccessExpressionSyntax access, INamedTypeSymbol mocked)
     {
@@ -331,15 +335,6 @@ internal static class InterceptorEmitter
         IArrayTypeSymbol array => ContainsTypeParameter(array.ElementType),
         INamedTypeSymbol named => named.TypeArguments.Any(ContainsTypeParameter) || (named.ContainingType is { } containing && ContainsTypeParameter(containing)),
         _ => false,
-    };
-
-    private static string FormatRefKind(RefKind refKind) => refKind switch
-    {
-        RefKind.Ref => "ref ",
-        RefKind.Out => "out ",
-        RefKind.In => "in ",
-        RefKind.RefReadOnlyParameter => "ref readonly ",
-        _ => string.Empty,
     };
 
     private static string Escape(string name) => SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None ? "@" + name : name;

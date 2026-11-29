@@ -56,11 +56,32 @@ internal sealed class StaticMockEngine : IDisposable
 
     public object Target => _target;
 
-    // Not generic, and with boxable arguments
+    // Not generic, and with boxable arguments, by value or by reference
     public static bool CanIntercept(MethodInfo? method)
         => method is { IsStatic: true, IsAbstract: false, ContainsGenericParameters: false }
             && !method.ReturnType.IsByRef && !method.ReturnType.IsByRefLike && !method.ReturnType.IsPointer
-            && method.GetParameters().All(static p => p.ParameterType is { IsByRef: false, IsByRefLike: false, IsPointer: false });
+            && method.GetParameters().All(static p => (p.ParameterType.IsByRef ? p.ParameterType.GetElementType()! : p.ParameterType) is { IsByRef: false, IsByRefLike: false, IsPointer: false, IsFunctionPointer: false });
+
+    // The invocation keeps the values the call was made with: the hook assigns ref and out arguments from what is left
+    // in arguments
+    public static MethodInvocation CreateInvocation(ISimulacrum target, MethodInfo method, object?[] arguments, Func<object?[], object?> next)
+        => new(target, method, HasOutputs(method) ? (object?[])arguments.Clone() : arguments, (_, original) => next(original));
+
+    // The final values of a mocked call's ref and out arguments, for the hook to assign
+    public static object? Complete(IMethodInvocation invocation, IMethodReturn result, object?[] arguments)
+    {
+        if (!ReferenceEquals(invocation.Arguments, arguments))
+        {
+            for (var i = 0; i < arguments.Length; i++)
+            {
+                arguments[i] = result.Arguments[i];
+            }
+        }
+
+        return result.ReturnValue;
+    }
+
+    private static bool HasOutputs(MethodInfo method) => Array.Exists(method.GetParameters(), static p => p.ParameterType.IsByRef);
 
     // Internals included, for assemblies that grant the test [InternalsVisibleTo]
     public static IEnumerable<MethodInfo> FindMembers(Type type, string name)
@@ -219,7 +240,7 @@ internal sealed class StaticMockEngine : IDisposable
         _handling = true;
         try
         {
-            var invocation = new MethodInvocation(_target, method, arguments, (_, original) => next(original));
+            var invocation = CreateInvocation(_target, method, arguments, next);
             if (Core.IsRecording)
             {
                 return (Core.Execute(invocation, _unhandled).ReturnValue, false);
@@ -256,7 +277,7 @@ internal sealed class StaticMockEngine : IDisposable
 
             return responder is null
                 ? (null, true)
-                : (responder.Core.Execute(invocation, _unhandled).ThrowIfException().ReturnValue, false);
+                : (Complete(invocation, responder.Core.Execute(invocation, _unhandled).ThrowIfException(), arguments), false);
         }
         finally
         {

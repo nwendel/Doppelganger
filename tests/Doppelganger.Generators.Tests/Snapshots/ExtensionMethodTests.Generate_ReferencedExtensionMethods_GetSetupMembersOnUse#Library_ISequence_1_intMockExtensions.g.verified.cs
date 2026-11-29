@@ -41,8 +41,58 @@ namespace Doppelganger
 #nullable enable annotations
 
 #nullable disable annotations
+            public global::Doppelganger.IVoidSetup<global::Doppelganger.Library_ISequence_1_intMockExtensions.FillCallback, global::Doppelganger.Library_ISequence_1_intMockExtensions.FillException> Fill(ref int value)
+                => global::Doppelganger.Generated.ExtensionMockSupport.VoidMethod<global::Library.ISequence<int>, global::Doppelganger.Library_ISequence_1_intMockExtensions.FillCallback, global::Doppelganger.Library_ISequence_1_intMockExtensions.FillException>(__extensions, new global::Doppelganger.Library_ISequence_1_intMockExtensions.FillMethod(global::Library.Extensions.SequenceExtensions.Fill), global::Doppelganger.Generated.ResultKind.Value, "SequenceExtensions.Fill", global::Doppelganger.Generated.Slot.Value<int>(value));
+#nullable enable annotations
+
+#nullable disable annotations
+            public global::Doppelganger.ISetup<bool, global::Doppelganger.Library_ISequence_1_intMockExtensions.TryFirstCallback, global::Doppelganger.Library_ISequence_1_intMockExtensions.TryFirstAction, global::Doppelganger.Library_ISequence_1_intMockExtensions.TryFirstException> TryFirst(out int first)
+            {
+                global::System.Runtime.CompilerServices.Unsafe.SkipInit(out first);
+                var __setup = global::Doppelganger.Generated.ExtensionMockSupport.Method<global::Library.ISequence<int>, bool, global::Doppelganger.Library_ISequence_1_intMockExtensions.TryFirstCallback, global::Doppelganger.Library_ISequence_1_intMockExtensions.TryFirstAction, global::Doppelganger.Library_ISequence_1_intMockExtensions.TryFirstException>(__extensions, new global::Doppelganger.Library_ISequence_1_intMockExtensions.TryFirstMethod(global::Library.Extensions.SequenceExtensions.TryFirst), global::Doppelganger.Generated.ResultKind.Value, "SequenceExtensions.TryFirst", global::Doppelganger.Generated.Slot.Out<int>(ref first));
+                first = default!;
+                return __setup;
+            }
+#nullable enable annotations
+
+#nullable disable annotations
             public global::Doppelganger.ISetup<bool, global::System.Func<bool>, global::System.Action, global::System.Func<global::System.Exception>> None => global::Doppelganger.Generated.ExtensionMockSupport.PropertyGetter<global::Library.ISequence<int>, bool>(__extensions, new global::System.Func<global::Library.ISequence<int>, bool>(global::Library.Extensions.ShapeExtensions.get_None));
 #nullable enable annotations
         }
+
+        /// <summary>The delegate a setup of <c>Fill</c> takes, with its by-reference parameters.</summary>
+#nullable disable annotations
+        public delegate void FillCallback(ref int value);
+#nullable enable annotations
+
+        /// <summary>The delegate a setup of <c>Fill</c> takes, with its by-reference parameters.</summary>
+#nullable disable annotations
+        public delegate global::System.Exception FillException(ref int value);
+#nullable enable annotations
+
+        /// <summary>The delegate a setup of <c>Fill</c> takes, with its by-reference parameters.</summary>
+#nullable disable annotations
+        public delegate void FillMethod(global::Library.ISequence<int> source, ref int value);
+#nullable enable annotations
+
+        /// <summary>The delegate a setup of <c>TryFirst</c> takes, with its by-reference parameters.</summary>
+#nullable disable annotations
+        public delegate bool TryFirstCallback(out int first);
+#nullable enable annotations
+
+        /// <summary>The delegate a setup of <c>TryFirst</c> takes, with its by-reference parameters.</summary>
+#nullable disable annotations
+        public delegate void TryFirstAction(out int first);
+#nullable enable annotations
+
+        /// <summary>The delegate a setup of <c>TryFirst</c> takes, with its by-reference parameters.</summary>
+#nullable disable annotations
+        public delegate global::System.Exception TryFirstException(out int first);
+#nullable enable annotations
+
+        /// <summary>The delegate a setup of <c>TryFirst</c> takes, with its by-reference parameters.</summary>
+#nullable disable annotations
+        public delegate bool TryFirstMethod(global::Library.ISequence<int> source, out int first);
+#nullable enable annotations
     }
 }

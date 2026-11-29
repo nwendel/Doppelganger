@@ -472,7 +472,6 @@ public class ClassMockTests
 
     [Theory]
     [InlineData("b.Generic<int>(1).Returns(1)")]
-    [InlineData("b.Increment(ref Arguments.Ref(1)).Returns(1)")]
     [InlineData("b.Static().Returns(1)")]
     [InlineData("b.Protected().Returns(1)")]
     public void Generate_MembersTheProfilerCannotHook_GetNoSetupMembers(string setup)
@@ -486,7 +485,6 @@ public class ClassMockTests
             public class Service
             {
                 public T Generic<T>(T value) => value;
-                public int Increment(ref int value) => value++;
                 public static int Static() => 0;
                 protected int Protected() => 0;
             }
@@ -500,6 +498,45 @@ public class ClassMockTests
 
         Assert.Contains(result.Diagnostics, static d => d.Severity == DiagnosticSeverity.Error && d.Id.StartsWith("CS", StringComparison.Ordinal));
         Assert.DoesNotContain(result.Diagnostics, static d => d.Id.StartsWith("SIMULACRA", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Generate_NonVirtualMembersWithByReferenceParameters_GetSetupMembers()
+    {
+        var result = Run(
+            """
+            using Doppelganger;
+            using static Doppelganger.Arguments;
+
+            namespace Tests;
+
+            public class Service
+            {
+                public bool TryParse(string text, out int value) { value = 0; return false; }
+                public int Increment(ref int value) => value++;
+                public int Measure(in int value) => value;
+            }
+
+            public sealed class Reader
+            {
+                public void Read(out string? value) => value = null;
+            }
+
+            public static class Usage
+            {
+                public static void Create()
+                {
+                    var service = new Mock<Service>();
+                    service.Setup(b => b.TryParse(Any<string>(), out Out(1)).Returns(true));
+                    service.Setup(b => b.Increment(ref Ref(1)).ReturnsUsing((ref int value) => value++));
+                    service.Setup(b => b.Measure(in Ref(Any<int>())).Returns(1));
+                    new Mock<Reader>().Setup(b => b.Read(out Out<string?>("a")));
+                }
+            }
+            """,
+            IsolationReference);
+
+        Assert.Empty(result.Diagnostics);
     }
 
     [Fact]

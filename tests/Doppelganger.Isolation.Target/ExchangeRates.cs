@@ -20,5 +20,11 @@ public sealed class ExchangeRates
 
     public static Task<decimal> RateAsync(string currency) => Task.FromException<decimal>(new InvalidOperationException($"No rate for {currency}"));
 
+    public static bool TryRate(string currency, out decimal rate) => throw new InvalidOperationException($"No rate for {currency}");
+
+    public static void Round(ref decimal amount) => amount = Math.Round(amount, 2);
+
+    public static decimal Fee(in decimal amount) => throw new InvalidOperationException($"No fee for {amount}");
+
     public static void Log(string message) => Logged.Enqueue(message);
 }

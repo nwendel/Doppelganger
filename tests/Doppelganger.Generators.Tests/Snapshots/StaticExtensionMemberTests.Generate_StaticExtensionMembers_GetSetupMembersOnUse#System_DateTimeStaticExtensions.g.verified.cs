@@ -13,7 +13,49 @@ namespace Doppelganger
             public global::Doppelganger.ISetup<global::System.DateTime, global::System.Func<int, int, global::System.DateTime>, global::System.Action<int, int>, global::System.Func<int, int, global::System.Exception>> StartOfMonth(int year, int month = 1)
                 => global::Doppelganger.Generated.StaticMockSupport.ExtensionMethod<global::System.DateTime, global::System.Func<int, int, global::System.DateTime>, global::System.Action<int, int>, global::System.Func<int, int, global::System.Exception>>(__extensions, new global::System.Func<int, int, global::System.DateTime>(global::Library.Extensions.DateTimeExtensions.StartOfMonth), global::Doppelganger.Generated.ResultKind.Value, "DateTimeExtensions.StartOfMonth", global::Doppelganger.Generated.Slot.Value<int>(year), global::Doppelganger.Generated.Slot.Value<int>(month));
 
+#nullable disable annotations
+            public global::Doppelganger.ISetup<bool, global::Doppelganger.System_DateTimeStaticExtensions.TryStartOfMonthCallback, global::Doppelganger.System_DateTimeStaticExtensions.TryStartOfMonthAction, global::Doppelganger.System_DateTimeStaticExtensions.TryStartOfMonthException> TryStartOfMonth(string text, out global::System.DateTime start)
+            {
+                global::System.Runtime.CompilerServices.Unsafe.SkipInit(out start);
+                var __setup = global::Doppelganger.Generated.StaticMockSupport.ExtensionMethod<bool, global::Doppelganger.System_DateTimeStaticExtensions.TryStartOfMonthCallback, global::Doppelganger.System_DateTimeStaticExtensions.TryStartOfMonthAction, global::Doppelganger.System_DateTimeStaticExtensions.TryStartOfMonthException>(__extensions, new global::Doppelganger.System_DateTimeStaticExtensions.TryStartOfMonthMethod(global::Library.Extensions.DateTimeExtensions.TryStartOfMonth), global::Doppelganger.Generated.ResultKind.Value, "DateTimeExtensions.TryStartOfMonth", global::Doppelganger.Generated.Slot.Value<string>(text), global::Doppelganger.Generated.Slot.Out<global::System.DateTime>(ref start));
+                start = default!;
+                return __setup;
+            }
+#nullable enable annotations
+
+            public global::Doppelganger.IVoidSetup<global::Doppelganger.System_DateTimeStaticExtensions.FillCallback, global::Doppelganger.System_DateTimeStaticExtensions.FillException> Fill(ref int value)
+                => global::Doppelganger.Generated.StaticMockSupport.ExtensionVoidMethod<global::Doppelganger.System_DateTimeStaticExtensions.FillCallback, global::Doppelganger.System_DateTimeStaticExtensions.FillException>(__extensions, new global::Doppelganger.System_DateTimeStaticExtensions.FillMethod(global::Library.Extensions.DateTimeExtensions.Fill), global::Doppelganger.Generated.ResultKind.Value, "DateTimeExtensions.Fill", global::Doppelganger.Generated.Slot.Value<int>(value));
+
             public global::Doppelganger.ISetup<global::System.DateTime, global::System.Func<global::System.DateTime>, global::System.Action, global::System.Func<global::System.Exception>> Tomorrow => global::Doppelganger.Generated.StaticMockSupport.ExtensionPropertyGetter<global::System.DateTime>(__extensions, new global::System.Func<global::System.DateTime>(global::Library.Extensions.DateTimeExtensions.get_Tomorrow));
         }
+
+        /// <summary>The delegate a setup of <c>TryStartOfMonth</c> takes, with its by-reference parameters.</summary>
+#nullable disable annotations
+        public delegate bool TryStartOfMonthCallback(string text, out global::System.DateTime start);
+#nullable enable annotations
+
+        /// <summary>The delegate a setup of <c>TryStartOfMonth</c> takes, with its by-reference parameters.</summary>
+#nullable disable annotations
+        public delegate void TryStartOfMonthAction(string text, out global::System.DateTime start);
+#nullable enable annotations
+
+        /// <summary>The delegate a setup of <c>TryStartOfMonth</c> takes, with its by-reference parameters.</summary>
+#nullable disable annotations
+        public delegate global::System.Exception TryStartOfMonthException(string text, out global::System.DateTime start);
+#nullable enable annotations
+
+        /// <summary>The delegate a setup of <c>TryStartOfMonth</c> takes, with its by-reference parameters.</summary>
+#nullable disable annotations
+        public delegate bool TryStartOfMonthMethod(string text, out global::System.DateTime start);
+#nullable enable annotations
+
+        /// <summary>The delegate a setup of <c>Fill</c> takes, with its by-reference parameters.</summary>
+        public delegate void FillCallback(ref int value);
+
+        /// <summary>The delegate a setup of <c>Fill</c> takes, with its by-reference parameters.</summary>
+        public delegate global::System.Exception FillException(ref int value);
+
+        /// <summary>The delegate a setup of <c>Fill</c> takes, with its by-reference parameters.</summary>
+        public delegate void FillMethod(ref int value);
     }
 }

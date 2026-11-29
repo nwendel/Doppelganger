@@ -1,7 +1,8 @@
 namespace Doppelganger.Generators;
 
 // Kind is method or property (C# 14 extension property getter). Delegate is the delegate type, receiver first, that
-// Method converts to. Parameters exclude the receiver.
+// Method converts to. Parameters exclude the receiver. Callbacks are the delegates of a method with by-reference
+// parameters.
 internal sealed record ExtensionMemberModel(
     string Kind,
     string Name,
@@ -13,4 +14,5 @@ internal sealed record ExtensionMemberModel(
     string Type,
     string Delegate,
     string Method,
-    bool Oblivious);
+    bool Oblivious,
+    EquatableList<CallbackModel> Callbacks);

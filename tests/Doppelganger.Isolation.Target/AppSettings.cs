@@ -9,5 +9,7 @@ public static class AppSettings
 
     public static int LastInvoiceId { get; set; }
 
+    public static bool TryRead(string key, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? value) => throw new InvalidOperationException($"No setting {key}");
+
     public static string Shout(this string text) => throw new InvalidOperationException($"Not shouting {text}");
 }

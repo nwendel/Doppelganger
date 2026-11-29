@@ -23,6 +23,12 @@ public class InvoiceRepository
 
     public Invoice Load(int id) => throw new InvalidOperationException($"Can't load invoice {id} from {_connectionString}");
 
+    public bool TryLoad(int id, out Invoice? invoice) => throw new InvalidOperationException($"Can't load invoice {id} from {_connectionString}");
+
+    public void Renumber(ref int id) => throw new InvalidOperationException($"Can't renumber invoice {id} in {_connectionString}");
+
+    public decimal Discount(in decimal amount) => throw new InvalidOperationException($"Can't look up the discount for {amount} in {_connectionString}");
+
     public virtual void MarkSent(int id) => throw new InvalidOperationException($"Can't mark invoice {id} as sent in {_connectionString}");
 
     // Only visible to the tests through [InternalsVisibleTo]
