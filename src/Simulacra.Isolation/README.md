@@ -6,4 +6,4 @@ Lets [Simulacra](https://www.nuget.org/packages/Simulacra) simulate the non-virt
 
 Reference the package, and the generated simulacra pick it up. Its build targets add a startup hook to the test project's runtimeconfig.json, so no environment variables or runsettings are needed.
 
-Runs on win-x64, linux-x64, linux-musl-x64, osx-x64 and osx-arm64.
+Runs on win-x64, win-arm64, linux-x64, linux-arm64, linux-musl-x64, osx-x64 and osx-arm64.

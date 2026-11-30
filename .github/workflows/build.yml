@@ -25,14 +25,14 @@ jobs:
       # Keep in step with the RIDS the pack job checks for
       matrix:
         include:
-          - { rid: win-x64,        os: windows-latest, container: '' }
-          - { rid: linux-x64,      os: ubuntu-latest,  container: '' }
-          - { rid: linux-musl-x64, os: ubuntu-latest,  container: 'mcr.microsoft.com/dotnet/sdk:11.0-alpine' }
-          - { rid: osx-arm64,      os: macos-latest,   container: '' }
-          - { rid: osx-x64,        os: macos-15-intel, container: '' }
-          # arm64 runners are free only for public repos; re-enable when the repo is public
-          # - { rid: win-arm64,    os: windows-11-arm,   container: '' }
-          # - { rid: linux-arm64,  os: ubuntu-24.04-arm, container: '' }
+          - { rid: win-x64,        os: windows-latest,   container: '' }
+          - { rid: win-arm64,      os: windows-11-arm,   container: '' }
+          - { rid: linux-x64,      os: ubuntu-latest,    container: '' }
+          - { rid: linux-arm64,    os: ubuntu-24.04-arm, container: '' }
+          - { rid: linux-musl-x64, os: ubuntu-latest,    container: 'mcr.microsoft.com/dotnet/sdk:11.0-alpine' }
+          - { rid: osx-arm64,      os: macos-latest,     container: '' }
+          - { rid: osx-x64,        os: macos-15-intel,   container: '' }
+          # linux-musl-arm64 is left out: GitHub's arm64 runner can't run JavaScript actions inside an Alpine container
     defaults:
       run:
         shell: bash
@@ -107,8 +107,8 @@ jobs:
 
       - name: Check every profiler is packed
         env:
-          # The platform matrix's RIDs; add win-arm64 and linux-arm64 back with their matrix entries
-          RIDS: win-x64 linux-x64 linux-musl-x64 osx-arm64 osx-x64
+          # The platform matrix's RIDs
+          RIDS: win-x64 win-arm64 linux-x64 linux-arm64 linux-musl-x64 osx-arm64 osx-x64
         run: |
           package=$(ls artifacts/Simulacra.Isolation.*.nupkg)
           contents=$(unzip -Z1 "$package")

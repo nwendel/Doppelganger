@@ -652,7 +652,7 @@ JIT-compiled before the replacement (ReJIT), one not compiled yet, `void`, argum
     uninitialized object to the replacement, which can register instance replacements on it. Tested with
     `new Mailer(host)` inside the service, whose real constructor and `Send` throw: the code under test talks to a
     fake it created itself (Typemock's `Swap.NextInstance`, without a different type).
-- **Not covered yet:** linux-arm64 and win-arm64, value types, constructors of structs, field initializers (they run in the skipped body), calls from optimized callers that already inlined the target (the Release test run passed, probably only because
+- **Not covered yet:** value types, constructors of structs, field initializers (they run in the skipped body), calls from optimized callers that already inlined the target (the Release test run passed, probably only because
   callers were still tier-0), coverage profilers in the same process.
 - **By-reference parameters (2026-11-29):** the prologue passes a `ref`, `out` or `in` argument as the value it points
   to (`ldobj`, boxed), and after `Intercept` assigns each `ref` and `out` one from what the hooks left in its place in

@@ -259,11 +259,13 @@ rates.Setup(s => s.Parse<decimal>(Any<string>()).Returns(1.5m));
 | Runtime | |
 |---|---|
 | `win-x64` | ✓ |
+| `win-arm64` | ✓ |
 | `linux-x64` | ✓ |
+| `linux-arm64` | ✓ |
 | `linux-musl-x64` | ✓ |
 | `osx-x64` | ✓ |
 | `osx-arm64` | ✓ |
-| `win-arm64`, `linux-arm64` | Not yet |
+| `linux-musl-arm64` | Not yet |
 
 Tested with VSTest, and with Microsoft.Testing.Platform and MSTest 4.5.
 
