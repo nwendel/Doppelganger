@@ -15,17 +15,20 @@ internal static unsafe class ProfilerBridge
 
     public static string? Failure { get; private set; } = "The isolation startup hook did not run, so non-virtual members and sealed classes can't be mocked. Simulacra.Isolation's build targets (which Doppelganger.Isolation brings along) register it in runtimeconfig.json.";
 
-    public static void Attach()
+    public static void Attach(StartupLog? log)
     {
         try
         {
             var path = FindProfiler();
+            log?.Write($"Attaching {path}");
 
             // Self-attach through the diagnostics port, no CORECLR_* environment variables needed
             new DiagnosticsClient(Environment.ProcessId).AttachProfiler(TimeSpan.FromSeconds(30), _profilerGuid, path, []);
+            log?.Write("Attached");
 
             // Already loaded by the attach; this returns the same instance
             var library = NativeLibrary.Load(path);
+            log?.Write("Loaded");
             var setHooks = (delegate* unmanaged<nint, nint, nint, nint, int>)NativeLibrary.GetExport(library, "simulacra_set_hooks");
             _rewrite = NativeLibrary.GetExport(library, "simulacra_rewrite");
             _lastError = NativeLibrary.GetExport(library, "simulacra_last_error");

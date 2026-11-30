@@ -61,8 +61,22 @@ jobs:
       - name: Build
         run: dotnet build Doppelganger.slnx -c Release -p:IsolationProfilerRid=${{ matrix.rid }} -p:ContinuousIntegrationBuild=true
 
+      # SIMULACRA_ISOLATION_LOG has each isolation test process log its startup hook's steps, with timings, for when one
+      # is slow to start or hangs (xUnit gives up on a test process that doesn't answer within 60 seconds)
       - name: Test
+        env:
+          SIMULACRA_ISOLATION_LOG: ${{ runner.temp }}/isolation-log
         run: dotnet test Doppelganger.slnx -c Release --no-build
+
+      - name: Show isolation startup logs
+        if: always()
+        run: |
+          for log in "$RUNNER_TEMP"/isolation-log/*.log; do
+            [ -f "$log" ] || continue
+            echo "::group::$(basename "$log")"
+            cat "$log"
+            echo "::endgroup::"
+          done
 
       - name: Upload profiler
         uses: actions/upload-artifact@v7
