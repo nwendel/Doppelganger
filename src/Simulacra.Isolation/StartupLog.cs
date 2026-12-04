@@ -20,8 +20,8 @@ internal sealed class StartupLog
     // Threads log at once; appending to the file from two of them can fail on Windows
     private readonly Lock _lock = new();
 
-    // Held so the timer isn't collected
-    private Timer? _heartbeat;
+    // Lives as long as the process, and is held so it isn't collected
+    private static Timer? _heartbeat;
 
     private StartupLog(string path)
     {
