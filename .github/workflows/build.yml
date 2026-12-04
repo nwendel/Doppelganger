@@ -61,12 +61,20 @@ jobs:
       - name: Build
         run: dotnet build Doppelganger.slnx -c Release -p:IsolationProfilerRid=${{ matrix.rid }} -p:ContinuousIntegrationBuild=true
 
-      # SIMULACRA_ISOLATION_LOG has each isolation test process log its startup hook's steps, with timings, for when one
-      # is slow to start or hangs (xUnit gives up on a test process that doesn't answer within 60 seconds)
-      - name: Test
+      # The isolation tests run on their own: alongside the analyzer and generator tests, which keep every core busy, a
+      # Windows runner can take over a minute to start their test process, and xUnit gives up after 60 seconds.
+      # SIMULACRA_ISOLATION_LOG has each of their processes log its startup, with timings
+      - name: Test isolation
         env:
           SIMULACRA_ISOLATION_LOG: ${{ runner.temp }}/isolation-log
-        run: dotnet test Doppelganger.slnx -c Release --no-build
+        run: dotnet test tests/Doppelganger.Isolation.Tests/Doppelganger.Isolation.Tests.csproj -c Release --no-build
+
+      - name: Test
+        run: |
+          for project in tests/*.Tests/*.Tests.csproj; do
+            [ "$project" = tests/Doppelganger.Isolation.Tests/Doppelganger.Isolation.Tests.csproj ] && continue
+            dotnet test "$project" -c Release --no-build
+          done
 
       - name: Show isolation startup logs
         if: always()
