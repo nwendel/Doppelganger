@@ -13,5 +13,6 @@ internal static class StartupHook
 
         Simulacra.Isolation.ProfilerBridge.Attach(log);
         log?.Write(Simulacra.Isolation.ProfilerBridge.Failure ?? "Startup hook done");
+        log?.Follow();
     }
 }
