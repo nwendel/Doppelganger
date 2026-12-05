@@ -18,34 +18,78 @@ public interface ICalculator
 ## [Create](creating-mocks.md)
 
 ```csharp
-var mock = new Mock<ICalculator>();                              // loose: unknown calls return defaults
-var strict = new Mock<ICalculator>(MockBehavior.Strict);         // strict: unknown calls throw
-var func = new Mock<Func<string, int>>();                        // delegate
-var repository = new Mock<Repository>(x => x.New("Server=."));  // class, with its constructor
-var isolated = new Mock<Repository>();                           // class, with Isolation: no constructor runs
+// loose: unknown calls return defaults
+var mock = new Mock<ICalculator>();
 
-ICalculator calculator = mock.Instance;                          // what the code under test gets
+// strict: unknown calls throw
+var strict = new Mock<ICalculator>(MockBehavior.Strict);
+
+// delegate
+var func = new Mock<Func<string, int>>();
+
+// class, with its constructor
+var repository = new Mock<Repository>(x => x.New("Server=."));
+
+// class, with Isolation: no constructor runs
+var isolated = new Mock<Repository>();
+
+// what the code under test gets
+ICalculator calculator = mock.Instance;
 ```
 
 ## [Methods](setup/methods.md)
 
 ```csharp
-mock.Setup(b => b.Add(1, 2).Returns(3));
-mock.Setup(b => b.Add(Any<int>(), Any<int>()).ReturnsUsing((x, y) => x + y));
-mock.Setup(b => b.Add(0, 0).Throws<OverflowException>());
-mock.Setup(b => b.Add(1, 1).Callback((x, y) => log.Add(x)).Returns(2));
-mock.Setup(b => b.Clear());                                      // void: just allow it
-mock.Setup(b => b.AddAsync(1, 2).Returns(3));                    // async: the result, not a task
-mock.Setup(b => b.TryParse("1", out Out(1)).Returns(true));      // out parameter
+mock.Setup(b => b
+    .Add(1, 2)
+    .Returns(3));
+
+mock.Setup(b => b
+    .Add(Any<int>(), Any<int>())
+    .ReturnsUsing((x, y) => x + y));
+
+mock.Setup(b => b
+    .Add(0, 0)
+    .Throws<OverflowException>());
+
+mock.Setup(b => b
+    .Add(1, 1)
+    .Callback((x, y) => log.Add(x))
+    .Returns(2));
+
+// void: just allow it
+mock.Setup(b => b
+    .Clear());
+
+// async: the result, not a task
+mock.Setup(b => b
+    .AddAsync(1, 2)
+    .Returns(3));
+
+// out parameter
+mock.Setup(b => b
+    .TryParse("1", out Out(1))
+    .Returns(true));
 ```
 
 ## [Properties](setup/properties.md) and [indexers](setup/indexers.md)
 
 ```csharp
-mock.Setup(b => b.Name.Returns("main"));
-mock.Setup(b => b.Name.Set(Any<string?>()));
-mock.Setup(b => b.Indexer(0).Returns(10));
-mock.Setup(b => b.Indexer(Any<int>()).Set(5));
+mock.Setup(b => b
+    .Name
+    .Returns("main"));
+
+mock.Setup(b => b
+    .Name
+    .Set(Any<string?>()));
+
+mock.Setup(b => b
+    .Indexer(0)
+    .Returns(10));
+
+mock.Setup(b => b
+    .Indexer(Any<int>())
+    .Set(5));
 ```
 
 ## [Events](setup/events.md)
@@ -57,10 +101,25 @@ mock.Raise(x => x.Calculated += null, 42);
 ## [Parameter matching](parameter-matching.md)
 
 ```csharp
-mock.Setup(b => b.Add(1, 2).Returns(3));                         // values
-mock.Setup(b => b.Add(Any<int>(), 2).Returns(3));                // anything
-mock.Setup(b => b.Add(Any<int>(v => v > 0), 2).Returns(3));      // a predicate
-mock.Setup(b => b.Add(Not(0), 2).Returns(3));                    // anything but
+// values
+mock.Setup(b => b
+    .Add(1, 2)
+    .Returns(3));
+
+// anything
+mock.Setup(b => b
+    .Add(Any<int>(), 2)
+    .Returns(3));
+
+// a predicate
+mock.Setup(b => b
+    .Add(Any<int>(v => v > 0), 2)
+    .Returns(3));
+
+// anything but
+mock.Setup(b => b
+    .Add(Not(0), 2)
+    .Returns(3));
 ```
 
 ## [Verify](verify.md)
@@ -75,18 +134,39 @@ mock.VerifyNoOtherCalls();
 ## [Isolation](isolation.md)
 
 ```csharp
-using var clock = new StaticMock<DateTime>();                    // statics of a type
-clock.Setup(s => s.Now.Returns(new DateTime(2026, 11, 15)));
+// statics of a type
+using var clock = new StaticMock<DateTime>();
+clock.Setup(s => s
+    .Now
+    .Returns(new DateTime(2026, 11, 15)));
 
-using var file = new FileStaticMock();                           // statics of a static class
-file.Setup(s => s.Exists(Any<string>()).Returns(true));
-clock.Setup(s => s.TryParse("soon", out Out(DateTime.MaxValue)).Returns(true));   // out, ref and in as on any mock
-isolated.Setup(b => b.Find<Customer>(1).Returns(customer));       // generic non-virtual and static methods, per type argument
-clock.SetupExtension(e => e.Tomorrow.Returns(new DateTime(2026, 11, 16)));   // static extension members (C# 14)
+// statics of a static class
+using var file = new FileStaticMock();
+file.Setup(s => s
+    .Exists(Any<string>())
+    .Returns(true));
+
+// out, ref and in as on any mock
+clock.Setup(s => s
+    .TryParse("soon", out Out(DateTime.MaxValue))
+    .Returns(true));
+
+// generic non-virtual and static methods, per type argument
+isolated.Setup(b => b
+    .Find<Customer>(1)
+    .Returns(customer));
+
+// static extension members (C# 14)
+clock.SetupExtension(e => e
+    .Tomorrow
+    .Returns(new DateTime(2026, 11, 16)));
 file.VerifyExtension(e => e.ReadAllJson("a.json"), Times.Once);
 
-var numbers = new Mock<IEnumerable<int>>();                      // extension methods called on Instance
-numbers.SetupExtension(e => e.Any().Returns(true));
+// extension methods called on Instance
+var numbers = new Mock<IEnumerable<int>>();
+numbers.SetupExtension(e => e
+    .Any()
+    .Returns(true));
 numbers.VerifyExtension(e => e.Any(), Times.Once);
 ```
 
@@ -94,6 +174,8 @@ numbers.VerifyExtension(e => e.Any(), Times.Once);
 
 ```csharp
 var http = new HttpClientMock();
-http.Setup(r => r.Get("users/1").Returns(HttpStatusCode.OK, new User(1, "Ada")));
+http.Setup(r => r
+    .Get("users/1")
+    .Returns(HttpStatusCode.OK, new User(1, "Ada")));
 http.Verify(r => r.Post("users", Any<CreateUser>()), Times.Once);
 ```

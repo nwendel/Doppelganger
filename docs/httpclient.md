@@ -6,9 +6,17 @@ JSON body.
 ```csharp
 var http = new HttpClientMock();
 
-http.Setup(r => r.Get("users/1").Returns(HttpStatusCode.OK, new User(1, "Ada")));
-http.Setup(r => r.Post("users", Any<CreateUser>(u => u.Name == "Bob")).Returns(HttpStatusCode.Created));
-http.Setup(r => r.Delete(Any<string>()).Throws<HttpRequestException>());
+http.Setup(r => r
+    .Get("users/1")
+    .Returns(HttpStatusCode.OK, new User(1, "Ada")));
+
+http.Setup(r => r
+    .Post("users", Any<CreateUser>(u => u.Name == "Bob"))
+    .Returns(HttpStatusCode.Created));
+
+http.Setup(r => r
+    .Delete(Any<string>())
+    .Throws<HttpRequestException>());
 
 var sut = new UserService(http.Instance);
 await sut.Rename(1, "Ada L");
@@ -60,10 +68,13 @@ such as `Any<CreateUser>(u => ...)` gets the body deserialized to its type. JSON
 `ReturnsUsing`, `ThrowsUsing` and `Callback` take either the request's parameters or the `HttpRequestMessage`:
 
 ```csharp
-http.Setup(r => r.Post("users", Any<CreateUser>())
+http.Setup(r => r
+    .Post("users", Any<CreateUser>())
     .Callback((url, body) => created = body)
     .Returns(HttpStatusCode.Created));
 
-http.Setup(r => r.Get("report").ReturnsUsing((HttpRequestMessage request) =>
-    new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("a,b") }));
+http.Setup(r => r
+    .Get("report")
+    .ReturnsUsing((HttpRequestMessage request) =>
+        new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("a,b") }));
 ```

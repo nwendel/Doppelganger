@@ -9,9 +9,17 @@ Mocks are generated at compile time, so setups are checked by the compiler: a wr
 ```csharp
 var calculator = new Mock<ICalculator>();
 
-calculator.Setup(b => b.Add(1, 2).Returns(3));
-calculator.Setup(b => b.Add(Any<int>(), Any<int>(v => v > 10)).ReturnsUsing((x, y) => x + y));
-calculator.Setup(b => b.AddAsync(1, 2).Returns(3));
+calculator.Setup(b => b
+    .Add(1, 2)
+    .Returns(3));
+
+calculator.Setup(b => b
+    .Add(Any<int>(), Any<int>(v => v > 10))
+    .ReturnsUsing((x, y) => x + y));
+
+calculator.Setup(b => b
+    .AddAsync(1, 2)
+    .Returns(3));
 
 var sut = new Accountant(calculator.Instance);
 sut.Work();

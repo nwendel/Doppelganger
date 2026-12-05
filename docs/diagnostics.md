@@ -10,9 +10,21 @@ Doppelganger reports mistakes at compile time where it can.
 | `DOPPEL002` | Warning | A matcher (`Any`, `Not`, `Out`) is used outside the arguments of the call in a `Setup`, `Verify`, `SetupExtension` or `VerifyExtension` lambda. |
 
 ```csharp
-mock.Setup(b => { return b.Add(1, 2).Returns(3); });   // DOPPEL001
-mock.Setup(b => b.Add(1, 2).Returns(Any<int>()));      // DOPPEL002
-calculator.Add(Any<int>(), 1);                         // DOPPEL002
+// DOPPEL001
+mock.Setup(b =>
+{
+    return b
+        .Add(1, 2)
+        .Returns(3);
+});
+
+// DOPPEL002
+mock.Setup(b => b
+    .Add(1, 2)
+    .Returns(Any<int>()));
+
+// DOPPEL002
+calculator.Add(Any<int>(), 1);
 ```
 
 ## Static mocks
@@ -25,8 +37,11 @@ A static class can't be a type argument, so Doppelganger.Isolation generates a m
 | `DOPPEL003` | Warning | `StaticMock<T>` names a static class: use its generated mock class instead. |
 
 ```csharp
-using var file = new StaticMock<File>();     // CS0718, and DOPPEL003: use new FileStaticMock()
-using var file = new FileStaticMock();       // fine
+// CS0718, and DOPPEL003: use new FileStaticMock()
+using var file = new StaticMock<File>();
+
+// fine
+using var file = new FileStaticMock();
 ```
 
 The compiler reports `StaticMock<File>` as `CS0718` (static types can't be type arguments), which an analyzer can't
@@ -44,8 +59,11 @@ Two kinds of statics can't be mocked yet:
 | `DOPPEL009` | Warning | A static mock's `Setup` or `Verify` lambda names a static event. Static events get no setup member, so the lambda doesn't compile (`CS1061`); the warning says why. |
 
 ```csharp
-using var list = new StaticMock<List<int>>();                       // DOPPEL008
-console.Verify(s => s.CancelKeyPress, Times.Once);                  // CS1061, and DOPPEL009
+// DOPPEL008
+using var list = new StaticMock<List<int>>();
+
+// CS1061, and DOPPEL009
+console.Verify(s => s.CancelKeyPress, Times.Once);
 ```
 
 Setups on the generated mocks are typed like `Mock<T>`'s, so the compiler catches the rest.
@@ -58,8 +76,11 @@ A static mock replaces statics for its whole async flow until it is disposed, so
 | `DOPPEL006` | Warning | A static mock is created in an `async` method, such as an async `InitializeAsync`, and kept in a field or returned. Unless the test framework tells which test is running (xUnit v3, or MSTest with the platform's diagnostics), it is only active until that method returns; create it in the test or the test class constructor. |
 
 ```csharp
-var clock = new StaticMock<DateTime>();          // DOPPEL005
-using var clock = new StaticMock<DateTime>();    // fine
+// DOPPEL005
+var clock = new StaticMock<DateTime>();
+
+// fine
+using var clock = new StaticMock<DateTime>();
 ```
 
 ## Extension methods
@@ -74,8 +95,15 @@ ambiguous.
 | `DOPPEL007` | Warning | A `SetupExtension` or `VerifyExtension` lambda, of a mock or a static mock, names an extension method or static extension member that got no setup member, because two classes have one with that name and the same parameters, and neither or both are imported where the project calls `SetupExtension` or `VerifyExtension` for the mocked type. The message names both classes. |
 
 ```csharp
-shape.SetupExtension(e => e.Tag().Returns("a"));    // CS1061, and DOPPEL007: First.Extensions and Second.Extensions each have a Tag
-clock.SetupExtension(e => e.Tag.Returns("a"));      // the same for a static extension property Tag declared twice for DateTime
+// CS1061, and DOPPEL007: First.Extensions and Second.Extensions each have a Tag
+shape.SetupExtension(e => e
+    .Tag()
+    .Returns("a"));
+
+// the same for a static extension property Tag declared twice for DateTime
+clock.SetupExtension(e => e
+    .Tag
+    .Returns("a"));
 ```
 
 Import the namespace of the one the code under test calls in the test file (`using Library.First;`). `DOPPEL007`
@@ -97,8 +125,11 @@ All are errors.
 | `SIMULACRA006` | A class is mocked without `x => x.New(...)`, and Isolation isn't referenced. |
 
 ```csharp
-new Mock<Repository>();                       // SIMULACRA006
-new Mock<Repository>(x => x.New("Server=.")); // fine
+// SIMULACRA006
+new Mock<Repository>();
+
+// fine
+new Mock<Repository>(x => x.New("Server=."));
 ```
 
 ## Compiler errors
@@ -106,8 +137,21 @@ new Mock<Repository>(x => x.New("Server=.")); // fine
 Since the setup members have the mocked type's signatures, the compiler catches the rest:
 
 ```csharp
-mock.Setup(b => b.Add(1, 2));                  // CS0266: no response for a member that returns a value
-mock.Setup(b => b.Add(1, "2").Returns(3));     // CS1503: wrong argument type
-mock.Setup(b => b.Add(1, 2).Returns("3"));     // CS1503: wrong return type
-repository.Setup(b => b.Connect());            // CS1061: Connect isn't virtual, and Isolation isn't referenced
+// CS0266: no response for a member that returns a value
+mock.Setup(b => b
+    .Add(1, 2));
+
+// CS1503: wrong argument type
+mock.Setup(b => b
+    .Add(1, "2")
+    .Returns(3));
+
+// CS1503: wrong return type
+mock.Setup(b => b
+    .Add(1, 2)
+    .Returns("3"));
+
+// CS1061: Connect isn't virtual, and Isolation isn't referenced
+repository.Setup(b => b
+    .Connect());
 ```

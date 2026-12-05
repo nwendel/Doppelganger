@@ -7,10 +7,17 @@ arguments.
 
 ```csharp
 var repository = new Mock<InvoiceRepository>();
-repository.Setup(b => b.Load(42).Returns(invoice));     // Load is not virtual
 
-var taxes = new Mock<TaxTable>();                         // TaxTable is sealed
-taxes.Setup(b => b.Rate("standard").Returns(0.25m));
+// Load is not virtual
+repository.Setup(b => b
+    .Load(42)
+    .Returns(invoice));
+
+// TaxTable is sealed
+var taxes = new Mock<TaxTable>();
+taxes.Setup(b => b
+    .Rate("standard")
+    .Returns(0.25m));
 
 new BillingService(repository.Instance, taxes.Instance).Bill(42);
 
@@ -44,10 +51,14 @@ class instead, named after it: `FileStaticMock` for `File`. Both have the same t
 
 ```csharp
 using var clock = new StaticMock<DateTime>();
-clock.Setup(s => s.Now.Returns(new DateTime(2026, 11, 15)));
+clock.Setup(s => s
+    .Now
+    .Returns(new DateTime(2026, 11, 15)));
 
 using var file = new FileStaticMock();
-file.Setup(s => s.ReadAllText(Any<string>()).ReturnsUsing(path => $"template {path}"));
+file.Setup(s => s
+    .ReadAllText(Any<string>())
+    .ReturnsUsing(path => $"template {path}"));
 ```
 
 There is nothing to declare. Every static class in the test project's references, the code under test and the
@@ -94,10 +105,14 @@ C# 14 extension blocks can declare static members for a type, such as `static Da
 
 ```csharp
 using var clock = new StaticMock<DateTime>();
-clock.SetupExtension(e => e.Tomorrow.Returns(new DateTime(2026, 1, 2)));
+clock.SetupExtension(e => e
+    .Tomorrow
+    .Returns(new DateTime(2026, 1, 2)));
 
 using var file = new FileStaticMock();
-file.SetupExtension(e => e.ReadAllJson(Any<string>()).Returns("{}"));
+file.SetupExtension(e => e
+    .ReadAllJson(Any<string>())
+    .Returns("{}"));
 
 new Report(folder).Print();
 
@@ -156,8 +171,13 @@ as `DateTime.Tomorrow` from an `extension(DateTime)` block, are on the static mo
 
 ```csharp
 var numbers = new Mock<IEnumerable<int>>();
-numbers.SetupExtension(e => e.Any().Returns(true));
-numbers.SetupExtension(e => e.Contains(3).Returns(true));
+numbers.SetupExtension(e => e
+    .Any()
+    .Returns(true));
+
+numbers.SetupExtension(e => e
+    .Contains(3)
+    .Returns(true));
 
 new Report(numbers.Instance).Print();
 
@@ -210,20 +230,29 @@ any mock (see [parameter matching](parameter-matching.md#out-ref-and-in-paramete
 
 ```csharp
 using var numbers = new StaticMock<int>();
-numbers.Setup(s => s.TryParse("forty-two", out Out(42)).Returns(true));
+numbers.Setup(s => s
+    .TryParse("forty-two", out Out(42))
+    .Returns(true));
 
 using var rates = new StaticMock<ExchangeRates>();
-rates.Setup(s => s.TryRate(Any<string>(), out _).ReturnsUsing((string currency, out decimal rate) =>
-{
-    rate = currency == "SEK" ? 11m : 1m;
-    return true;
-}));
+rates.Setup(s => s
+    .TryRate(Any<string>(), out _)
+    .ReturnsUsing((string currency, out decimal rate) =>
+    {
+        rate = currency == "SEK" ? 11m : 1m;
+        return true;
+    }));
 
-var repository = new Mock<InvoiceRepository>();                  // Renumber is not virtual
-repository.Setup(b => b.Renumber(ref Ref(Any<int>())).Callback((ref int id) => id += 1000));
+// Renumber is not virtual
+var repository = new Mock<InvoiceRepository>();
+repository.Setup(b => b
+    .Renumber(ref Ref(Any<int>()))
+    .Callback((ref int id) => id += 1000));
 
 var shape = new Mock<IShape>();
-shape.SetupExtension(e => e.TryDescribe("big", out Out("a big one")).Returns(true));
+shape.SetupExtension(e => e
+    .TryDescribe("big", out Out("a big one"))
+    .Returns(true));
 ```
 
 - A mocked call without a matching setup assigns its `out` arguments their defaults and leaves `ref` arguments as they
@@ -238,15 +267,27 @@ Non-virtual generic methods, those of sealed classes, and generic statics are se
 `Save<CustomTemplate>(...)` when `CustomTemplate` derives from `Template`.
 
 ```csharp
-var store = new Mock<TemplateStore>();                            // Save and Count are not virtual
-store.Setup(b => b.Save(Any<Template>()).Returns(true));
-store.Setup(b => b.Count<Template>().Returns(1));
-store.Setup(b => b.Count<int>().Returns(100));
+// Save and Count are not virtual
+var store = new Mock<TemplateStore>();
+store.Setup(b => b
+    .Save(Any<Template>())
+    .Returns(true));
 
-store.Instance.Save(new CustomTemplate("reminder"));              // true
+store.Setup(b => b
+    .Count<Template>()
+    .Returns(1));
+
+store.Setup(b => b
+    .Count<int>()
+    .Returns(100));
+
+// returns true
+store.Instance.Save(new CustomTemplate("reminder"));
 
 using var rates = new StaticMock<ExchangeRates>();
-rates.Setup(s => s.Parse<decimal>(Any<string>()).Returns(1.5m));
+rates.Setup(s => s
+    .Parse<decimal>(Any<string>())
+    .Returns(1.5m));
 ```
 
 - Each call is matched against the type arguments it was made with, also when the code under test makes it with

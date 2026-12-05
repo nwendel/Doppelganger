@@ -21,8 +21,12 @@ The lambda is written as in a setup, without a response. Arguments are [values o
 ## Properties and indexers
 
 ```csharp
-calculator.Verify(c => c.Name, Times.Once);                  // getter
-calculator.Verify(c => c.Name.Set("total"), Times.Once);     // setter
+// getter
+calculator.Verify(c => c.Name, Times.Once);
+
+// setter
+calculator.Verify(c => c.Name.Set("total"), Times.Once);
+
 calculator.Verify(c => c.Indexer(0), Times.Never);
 calculator.Verify(c => c.Indexer(0).Set(Any<int>()), Times.Once);
 ```

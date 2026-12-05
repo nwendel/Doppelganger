@@ -18,8 +18,11 @@ private readonly Mock<IChocolateDispenser> _dispenser = new();
 Pass a `MockBehavior` to choose what happens to calls without a setup.
 
 ```csharp
-var loose = new Mock<IChocolateDispenser>();                        // returns defaults
-var strict = new Mock<IChocolateDispenser>(MockBehavior.Strict);    // throws a MockException
+// returns defaults
+var loose = new Mock<IChocolateDispenser>();
+
+// throws a MockException
+var strict = new Mock<IChocolateDispenser>(MockBehavior.Strict);
 ```
 
 | | `Loose` (default) | `Strict` |
@@ -42,9 +45,12 @@ Use `Invoke` to set up and verify a delegate mock. `Instance` is the delegate.
 
 ```csharp
 var resolve = new Mock<Func<string, int>>();
-resolve.Setup(x => x.Invoke("Dark").Returns(1));
+resolve.Setup(x => x
+    .Invoke("Dark")
+    .Returns(1));
 
-var parser = new Parser(resolve.Instance);    // a Func<string, int>
+// a Func<string, int>
+var parser = new Parser(resolve.Instance);
 
 resolve.Verify(x => x.Invoke(Any<string>()), Times.Once);
 ```
@@ -67,8 +73,14 @@ public class Repository
 var repository = new Mock<Repository>(x => x.New("Server=."));
 var other = new Mock<Repository>(x => x.New(), MockBehavior.Strict);
 
-repository.Setup(b => b.Load(1).Returns(customer));    // virtual: ✓
-repository.Setup(b => b.Connect());                    // not virtual: ✗ doesn't compile
+// virtual: ✓
+repository.Setup(b => b
+    .Load(1)
+    .Returns(customer));
+
+// not virtual: ✗ doesn't compile
+repository.Setup(b => b
+    .Connect());
 ```
 
 - `new Mock<Repository>()` doesn't compile: a class mock always names its constructor. With
@@ -89,7 +101,9 @@ Mark a generic method that creates a `Mock<T>` of its type parameter with `[Simu
 private static Mock<T> StrictMock<T>() where T : class => new(MockBehavior.Strict);
 
 var dispenser = StrictMock<IChocolateDispenser>();
-dispenser.Setup(b => b.Dispense("Dark", 1).Returns(true));
+dispenser.Setup(b => b
+    .Dispense("Dark", 1)
+    .Returns(true));
 ```
 
 A helper like this, which calls `new Mock<T>()`, can't create class mocks: a class mock has to name its constructor

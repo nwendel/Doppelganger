@@ -21,7 +21,9 @@ public interface IChocolateDispenser
 var dispenser = new Mock<IChocolateDispenser>();
 
 // Setup: Dispense returns true for any Dark chocolate request
-dispenser.Setup(b => b.Dispense("Dark", Any<int>()).Returns(true));
+dispenser.Setup(b => b
+    .Dispense("Dark", Any<int>())
+    .Returns(true));
 
 // Act: the code under test gets Instance
 var shop = new ChocolateShop(dispenser.Instance);
@@ -37,14 +39,23 @@ dispenser.Verify(c => c.Dispense("Dark", 4), Times.Once);
 `ReturnsUsing` or `Throws` doesn't compile.
 
 ```csharp
-dispenser.Setup(b => b.Dispense("Dark", 1).Returns(true));   // ✓
-dispenser.Setup(b => b.Dispense("Dark", 1));                 // ✗ doesn't compile
+// ✓
+dispenser.Setup(b => b
+    .Dispense("Dark", 1)
+    .Returns(true));
+
+// ✗ doesn't compile
+dispenser.Setup(b => b
+    .Dispense("Dark", 1));
 ```
 
 **Setups are type checked.** The lambda sees the mocked type's own members, with the same signatures.
 
 ```csharp
-dispenser.Setup(b => b.Dispense("Dark", "4").Returns(true)); // ✗ doesn't compile: "4" isn't an int
+// ✗ doesn't compile: "4" isn't an int
+dispenser.Setup(b => b
+    .Dispense("Dark", "4")
+    .Returns(true));
 ```
 
 **Verifications state a count.** `Verify` always takes a `Times`.

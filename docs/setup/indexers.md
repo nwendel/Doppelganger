@@ -3,8 +3,13 @@
 Use `b.Indexer(key)` to set up an indexer, since C# has no syntax to name one.
 
 ```csharp
-calculator.Setup(b => b.Indexer(0).Returns(10));
-calculator.Setup(b => b.Indexer(Any<int>()).Set(5));
+calculator.Setup(b => b
+    .Indexer(0)
+    .Returns(10));
+
+calculator.Setup(b => b
+    .Indexer(Any<int>())
+    .Set(5));
 ```
 
 ## Getters
@@ -12,9 +17,17 @@ calculator.Setup(b => b.Indexer(Any<int>()).Set(5));
 The keys take values or matchers, and the getter takes the same responses as a method. Delegates get the keys.
 
 ```csharp
-calculator.Setup(b => b.Indexer(0).Returns(10));
-calculator.Setup(b => b.Indexer(Any<int>(i => i > 0)).ReturnsUsing(i => i * 10));
-calculator.Setup(b => b.Indexer(Any<int>(i => i < 0)).ThrowsUsing(i => new ArgumentOutOfRangeException(nameof(i))));
+calculator.Setup(b => b
+    .Indexer(0)
+    .Returns(10));
+
+calculator.Setup(b => b
+    .Indexer(Any<int>(i => i > 0))
+    .ReturnsUsing(i => i * 10));
+
+calculator.Setup(b => b
+    .Indexer(Any<int>(i => i < 0))
+    .ThrowsUsing(i => new ArgumentOutOfRangeException(nameof(i))));
 ```
 
 ## Setters
@@ -22,8 +35,14 @@ calculator.Setup(b => b.Indexer(Any<int>(i => i < 0)).ThrowsUsing(i => new Argum
 Use `.Set(value)` after the keys. Delegates get the keys and the value.
 
 ```csharp
-calculator.Setup(b => b.Indexer(0).Set(Any<int>()));
-calculator.Setup(b => b.Indexer(Any<int>()).Set(Any<int>()).Callback((i, value) => stored[i] = value));
+calculator.Setup(b => b
+    .Indexer(0)
+    .Set(Any<int>()));
+
+calculator.Setup(b => b
+    .Indexer(Any<int>())
+    .Set(Any<int>())
+    .Callback((i, value) => stored[i] = value));
 ```
 
 ## Several keys
@@ -31,7 +50,9 @@ calculator.Setup(b => b.Indexer(Any<int>()).Set(Any<int>()).Callback((i, value) 
 An indexer with several keys takes them all:
 
 ```csharp
-grid.Setup(b => b.Indexer(1, 2).Returns("x"));
+grid.Setup(b => b
+    .Indexer(1, 2)
+    .Returns("x"));
 ```
 
 ## Members named `Indexer`
