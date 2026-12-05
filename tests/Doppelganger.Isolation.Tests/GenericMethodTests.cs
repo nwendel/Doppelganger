@@ -104,13 +104,14 @@ public class GenericMethodTests
     }
 
     [Fact]
-    public void GenericStatic_TypeArgumentWithoutSetup_RunsItsRealCode()
+    public void GenericStatic_TypeArgumentWithoutSetup_ReturnsTheDefault()
     {
         using var rates = new StaticMock<ExchangeRates>();
         rates.Setup(s => s.Parse<decimal>(Any<string>()).Returns(1.5m));
 
-        Assert.Throws<InvalidOperationException>(() => ExchangeRates.Parse<string>("1.5"));
-        Assert.Throws<InvalidOperationException>(() => ExchangeRates.Parse<double>("1.5"));
+        Assert.Null(ExchangeRates.Parse<string>("1.5"));
+        Assert.Equal(0d, ExchangeRates.Parse<double>("1.5"));
+        rates.Verify(s => s.Parse<double>(Any<string>()), Times.Once);
     }
 
     [Fact]
@@ -135,7 +136,7 @@ public class GenericMethodTests
 
         Assert.Equal(3, new TemplatePublisher(new Mock<TemplateStore>().Instance, new Mock<TaxTable>().Instance).Retries());
         Assert.Equal("Doppelganger", AppSettings.Read<string>("name"));
-        Assert.Throws<InvalidOperationException>(() => AppSettings.Read<Template>("name"));
+        Assert.Null(AppSettings.Read<Template>("name"));
         settings.Verify(s => s.Read<int>(Any<string>()), Times.Once);
     }
 

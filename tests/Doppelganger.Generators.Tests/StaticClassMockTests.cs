@@ -42,9 +42,9 @@ public class StaticClassMockTests
         Assert.DoesNotContain("System.MathStaticMock.Members.g.cs", sources.Keys);
         Assert.Contains("ReadAllText(string path)", sources["System.IO.FileStaticMock.Members.g.cs"], StringComparison.Ordinal);
 
-        // The setup member calls are intercepted, and their statics registered
+        // The setup member calls are intercepted, and the mocked type registered
         Assert.Contains("this global::System.IO.FileStaticMock.Members __members", sources["DoppelgangerInterceptors.g.cs"], StringComparison.Ordinal);
-        Assert.Contains("typeof(global::System.IO.File), \"Exists\", \"ReadAllText\"", sources["DoppelgangerStaticMocks.g.cs"], StringComparison.Ordinal);
+        Assert.Contains("StaticMockSupport.Register(typeof(global::System.IO.File));", sources["DoppelgangerStaticMocks.g.cs"], StringComparison.Ordinal);
     }
 
     [Fact]

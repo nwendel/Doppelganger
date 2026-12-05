@@ -10,8 +10,8 @@ namespace Doppelganger;
 /// as the <c>Setup</c> and <c>Verify</c> lambdas see them.
 /// </summary>
 /// <remarks>
-/// Scope and rules are those of <see cref="StaticMock{T}"/>: a static is taken over once it has a setup, every other
-/// static runs its real code, and <c>Verify</c> throws for a call that did.
+/// Scope and rules are those of <see cref="StaticMock{T}"/>: every call the user's own code makes to the class's statics
+/// is answered by a setup or the default and recorded, and calls from other code run the real statics.
 /// </remarks>
 public abstract class StaticClassMock<TMembers> : IDisposable
     where TMembers : IMockedStaticClass
@@ -70,9 +70,8 @@ public abstract class StaticClassMock<TMembers> : IDisposable
     /// <summary>
     /// Sets up one static extension member declared for the mocked class, such as
     /// <c>SetupExtension(e =&gt; e.ReadAllJson(Any&lt;string&gt;()).Returns("{}"))</c> for a C# 14 <c>extension(File)</c>
-    /// block's <c>static string ReadAllJson(string path)</c>. It behaves like the class's own statics: real code until
-    /// its first setup, then taken over. The lambda must return a complete setup, and the latest setup that matches a
-    /// call wins.
+    /// block's <c>static string ReadAllJson(string path)</c>. It behaves like the class's own statics. The lambda must return a complete
+    /// setup, and the latest setup that matches a call wins.
     /// </summary>
     /// <remarks>
     /// A static class can't be a type argument, so the lambda's members are typed by <typeparamref name="TMembers"/>,

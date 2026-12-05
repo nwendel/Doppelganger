@@ -7,7 +7,7 @@ namespace Doppelganger.Generators;
 
 // Setup members on IMockedStaticExtensions<T> for the static extension members (C# 14 extension blocks) of the referenced
 // assemblies declared for a type the project calls a static mock's SetupExtension/VerifyExtension on (see
-// ExtensionIndex.GetStatic). T is the type for StaticMock<T>, and the nested Members class for a generated static class
+// ExtensionIndex.GetStatic), or creates a static mock of. T is the type for StaticMock<T>, and the nested Members class for a generated static class
 // mock, such as FileStaticMock.Members, since a static class can't be a type argument.
 //
 // Exact type only, non-generic blocks and members, and not hidden, experimental or error-obsolete.
@@ -36,9 +36,29 @@ internal static class StaticExtensionMembersEmitter
         var compilation = model.Compilation;
 
         // Bind the receiver, not the call, so members show up while the lambda is still being written
-        if (FindMocked(model, access.Expression, invocation.SpanStart, cancellationToken) is not { } extended
-            || !IsEnabled(compilation)
-            || GetSet(extended, compilation) is not { } set)
+        return FindMocked(model, access.Expression, invocation.SpanStart, cancellationToken) is { } extended && IsEnabled(compilation)
+            ? GetUse(model, extended, invocation.SpanStart)
+            : null;
+    }
+
+    // new StaticMock<T>(), new FileStaticMock(), or new() of either: the mocked type, and its static extension members
+    public static CreatedStaticMock? GetCreated(GeneratorSyntaxContext context, CancellationToken cancellationToken)
+    {
+        var creation = (BaseObjectCreationExpressionSyntax)context.Node;
+        var model = context.SemanticModel;
+        if (FindMocked(model, creation, creation.SpanStart, cancellationToken) is not { } extended)
+        {
+            return null;
+        }
+
+        var use = IsEnabled(model.Compilation) ? GetUse(model, extended, creation.SpanStart) : null;
+        return new CreatedStaticMock(extended.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), use);
+    }
+
+    // Duplicates are resolved by what's in scope at position
+    private static StaticExtensionUse? GetUse(SemanticModel model, INamedTypeSymbol extended, int position)
+    {
+        if (GetSet(extended, model.Compilation) is not { } set)
         {
             return null;
         }
@@ -47,7 +67,7 @@ internal static class StaticExtensionMembersEmitter
         foreach (var group in set.Duplicates)
         {
             var classes = new HashSet<string>(
-                model.LookupSymbols(invocation.SpanStart, extended, group.Name, includeReducedExtensionMethods: true).Select(GetClass).OfType<string>(),
+                model.LookupSymbols(position, extended, group.Name, includeReducedExtensionMethods: true).Select(GetClass).OfType<string>(),
                 StringComparer.Ordinal);
             inScope.AddRange(group.Candidates.Where(c => classes.Contains(c.Class)).Select(c => new ExtensionMembersEmitter.ScopedCandidate(set.Key, group.Id, c.Class)));
         }
@@ -151,13 +171,11 @@ internal static class StaticExtensionMembersEmitter
         return new ResolvedStaticExtensions(new([.. generated]), new([.. ambiguities]));
     }
 
-    // Null when no lambda names any
-    public static GeneratedSource? EmitRegistration(ResolvedStaticExtensions resolved, EquatableArray<NamedStaticUse> named)
+    // All of them, for every type a static mock is created or used for. Null when there are none.
+    public static GeneratedSource? EmitRegistration(ResolvedStaticExtensions resolved)
     {
-        var types = resolved.Types.Items.ToDictionary(static t => t.Key, StringComparer.Ordinal);
-        var registered = named.Items
-            .Where(n => types.ContainsKey(n.Key))
-            .SelectMany(n => types[n.Key].Entries.Where(e => e.Name == n.Name).SelectMany(e => e.Registrations.Select(r => (types[n.Key].TypeOf, Registration: r))))
+        var registered = resolved.Types.Items
+            .SelectMany(static t => t.Entries.SelectMany(e => e.Registrations.Select(r => (t.TypeOf, Registration: r))))
             .Distinct()
             .ToList();
         if (registered.Count == 0)
@@ -172,7 +190,7 @@ internal static class StaticExtensionMembersEmitter
             .AppendLine()
             .AppendLine("namespace Doppelganger")
             .AppendLine("{")
-            .AppendLine("    /// <summary>Tells static mocks which static extension members the SetupExtension and VerifyExtension lambdas of this assembly name.</summary>")
+            .AppendLine("    /// <summary>Tells static mocks, before any test runs, the static extension members declared for the types this assembly mocks.</summary>")
             .AppendLine("    file static class StaticExtensionMockRegistration")
             .AppendLine("    {")
             .AppendLine("        [global::System.Runtime.CompilerServices.ModuleInitializer]")
@@ -215,8 +233,8 @@ internal static class StaticExtensionMembersEmitter
         }
     }
 
-    // The receiver of SetupExtension: StaticMock<T>, or a generated mock class, which doesn't bind in the compilation the
-    // generator sees
+    // The receiver of SetupExtension, or a creation: StaticMock<T>, or a generated mock class, which doesn't bind in the
+    // compilation the generator sees
     private static INamedTypeSymbol? FindMocked(SemanticModel model, ExpressionSyntax receiver, int position, CancellationToken cancellationToken)
         => model.GetTypeInfo(receiver, cancellationToken).Type switch
         {
@@ -364,8 +382,8 @@ internal static class StaticExtensionMembersEmitter
 
     internal sealed record NamedStaticExtension(string Key, string Name, bool IsCall, int Arguments, ExtensionMembersEmitter.LocationInfo Location);
 
-    // Without the location, so the registration doesn't change when the name moves
-    internal sealed record NamedStaticUse(string Key, string Name);
+    // TypeOf is the mocked type for typeof; Use is null when no static extension members are declared for it
+    internal sealed record CreatedStaticMock(string TypeOf, StaticExtensionUse? Use);
 
     internal sealed record ResolvedStaticExtensions(EquatableArray<GeneratedType> Types, EquatableArray<ExtensionMembersEmitter.Ambiguity> Ambiguities);
 

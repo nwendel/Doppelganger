@@ -5,14 +5,14 @@
 
 namespace Doppelganger
 {
-    /// <summary>Tells static mocks which static extension members the SetupExtension and VerifyExtension lambdas of this assembly name.</summary>
+    /// <summary>Tells static mocks, before any test runs, the static extension members declared for the types this assembly mocks.</summary>
     file static class StaticExtensionMockRegistration
     {
         [global::System.Runtime.CompilerServices.ModuleInitializer]
         internal static void Register()
         {
-            global::Doppelganger.Generated.StaticMockSupport.RegisterExtensions(typeof(global::Library.Settings), new global::System.Action(global::Library.Extensions.SettingsExtensions.Reset), new global::System.Action<int>(global::Library.Extensions.SettingsExtensions.set_Limit), new global::System.Func<int>(global::Library.Extensions.SettingsExtensions.get_Limit), new global::System.Func<string, string>(global::Library.Extensions.SettingsExtensions.Name));
-            global::Doppelganger.Generated.StaticMockSupport.RegisterExtensions(typeof(global::System.DateTime), new global::Doppelganger.System_DateTimeStaticExtensions.TryStartOfMonthMethod(global::Library.Extensions.DateTimeExtensions.TryStartOfMonth), new global::System.Func<global::System.DateTime>(global::Library.Extensions.DateTimeExtensions.get_Tomorrow), new global::System.Func<int, int, global::System.DateTime>(global::Library.Extensions.DateTimeExtensions.StartOfMonth));
+            global::Doppelganger.Generated.StaticMockSupport.RegisterExtensions(typeof(global::Library.Settings), new global::System.Action(global::Library.Extensions.SettingsExtensions.Reset), new global::System.Action<int>(global::Library.Extensions.SettingsExtensions.set_Limit), new global::System.Func<int>(global::Library.Extensions.SettingsExtensions.get_Limit), new global::System.Func<string, string>(global::Library.Extensions.SettingsExtensions.Name), new global::System.Func<string>(global::Library.Extensions.SettingsExtensions.get_Theme));
+            global::Doppelganger.Generated.StaticMockSupport.RegisterExtensions(typeof(global::System.DateTime), new global::Doppelganger.System_DateTimeStaticExtensions.FillMethod(global::Library.Extensions.DateTimeExtensions.Fill), new global::Doppelganger.System_DateTimeStaticExtensions.TryStartOfMonthMethod(global::Library.Extensions.DateTimeExtensions.TryStartOfMonth), new global::System.Func<global::System.DateTime>(global::Library.Extensions.DateTimeExtensions.get_Tomorrow), new global::System.Func<int, int, global::System.DateTime>(global::Library.Extensions.DateTimeExtensions.StartOfMonth));
         }
     }
 }

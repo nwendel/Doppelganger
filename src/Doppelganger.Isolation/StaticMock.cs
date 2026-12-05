@@ -10,9 +10,11 @@ namespace Doppelganger;
 /// generated mock class instead, such as <c>FileStaticMock</c>.
 /// </summary>
 /// <remarks>
-/// A static is taken over once it has a setup; others run their real code, and <c>Verify</c> throws for a call that did. The
-/// mock is active in the test (or async flow) that created it, not in tests running in parallel. With several mocks of
-/// one static, the latest with a matching setup answers. See docs/isolation.md.
+/// The mock answers every call the user's own code (the test project and its project references) makes to the type's
+/// statics: with a setup, or else with the default (strict: an exception), and records it. Calls from other code, such
+/// as .NET or the test framework, run the real statics. The mock is active in the test (or async flow) that created it,
+/// not in tests running in parallel; create it per test, as one in a fixture is shared by its tests. With several mocks
+/// of one static, the latest with a matching setup answers. See docs/isolation.md.
 /// </remarks>
 public sealed class StaticMock<T> : IDisposable
 {
@@ -67,8 +69,7 @@ public sealed class StaticMock<T> : IDisposable
     /// <summary>
     /// Sets up one static extension member declared for <typeparamref name="T"/>, such as
     /// <c>SetupExtension(e =&gt; e.Tomorrow.Returns(tomorrow))</c> for a C# 14 <c>extension(DateTime)</c> block's
-    /// <c>static DateTime Tomorrow</c>. It behaves like the type's own statics: real code until its first setup, then
-    /// taken over. The lambda must return a complete setup, and the latest setup that matches a call wins.
+    /// <c>static DateTime Tomorrow</c>. It behaves like the type's own statics. The lambda must return a complete setup, and the latest setup that matches a call wins.
     /// </summary>
     public void SetupExtension(Func<IMockedStaticExtensions<T>, ICompletedSetup> setup)
     {

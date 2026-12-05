@@ -7,9 +7,10 @@ using Simulacra.Isolation;
 
 namespace Doppelganger;
 
-// Each extension method is intercepted once for the process, but only acts on calls whose receiver is a mock instance
-// that has it; everything else runs the real code. Calls are recorded with the receiver as first argument, so
-// VerifyExtension and VerifyNoOtherCalls see them. Like statics, real code runs until the mock has a setup.
+// Each extension method is intercepted once for the process, but only acts on calls the user's own code makes (see
+// Simulacra.Isolation's OwnCode) whose receiver is a mock instance that has it; everything else runs the real code. Like
+// the mock's own members, such a call is answered by a setup, or with the default (strict: an exception), and recorded
+// with the receiver as first argument, so VerifyExtension and VerifyNoOtherCalls see it.
 internal static class ExtensionMocks
 {
     private static readonly ExecuteNext _unhandled = static i => throw new InvalidOperationException($"{i.Method.Name} was not handled.");
@@ -26,11 +27,20 @@ internal static class ExtensionMocks
     [ThreadStatic]
     private static bool _handling;
 
-    // Mocks created from now on record calls from creation, so VerifyExtension sees calls made before any setup
+    // Mocks created from now on answer the user's own calls of methods from creation. Called from module initializers,
+    // before any test runs, so those calls are marked before their code first runs.
     public static void Register(Type receiver, IEnumerable<MethodInfo> methods)
     {
-        ImmutableInterlocked.Update(ref _registered, static (list, added) => list.AddRange(added.Where(a => !list.Contains(a))), methods.Select(m => (receiver, m)).ToArray());
+        var added = methods.ToArray();
+        ImmutableInterlocked.Update(ref _registered, static (list, added) => list.AddRange(added.Where(a => !list.Contains(a))), added.Select(m => (receiver, m)).ToArray());
         MockCore.Created = OnCreated;
+        if (Interception.Failure is null)
+        {
+            foreach (var method in added)
+            {
+                Interception.PrepareOwnCalls(method);
+            }
+        }
     }
 
     public static void Intercept(MockCore core, object instance, IEnumerable<MethodInfo> methods)
@@ -51,7 +61,8 @@ internal static class ExtensionMocks
                     _intercepted.Add(method, Interception.InterceptFirstArgument(
                         method,
                         first => _receivers.TryGetValue(first, out var mock) && mock.Has(method),
-                        (arguments, next) => Handle(method, arguments, next)));
+                        (arguments, next) => Handle(method, arguments, next),
+                        ownCodeOnly: true));
                 }
             }
         }
@@ -60,8 +71,18 @@ internal static class ExtensionMocks
     private static void OnCreated(MockCore core, object instance, Type mocked)
     {
         // Without the profiler the mock is still created; setting up an extension reports why it can't be mocked
-        var methods = _registered.Where(r => r.Receiver.IsAssignableFrom(mocked)).Select(static r => r.Method).ToArray();
-        if (methods.Length > 0 && Interception.Failure is null)
+        if (Interception.Failure is not null)
+        {
+            return;
+        }
+
+        // Only those the user's own code calls; SetupExtension and VerifyExtension intercept the others they name. Extensions
+        // on object only when named, or every mock would answer calls such as an assertion library's Should().
+        var methods = _registered
+            .Where(r => r.Receiver != typeof(object) && r.Receiver.IsAssignableFrom(mocked) && Interception.IsCalledByOwnCode(r.Method))
+            .Select(static r => r.Method)
+            .ToArray();
+        if (methods.Length > 0)
         {
             Intercept(core, instance, methods);
         }
@@ -102,13 +123,6 @@ internal static class ExtensionMocks
                 // Another mock's lambda is recording
                 if (MockCore.IsRecordingAny)
                 {
-                    return (null, true);
-                }
-
-                // No setup yet: run the real code, but still count the call
-                if (!core.HasSetupFor(method))
-                {
-                    core.AddCall(invocation, ranRealCode: true);
                     return (null, true);
                 }
 

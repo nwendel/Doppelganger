@@ -6,6 +6,8 @@
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
     <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+    <!-- Users get these as packages, so their code is never the user's own -->
+    <SimulacraIsolationNotOwnCode>Doppelganger;Doppelganger.Isolation;Simulacra;Simulacra.Isolation</SimulacraIsolationNotOwnCode>
   </PropertyGroup>
 
   <ItemGroup>

@@ -162,7 +162,7 @@ public class ExtensionMethodTests
             .IgnoreGeneratedResult(static r => r.HintName is MockMembersGenerator.ReferencedStaticClassMocksHintName or "objectMockExtensions.g.cs");
 
     [Fact]
-    public void Generate_NoSetupExtensionOrVerifyExtension_GetsNoExtensionMembers()
+    public void Generate_MockWithoutSetupExtension_RegistersTheExtensionsOfItsType()
     {
         var sources = GeneratorRunner.RunIsolatedSources(
             """
@@ -182,7 +182,9 @@ public class ExtensionMethodTests
             """,
             _libraryReference);
 
-        Assert.DoesNotContain(sources.Keys, static k => k.EndsWith("MockExtensions.g.cs", StringComparison.Ordinal));
+        // So the mock answers the user's own calls of them, and extensions on object only when named
+        Assert.Contains("ExtensionMockSupport.Register(typeof(global::Library.ISequence<int>)", sources["DoppelgangerExtensionMocks.g.cs"], StringComparison.Ordinal);
+        Assert.DoesNotContain("typeof(object)", sources["DoppelgangerExtensionMocks.g.cs"], StringComparison.Ordinal);
     }
 
     [Fact]

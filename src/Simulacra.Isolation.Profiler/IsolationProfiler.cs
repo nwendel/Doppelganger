@@ -24,15 +24,25 @@ namespace Simulacra.Isolation.Profiler;
 // prologue has no local to hold the array in. A generic method calls InterceptGeneric instead, which also takes
 // new RuntimeTypeHandle[] { typeof(T1).TypeHandle, ... } for its own type parameters, so the managed side knows the
 // instantiation that was called.
+//
+// It also rewrites the callers in the user's own code that Simulacra.Isolation names: before each call of a hooked
+// method it inserts MarkOwnCall(id), so the prologue can tell those calls from the ones other code makes, and it
+// replaces ldftn of a hooked method with the address of a wrapper that marks and then calls it. Inlining is disabled
+// in those callers, as an inlined method would skip its prologue.
 [Profiler("5D0B4A3E-8F0C-4C3B-9C55-7E2B1D3C9A61")]
 internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
 {
     private readonly ConcurrentDictionary<(ModuleId Module, int Token), (int Id, long Outputs)> _methodIds = new();
 
+    // The call sites in the user's own code, by caller: the tokens its call and ldftn instructions use for a hooked method,
+    // with the method's id and the wrapper that marks a call of it (see MarkCalls)
+    private readonly ConcurrentDictionary<(ModuleId Module, int Token), Dictionary<int, (int Id, long Wrapper)>> _callSites = new();
+
     private nint _shouldInterceptHook;
     private nint _interceptHook;
     private nint _interceptGenericHook;
     private nint _getOutputHook;
+    private nint _markOwnCallHook;
 
     public static IsolationProfiler? Instance { get; private set; }
 
@@ -62,8 +72,9 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
         return ICorProfilerInfo.SetEventMask(COR_PRF_MONITOR.COR_PRF_ENABLE_REJIT);
     }
 
-    public void SetHooks(nint shouldIntercept, nint intercept, nint interceptGeneric, nint getOutput)
+    public void SetHooks(nint shouldIntercept, nint intercept, nint interceptGeneric, nint getOutput, nint markOwnCall)
     {
+        _markOwnCallHook = markOwnCall;
         _shouldInterceptHook = shouldIntercept;
         _interceptHook = intercept;
         _interceptGenericHook = interceptGeneric;
@@ -86,6 +97,31 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
         return ICorProfilerInfo4.RequestReJIT([moduleId.Value], [new MdMethodDef(methodToken)]);
     }
 
+    // Marks the calls in caller, a method of the user's own code, whose operand is one of operandTokens, then ReJITs the
+    // caller. Adds to what was marked in it before. wrappers has, for each token, a function pointer that stands in for
+    // the method where code takes its address (a method group), or 0.
+    public HResult MarkCalls(string modulePath, int callerToken, int[] operandTokens, int[] ids, long[] wrappers)
+    {
+        var moduleId = FindModule(modulePath);
+
+        if (moduleId is null)
+        {
+            LastError = $"Module not loaded: {modulePath}";
+            return HResult.E_FAIL;
+        }
+
+        var sites = _callSites.GetOrAdd((moduleId.Value, callerToken), _ => []);
+        lock (sites)
+        {
+            for (var i = 0; i < operandTokens.Length; i++)
+            {
+                sites[operandTokens[i]] = (ids[i], wrappers[i] != 0 ? wrappers[i] : sites.GetValueOrDefault(operandTokens[i]).Wrapper);
+            }
+        }
+
+        return ICorProfilerInfo4.RequestReJIT([moduleId.Value], [new MdMethodDef(callerToken)]);
+    }
+
     private ModuleId? FindModule(string modulePath)
     {
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
@@ -106,7 +142,10 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
 
     protected override HResult GetReJITParameters(ModuleId moduleId, MdMethodDef methodId, ICorProfilerFunctionControl functionControl)
     {
-        if (!_methodIds.TryGetValue((moduleId, methodId.Value), out var hooked))
+        var isHooked = _methodIds.TryGetValue((moduleId, methodId.Value), out var hooked);
+        var hasCallSites = _callSites.TryGetValue((moduleId, methodId.Value), out var sites);
+
+        if (!isHooked && !hasCallSites)
         {
             return HResult.S_OK;
         }
@@ -116,10 +155,29 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
             var rewriter = IlRewriter.CreateForReJit(ICorProfilerInfo3, functionControl);
             using var method = rewriter.Import(moduleId, methodId);
 
-            if (AddPrologue(method, methodId, hooked.Id, hooked.Outputs))
+            // Call sites first: the prologue jumps to the method's first instruction, which may be a marked call. A caller
+            // can itself be hooked, such as a static of the user's own class.
+            if (hasCallSites)
             {
-                rewriter.Export(method);
+                Dictionary<int, (int Id, long Wrapper)> copy;
+                lock (sites!)
+                {
+                    copy = new(sites);
+                }
+
+                MarkCalls(method, copy);
+
+                // A hooked method inlined into its caller would run its original IL, without the prologue that reads
+                // the marker
+                functionControl.SetCodegenFlags(COR_PRF_CODEGEN_FLAGS.COR_PRF_CODEGEN_DISABLE_INLINING);
             }
+
+            if (isHooked)
+            {
+                AddPrologue(method, methodId, hooked.Id, hooked.Outputs);
+            }
+
+            rewriter.Export(method);
         }
 #pragma warning disable CA1031 // An exception must not cross the COM boundary; the method then simply runs unchanged
         catch (Exception ex)
@@ -129,6 +187,56 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
         }
 
         return HResult.S_OK;
+    }
+
+    // A call of a hooked method gets MarkOwnCall(id) right in front of it, so its prologue knows the call comes from the
+    // user's own code. The arguments are already on the stack and stay there. The call instruction itself becomes the
+    // first inserted one, so branches and exception handler boundaries that point at the call still run the marker. Taking
+    // the method's address (ldftn, a method group) takes the wrapper's instead, which marks and then calls the method.
+    private void MarkCalls(Method method, Dictionary<int, (int Id, long Wrapper)> sites)
+    {
+        var markSig = MethodSig.CreateStatic(method.Metadata.CorLibTypes.Void, method.Metadata.CorLibTypes.Int32);
+        var instructions = method.Body.Instructions;
+
+        // Inserting moves branch targets, which may then be out of reach of a short branch
+        method.Body.SimplifyBranches();
+
+        for (var i = 0; i < instructions.Count; i++)
+        {
+            var instruction = instructions[i];
+            if (instruction.OpCode.Code is not (Code.Call or Code.Ldftn) || instruction.Operand is not IMethod target || !sites.TryGetValue((int)target.MDToken.Raw, out var site))
+            {
+                continue;
+            }
+
+            // A prefix (constrained., tail.) must stay right in front of its call
+            if (i > 0 && instructions[i - 1].OpCode.OpCodeType == OpCodeType.Prefix)
+            {
+                continue;
+            }
+
+            if (instruction.OpCode.Code == Code.Ldftn)
+            {
+                if (site.Wrapper != 0)
+                {
+                    instruction.OpCode = OpCodes.Ldc_I8;
+                    instruction.Operand = site.Wrapper;
+                    instructions.Insert(i + 1, OpCodes.Conv_I.ToInstruction());
+                    i++;
+                }
+
+                continue;
+            }
+
+            var call = new Instruction(instruction.OpCode, instruction.Operand);
+            instruction.OpCode = OpCodes.Ldc_I4;
+            instruction.Operand = site.Id;
+            instructions.Insert(i + 1, Instruction.Create(OpCodes.Ldc_I8, (long)_markOwnCallHook));
+            instructions.Insert(i + 2, OpCodes.Conv_I.ToInstruction());
+            instructions.Insert(i + 3, Instruction.Create(OpCodes.Calli, markSig));
+            instructions.Insert(i + 4, call);
+            i += 4;
+        }
     }
 
     private bool AddPrologue(Method method, MdMethodDef methodDef, int id, long outputs)

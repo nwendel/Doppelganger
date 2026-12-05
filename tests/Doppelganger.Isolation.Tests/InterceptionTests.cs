@@ -62,7 +62,7 @@ public class InterceptionTests
     {
         IEnumerable<int> intercepted = [1, 2, 3];
         IEnumerable<int> other = [1, 2, 3];
-        var any = new Func<IEnumerable<int>, bool>(Enumerable.Any).Method;
+        var any = Interception.GetMethod(new Func<IEnumerable<int>, bool>(Enumerable.Any));
 
         using (Interception.InterceptFirstArgument(any, first => ReferenceEquals(first, intercepted), static (_, _) => false))
         {
@@ -77,7 +77,7 @@ public class InterceptionTests
     public void Intercept_SharedGenericExtensionMethod_PassesOtherCallsOn()
     {
         List<string> intercepted = ["a"];
-        var first = new Func<IEnumerable<string>, string>(Enumerable.First).Method;
+        var first = Interception.GetMethod(new Func<IEnumerable<string>, string>(Enumerable.First));
         object?[]? arguments = null;
 
         using (Interception.InterceptFirstArgument(first, f => ReferenceEquals(f, intercepted), (args, next) =>

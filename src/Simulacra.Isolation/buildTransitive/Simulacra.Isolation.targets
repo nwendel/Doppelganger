@@ -28,4 +28,24 @@
     </ItemGroup>
   </Target>
 
+  <!-- The user's own code, whose calls static and extension mocks answer: this project and the projects it references,
+       transitive ones included. Calls from anything else (the test framework, .NET, packages) run the real code. Written
+       into the assembly as [AssemblyMetadata("Simulacra.Isolation.OwnCode", name)], which Simulacra.Isolation reads at
+       startup. SimulacraIsolationNotOwnCode lists project references to leave out, for repositories that reference the
+       mocking libraries themselves as projects -->
+  <Target Name="_SimulacraIsolationOwnCode"
+          BeforeTargets="GetAssemblyAttributes"
+          DependsOnTargets="ResolveProjectReferences">
+    <ItemGroup>
+      <_SimulacraIsolationNotOwnCode Include="$(SimulacraIsolationNotOwnCode)" />
+      <_SimulacraIsolationOwnCode Include="$(AssemblyName)" />
+      <_SimulacraIsolationOwnCode Include="@(_ResolvedProjectReferencePaths->'%(Filename)')" />
+      <_SimulacraIsolationOwnCode Remove="@(_SimulacraIsolationNotOwnCode)" />
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>Simulacra.Isolation.OwnCode</_Parameter1>
+        <_Parameter2>%(_SimulacraIsolationOwnCode.Identity)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+
 </Project>

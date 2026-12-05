@@ -62,13 +62,22 @@ the test project uses it. Nested and generic static classes get no mock class ye
 - A static mock is active in the test that created it, until it is disposed: in the test, and in awaits and
   `Task.Run` started from it, but not in other tests running in parallel (see
   [Scoped to the test](#scoped-to-the-test)). Always dispose it, usually with `using` (`DOPPEL005`).
-- A static is taken over once it has a setup. Statics without one run their real code. `Verify` throws for a call
-  that ran its real code: there is no mocked call to verify, so set the static up before it is called.
-- `VerifyNoOtherCalls` covers the statics the mock's own `Setup` and `Verify` lambdas name. Calls to other statics
-  aren't counted.
-- With several mocks of the same static active, the one created last that has a matching setup answers.
-- Create a static mock in the test, or in the test class constructor. Where the test framework doesn't tell which test
-  is running (below), don't create it in an `async` method such as an async `InitializeAsync`: the mock is then only
+- The mock answers every call your own code makes to the type's statics: the test project and the projects it
+  references, so the test and the code under test. A static with a matching setup returns what the setup says; one
+  without returns the default on a loose mock and throws on a strict one. Every such call is recorded, so `Verify` and
+  `VerifyNoOtherCalls` see it.
+- Calls from other code run the real statics: the test framework, .NET itself, NuGet packages, and calls made by
+  reflection. So a `PathStaticMock` without setups returns `null` for your own `Path.Combine`, while `File.Exists`,
+  which uses `Path` inside .NET, still works. A call your code makes through other code, such as
+  `DateTimeOffset.UtcNow`, which reads `DateTime.UtcNow` inside .NET, isn't mocked.
+- A method group counts as your own call: in `paths.Where(File.Exists)`, the calls LINQ makes go to the mock.
+- `VerifyNoOtherCalls` covers every call your code made to the type's statics and static extension members.
+- With several mocks of the same static active, the one created last that has a matching setup answers, and without
+  one, the one created last.
+- Create a static mock in each test, or in per-test setup such as the test class constructor, `InitializeAsync` or
+  `[TestInitialize]`. One created in a class or collection fixture is shared by those tests: their calls add up, so
+  `Verify` in one test also counts the calls of the others. Where the test framework doesn't tell which test is
+  running (below), don't create it in an `async` method such as an async `InitializeAsync`: the mock is then only
   active until that method returns (`DOPPEL006`).
 
 ### Static extension members
@@ -91,10 +100,10 @@ file.VerifyNoOtherCalls();
 ```
 
 There is nothing to declare, and no `using` is needed. `e.` lists the static extension members of the referenced
-assemblies declared for exactly the mocked type, generated once the project calls `SetupExtension` or `VerifyExtension`
-on a static mock of that type. They behave like the type's own statics, on the same mock: real code until their first
-setup, taken over from then on, with `VerifyExtension` throwing for a call that ran its real code, and covered by `VerifyNoOtherCalls` together with the own statics when the mock's own lambdas name
-them. Values and matchers mix freely. A setter is set up and verified with `e => e.Name.Set(...)`, as for own statics.
+assemblies declared for exactly the mocked type, generated once the project creates a static mock of that type. They
+behave like the type's own statics, on the same mock: your own code's calls are answered by a setup or the default,
+recorded, and covered by `VerifyNoOtherCalls` together with the own statics. The member's own code doesn't run for
+them, so the statics it calls aren't called either. Values and matchers mix freely. A setter is set up and verified with `e => e.Name.Set(...)`, as for own statics.
 Messages show the member on its declaring class, such as `DateTimeExtensions.Tomorrow`.
 
 - Exact type only: an extension declared for `Stream` is on `StaticMock<Stream>`, not on a `StaticMock<MemoryStream>`.
@@ -115,7 +124,7 @@ Otherwise the mock follows the async flow that created it.
 Two sources tell which test is running:
 
 - xUnit v3, through its test context. A static mock created in a class fixture is active in every test of the class,
-  and one created in a collection fixture in every test of the collection.
+  and one created in a collection fixture in every test of the collection, shared by those tests.
 - Microsoft.Testing.Platform, for frameworks that use its `TestExecution` API, which today is MSTest 4.5 and later,
   and only with its diagnostics on. A static mock created in a `ClassInitialize` or `AssemblyInitialize` is active in
   the tests when that method isn't `async`.
@@ -152,12 +161,17 @@ numbers.VerifyNoOtherCalls();
 
 There is nothing to declare, and no `using` is needed. `e.` lists every extension method of the referenced assemblies
 that applies to the mocked type: those of the type itself, its interfaces and base classes, such as `Enumerable`'s for
-a `Mock<IList<int>>` through `IEnumerable<int>`. They are generated once the project calls `SetupExtension` or
-`VerifyExtension` for that mocked type, and from then on the list is the same in every file of the project. The test
-project's own extension methods, such as test helpers, aren't included, as for static class mocks.
+a `Mock<IList<int>>` through `IEnumerable<int>`. They are generated once the project creates a mock of that type, and
+the list is the same in every file of the project. The test project's own extension methods, such as test helpers,
+aren't included, as for static class mocks.
 
-- An extension method is taken over for the mock's `Instance` only. Called on anything else, such as a real list, it
-  runs its real code.
+- The mock answers the extension calls your own code makes on its `Instance`, as it does for its own members: with a
+  setup, or else the default (strict: an exception), and records them. The extension method's own code doesn't run.
+- Called on anything else, such as a real list, or by other code, such as .NET calling `Any()` on your mock, an
+  extension method runs its real code, which calls the mock's own members, such as `GetEnumerator`.
+- Extension methods on `object`, such as an assertion library's `Should()`, are the exception: they run their real
+  code on a mock until a `SetupExtension` or `VerifyExtension` lambda of that mock names them.
+- A method group counts as your own call, as for statics.
 - Messages show extension calls as their class's static, such as `Enumerable.Contains<int>(2)`.
 - Generic extension methods are included when the receiver gives all their type arguments: `Any<TSource>` on a
   `Mock<IList<int>>` is `Any()` with `TSource` as `int`, found through `IEnumerable<int>`. `Cast<TResult>` isn't.
@@ -174,16 +188,6 @@ project's own extension methods, such as test helpers, aren't included, as for s
   aren't included, nor are those of classes marked so.
 - Arguments mix values and matchers only when all of them are matchers or none is: extension calls in lambdas aren't
   intercepted for their matcher positions yet. `out` arguments don't count.
-
-How extension methods differ from the mock's own members:
-
-| | The mock's own members | Extension methods |
-|---|---|---|
-| `Verify` | Counts every call | `VerifyExtension` counts the calls the mock answered, and throws for one that ran the real method |
-| No setup, loose mock | Returns a default | Runs the real method, which calls the mocked type's own members, such as `GetEnumerator` |
-| No setup, strict mock | Throws | Runs the real method |
-| Has a setup, but the call doesn't match it | A default; a strict mock throws | The same |
-| `VerifyNoOtherCalls` | Sees every call | Sees the extension calls the mock answered, and the calls a real extension method makes on the mocked type's own members |
 
 Not supported: extension methods whose receiver is a type parameter (`this T value`) or a value type, type parameters
 the receiver doesn't give, static extension members (those are on static mocks), extension operators and `ref struct`
@@ -216,7 +220,7 @@ shape.SetupExtension(e => e.TryDescribe("big", out Out("a big one")).Returns(tru
 
 - A mocked call without a matching setup assigns its `out` arguments their defaults and leaves `ref` arguments as they
   are, as on any mock.
-- A static or an extension method that runs its real code, as before its first setup, assigns them itself.
+- A static or an extension method that runs its real code, as when other code calls it, assigns them itself.
 - An `in` or `ref readonly` argument is matched, never assigned.
 
 ## Generic methods
@@ -239,8 +243,8 @@ rates.Setup(s => s.Parse<decimal>(Any<string>()).Returns(1.5m));
 
 - Each call is matched against the type arguments it was made with, also when the code under test makes it with
   reference types that share one compiled method, such as `Count<string>()` and `Count<Template>()`.
-- A static is taken over for every type argument once one of them has a setup. A call with a type argument that no
-  setup matches, such as `Parse<string>` above, runs its real code, as a static without a setup does.
+- A call with a type argument that no setup matches, such as `Parse<string>` above, gets the default, as a static
+  without a setup does.
 
 ## Not supported
 
@@ -274,6 +278,12 @@ Tested with VSTest, and with Microsoft.Testing.Platform and MSTest 4.5.
 The package adds a startup hook to the test project's `runtimeconfig.json`. Before the tests start, the hook attaches
 a profiler to the test process. When a mock is created, the profiler rewrites the members a subclass can't override,
 so that calls on the mock's `Instance` go to the mock.
+
+Your own code is the test project and the projects it references; the build targets write their names into the test
+assembly. Before any test runs, the statics and extension methods of the types the project mocks are prepared: where
+your own code calls one, or takes it as a method group, the profiler marks that call, and only marked calls reach a
+mock. Your own methods that call a mocked type aren't inlined during the test run. NuGet packages are never your own
+code, even ones you wrote.
 
 No environment variables or runsettings are needed.
 

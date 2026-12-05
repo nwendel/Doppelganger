@@ -8,14 +8,14 @@ namespace Simulacra.Isolation.Profiler;
 internal static unsafe class Exports
 {
     [UnmanagedCallersOnly(EntryPoint = "simulacra_set_hooks")]
-    public static int SetHooks(nint shouldIntercept, nint intercept, nint interceptGeneric, nint getOutput)
+    public static int SetHooks(nint shouldIntercept, nint intercept, nint interceptGeneric, nint getOutput, nint markOwnCall)
     {
         if (IsolationProfiler.Instance is not { } profiler)
         {
             return HResult.E_FAIL;
         }
 
-        profiler.SetHooks(shouldIntercept, intercept, interceptGeneric, getOutput);
+        profiler.SetHooks(shouldIntercept, intercept, interceptGeneric, getOutput, markOwnCall);
         return HResult.S_OK;
     }
 
@@ -31,6 +31,21 @@ internal static unsafe class Exports
 
         // Like Silhouette's sample: request ReJIT from a profiler thread, not the instrumented runtime's calling thread
         return Task.Run(() => profiler.Rewrite(path, methodToken, methodId, outputs)).Result;
+    }
+
+    [UnmanagedCallersOnly(EntryPoint = "simulacra_mark_calls")]
+    public static int MarkCalls(char* modulePath, int modulePathLength, int callerToken, int* operandTokens, int* ids, long* wrappers, int count)
+    {
+        if (IsolationProfiler.Instance is not { } profiler)
+        {
+            return HResult.E_FAIL;
+        }
+
+        var path = new string(modulePath, 0, modulePathLength);
+        var tokens = new ReadOnlySpan<int>(operandTokens, count).ToArray();
+        var hookIds = new ReadOnlySpan<int>(ids, count).ToArray();
+        var wrapperPointers = new ReadOnlySpan<long>(wrappers, count).ToArray();
+        return Task.Run(() => profiler.MarkCalls(path, callerToken, tokens, hookIds, wrapperPointers)).Result;
     }
 
     [UnmanagedCallersOnly(EntryPoint = "simulacra_last_error")]

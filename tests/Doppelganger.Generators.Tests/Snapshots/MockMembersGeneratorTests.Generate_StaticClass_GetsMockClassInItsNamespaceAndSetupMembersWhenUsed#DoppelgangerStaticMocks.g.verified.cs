@@ -5,14 +5,14 @@
 
 namespace Doppelganger
 {
-    /// <summary>Tells static mocks which statics the Setup and Verify lambdas of this assembly name.</summary>
+    /// <summary>Tells static mocks, before any test runs, the types this assembly mocks the statics of.</summary>
     file static class StaticMockRegistration
     {
         [global::System.Runtime.CompilerServices.ModuleInitializer]
         internal static void Register()
         {
-            global::Doppelganger.Generated.StaticMockSupport.Register(typeof(global::GlobalSettings), "Level");
-            global::Doppelganger.Generated.StaticMockSupport.Register(typeof(global::Tests.Settings), "ByRef", "Load", "Log", "Retries", "Shout");
+            global::Doppelganger.Generated.StaticMockSupport.Register(typeof(global::GlobalSettings));
+            global::Doppelganger.Generated.StaticMockSupport.Register(typeof(global::Tests.Settings));
         }
     }
 }

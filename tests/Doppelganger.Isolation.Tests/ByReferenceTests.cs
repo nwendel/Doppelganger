@@ -119,12 +119,13 @@ public class ByReferenceTests
     }
 
     [Fact]
-    public void StaticMock_RefWithoutSetup_RunsTheRealCode()
+    public void StaticMock_RefWithoutSetup_LeavesTheValue()
     {
         using var rates = new StaticMock<ExchangeRates>();
         rates.Setup(s => s.Rate("SEK").Returns(11m));
 
-        Assert.Equal(2.35m, new PriceService().Rounded(2.346m));
+        // Round has no setup, so it doesn't assign the ref argument
+        Assert.Equal(2.346m, new PriceService().Rounded(2.346m));
     }
 
     [Fact]

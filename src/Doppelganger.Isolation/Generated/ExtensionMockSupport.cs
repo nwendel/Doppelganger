@@ -4,13 +4,14 @@ using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using Doppelganger.Matching;
 using Doppelganger.Setups;
+using Simulacra.Isolation;
 using static Doppelganger.MockCore;
 
 namespace Doppelganger.Generated;
 
 /// <summary>
 /// Called by the setup members generated on <see cref="IMockedExtensions{T}"/> for the extension methods that apply to a
-/// mocked type, and by the generated registration of the ones that test code names. Not meant to be used directly.
+/// mocked type, and by the generated registration of all of them. Not meant to be used directly.
 /// </summary>
 /// <remarks>
 /// Like <see cref="MockSupport"/>, but the member is a static extension method, given as a delegate to it, such as
@@ -22,15 +23,15 @@ namespace Doppelganger.Generated;
 public static class ExtensionMockSupport
 {
     /// <summary>
-    /// Called by a generated module initializer with the extension methods that SetupExtension and VerifyExtension
-    /// lambdas in the assembly name for mocks of <paramref name="receiver"/>. A mock records calls to them from its
-    /// creation, so <c>VerifyExtension</c> sees calls made before any setup.
+    /// Called by a generated module initializer, before any test runs, with the extension methods that apply to
+    /// <paramref name="receiver"/>, a type the assembly mocks. A mock of it answers the user's own calls of them on its
+    /// instance from its creation.
     /// </summary>
     public static void Register(Type receiver, params Delegate[] extensions)
     {
         ArgumentNullException.ThrowIfNull(receiver);
         ArgumentNullException.ThrowIfNull(extensions);
-        ExtensionMocks.Register(receiver, extensions.Select(static e => e.Method));
+        ExtensionMocks.Register(receiver, extensions.Select(Interception.GetMethod));
     }
 
     public static ISetup<TResult, TFunction, TAction, TThrowFunction> Method<TMock, TResult, TFunction, TAction, TThrowFunction>(IMockedExtensions<TMock> extensions, Delegate extension, ResultKind kind, string member, params Slot[] arguments)
@@ -73,7 +74,7 @@ public static class ExtensionMockSupport
         ArgumentNullException.ThrowIfNull(extensions);
         ArgumentNullException.ThrowIfNull(extension);
         var state = extensions as MockedMembers ?? throw new ArgumentException("Not the state of a mock's SetupExtension or VerifyExtension lambda.", nameof(extensions));
-        var method = extension.Method;
+        var method = Interception.GetMethod(extension);
         ExtensionMocks.Intercept(state.Core, state.Instance, [method]);
 
         object?[] arguments = [state.Instance, .. method.GetParameters().Skip(1).Select(static p => Default(p.ParameterType))];
@@ -81,6 +82,8 @@ public static class ExtensionMockSupport
         {
             try
             {
+                // Called from here on the user's behalf, so marked like their own calls
+                Interception.MarkNextCallAsOwn(method);
                 method.Invoke(null, (object?[])arguments.Clone());
             }
             catch (TargetInvocationException exception) when (exception.InnerException is not null)

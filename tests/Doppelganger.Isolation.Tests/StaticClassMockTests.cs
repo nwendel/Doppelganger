@@ -84,15 +84,13 @@ public class StaticClassMockTests
     }
 
     [Fact]
-    public void Verify_StaticThatRanItsRealCode_Throws()
+    public void Static_WithoutSetup_ReturnsTheDefaultAndIsRecorded()
     {
         using var file = new FileStaticMock();
 
         Assert.False(new TemplateService(_folder).Exists("missing.txt"));
 
-        // Exists had no setup, so the real one answered: there's no mocked call to verify
-        var exception = Assert.Throws<MockException>(() => file.Verify(s => s.Exists(InFolder("missing.txt")), Times.Once));
-        Assert.Contains("ran its real code once", exception.Message, StringComparison.Ordinal);
+        file.Verify(s => s.Exists(InFolder("missing.txt")), Times.Once);
     }
 
     [Fact]
@@ -106,16 +104,19 @@ public class StaticClassMockTests
     }
 
     [Fact]
-    public void VerifyNoOtherCalls_NamedStatics_AreCovered()
+    public void VerifyNoOtherCalls_StaticWithoutSetup_IsCovered()
     {
         using var file = new FileStaticMock();
         file.Setup(s => s.ReadAllText(Any<string>()).Returns("t"));
 
-        // Exists is named by another test's Verify, so this mock records it too, but its own lambdas never name it
         new TemplateService(_folder).Load("a.txt");
         new TemplateService(_folder).Exists("a.txt");
-
         file.Verify(s => s.ReadAllText(Any<string>()), Times.Once);
+
+        var exception = Assert.Throws<MockException>(file.VerifyNoOtherCalls);
+        Assert.Contains("File.Exists", exception.Message, StringComparison.Ordinal);
+
+        file.Verify(s => s.Exists(Any<string>()), Times.Once);
         file.VerifyNoOtherCalls();
     }
 }

@@ -10,7 +10,10 @@ using Simulacra.Isolation;
 namespace Doppelganger;
 
 // Shared by StaticMock<T> and generated static class mocks. Active in the test that created it if the platform
-// identifies tests, otherwise in its async flow.
+// identifies tests, otherwise in its async flow. It answers the calls the user's own code makes (the test project and
+// its project references, see Simulacra.Isolation's OwnCode) to the type's statics and static extension members: with a
+// setup, or the default (strict: an exception), and records each. Calls from anything else, such as the test framework
+// or .NET itself, run the real code.
 internal sealed class StaticMockEngine : IDisposable
 {
     private static readonly ExecuteNext _unhandled = static i => throw new InvalidOperationException($"{i.Method.Name} was not handled.");
@@ -34,7 +37,6 @@ internal sealed class StaticMockEngine : IDisposable
     private readonly InterceptionScope _scope;
     private readonly Lock _lock = new();
     private readonly Dictionary<MethodInfo, IDisposable> _intercepted = [];
-    private readonly HashSet<MethodInfo> _named = [];
     private bool _disposed;
 
     public StaticMockEngine(MockBehavior behavior, string name)
@@ -116,6 +118,21 @@ internal sealed class StaticMockEngine : IDisposable
         }
     }
 
+    // Hooks the methods and marks their calls in the user's own code, ahead of any mock: called from the generated module
+    // initializers, as code that is already running can't be marked
+    public static void PrepareOwnCalls(IEnumerable<MethodInfo> methods)
+    {
+        if (Interception.Failure is not null)
+        {
+            return;
+        }
+
+        foreach (var method in methods.Where(CanIntercept))
+        {
+            Interception.PrepareOwnCalls(method);
+        }
+    }
+
     public void CheckActive(string method)
     {
         lock (_lock)
@@ -132,31 +149,21 @@ internal sealed class StaticMockEngine : IDisposable
         }
     }
 
-    // What the test project's lambdas name for the type, recorded from the mock's creation: its own statics by name,
-    // and the implementations of its static extension members, which are on their declaring classes
+    // Everything of the type the user's own code calls, from the mock's creation: its statics, and the implementations of
+    // the static extension members declared for it, which are on their declaring classes
     public void InterceptRegistered(Type type)
     {
-        foreach (var name in StaticMockSupport.GetRegistered(type))
-        {
-            Intercept(FindMembers(type, name), named: false);
-        }
-
-        Intercept(StaticMockSupport.GetRegisteredExtensions(type).Where(CanIntercept), named: false);
+        Intercept(Interception.CalledStaticsOf(type).Where(CanIntercept));
+        Intercept(StaticMockSupport.GetRegisteredExtensions(type).Where(static m => CanIntercept(m) && Interception.IsCalledByOwnCode(m)));
     }
 
-    // named: statics this mock's own lambdas name, which VerifyNoOtherCalls covers
-    public void Intercept(IEnumerable<MethodInfo> methods, bool named)
+    public void Intercept(IEnumerable<MethodInfo> methods)
     {
         lock (_lock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             foreach (var method in methods)
             {
-                if (named)
-                {
-                    _named.Add(method);
-                }
-
                 if (_intercepted.ContainsKey(method))
                 {
                     continue;
@@ -165,7 +172,7 @@ internal sealed class StaticMockEngine : IDisposable
                 _active.AddOrUpdate(method, [this], (_, mocks) => mocks.Add(this));
                 try
                 {
-                    _intercepted.Add(method, Interception.Intercept(method, _scope, (called, arguments, next) => Handle(method, called, arguments, next)));
+                    _intercepted.Add(method, Interception.Intercept(method, _scope, (called, arguments, next) => Handle(method, called, arguments, next), ownCodeOnly: true));
                 }
                 catch
                 {
@@ -179,14 +186,7 @@ internal sealed class StaticMockEngine : IDisposable
     public void VerifyNoOtherCalls()
     {
         CheckActive(nameof(VerifyNoOtherCalls));
-        MethodInfo[] named;
-        lock (_lock)
-        {
-            named = [.. _named];
-        }
-
-        // A generic method is named by its definition
-        Core.VerifyNoOtherCalls(method => Array.Exists(named, n => Accessors.IsSameMethod(n, method.IsGenericMethod ? method.GetGenericMethodDefinition() : method)));
+        Core.VerifyNoOtherCalls();
     }
 
     public void Dispose()
@@ -222,9 +222,9 @@ internal sealed class StaticMockEngine : IDisposable
         }
     }
 
-    // While one of this mock's lambdas runs, the call is recorded. Otherwise the latest active mock decides for all:
-    // each counts the call, the latest with a matching setup answers, else the latest with any setup returns the
-    // default (or throws when strict). With no setups at all, the real code runs. method is what was intercepted, called
+    // While one of this mock's lambdas runs, the call is recorded. Otherwise the latest active mock decides for all: each
+    // counts the call, and the latest with a matching setup answers, else the latest mock returns the default (or throws
+    // when strict). Only calls from the user's own code get here. method is what was intercepted, called
     // the method that was called: for a generic definition, the instantiation, which setups match by type argument.
     private object? Handle(MethodInfo method, MethodInfo called, object?[] arguments, Func<object?[], object?> next)
     {
@@ -261,7 +261,7 @@ internal sealed class StaticMockEngine : IDisposable
                 return (null, true);
             }
 
-            var responder = Array.Find(mocks, m => m.Core.HasMatchingSetup(invocation)) ?? Array.Find(mocks, m => m.Core.HasSetupFor(called));
+            var responder = Array.Find(mocks, m => m.Core.HasMatchingSetup(invocation));
 
             // A lambda's own code that reads a static without a setup, such as Returns(DateTime.Now.AddHours(1)), isn't
             // a call of the code under test
@@ -270,17 +270,16 @@ internal sealed class StaticMockEngine : IDisposable
                 return (null, true);
             }
 
+            responder ??= mocks[0];
             foreach (var mock in mocks)
             {
                 if (mock != responder)
                 {
-                    mock.Core.AddCall(invocation, ranRealCode: responder is null);
+                    mock.Core.AddCall(invocation);
                 }
             }
 
-            return responder is null
-                ? (null, true)
-                : (Complete(invocation, responder.Core.Execute(invocation, _unhandled).ThrowIfException(), arguments), false);
+            return (Complete(invocation, responder.Core.Execute(invocation, _unhandled).ThrowIfException(), arguments), false);
         }
         finally
         {

@@ -6,8 +6,8 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Doppelganger.Generators;
 
-// Setup members on IMockedExtensions<TReceiver> for every referenced extension that applies to a type the project calls
-// SetupExtension/VerifyExtension on (see ExtensionIndex). Each goes on its own receiver type, so Mock<IList<int>> sees
+// Setup members on IMockedExtensions<TReceiver> for every referenced extension that applies to a type the project mocks
+// or calls SetupExtension/VerifyExtension on (see ExtensionIndex). Each goes on its own receiver type, so Mock<IList<int>> sees
 // Enumerable.Any via covariance on IMockedExtensions<IEnumerable<int>>.
 //
 // Generic extensions are included when unification gives all type arguments. Skipped: receivers that are type
@@ -54,14 +54,32 @@ internal static class ExtensionMembersEmitter
             return null;
         }
 
-        var set = GetSet(mocked, compilation);
+        return GetUse(model, mocked, invocation.SpanStart);
+    }
+
+    // A type used as Mock<T> (see MockMembersGenerator.GetMocked): the extensions that apply to it, for the registration
+    // that makes its mocks answer the user's own calls of them. Extensions on object are left out unless named, or every
+    // mock would answer calls such as an assertion library's Should().
+    public static ExtensionUse? GetUse(SemanticModel model, ITypeSymbol? mocked, int position, bool includeObject = true)
+    {
+        if (mocked is not INamedTypeSymbol named || ContainsTypeParameter(named) || !IsEnabled(model.Compilation))
+        {
+            return null;
+        }
+
+        var set = GetSet(named, model.Compilation);
+        if (!includeObject)
+        {
+            set = new ExtensionSet(new([.. set.Receivers.Items.Where(static r => r.Key is not ("object" or "global::System.Object"))]));
+        }
+
         var inScope = ImmutableArray.CreateBuilder<ScopedCandidate>();
         foreach (var receiver in set.Receivers.Items)
         {
             foreach (var group in receiver.Duplicates)
             {
                 var classes = new HashSet<string>(
-                    model.LookupSymbols(invocation.SpanStart, mocked, group.Name, includeReducedExtensionMethods: true).Select(GetClass).OfType<string>(),
+                    model.LookupSymbols(position, named, group.Name, includeReducedExtensionMethods: true).Select(GetClass).OfType<string>(),
                     StringComparer.Ordinal);
                 inScope.AddRange(group.Candidates.Where(c => classes.Contains(c.Class)).Select(c => new ScopedCandidate(receiver.Key, group.Id, c.Class)));
             }
@@ -171,15 +189,11 @@ internal static class ExtensionMembersEmitter
         return new ResolvedExtensions(new([.. generated]), new([.. ambiguities]));
     }
 
-    // Null when no lambda names any
-    public static GeneratedSource? EmitRegistration(ResolvedExtensions resolved, EquatableArray<NamedUse> named)
+    // All of them, for every receiver of a mocked type. Null when there are none.
+    public static GeneratedSource? EmitRegistration(ResolvedExtensions resolved)
     {
-        var receivers = resolved.Receivers.Items.ToDictionary(static r => r.Key, StringComparer.Ordinal);
-        var registered = named.Items
-            .SelectMany(n => n.Set.Receivers.Items
-                .Select(r => receivers.TryGetValue(r.Key, out var generated) ? generated : null)
-                .OfType<GeneratedReceiver>()
-                .SelectMany(r => r.Entries.Where(e => e.Name == n.Name).Select(e => (r.TypeOf, e.Registration))))
+        var registered = resolved.Receivers.Items
+            .SelectMany(static r => r.Entries.Select(e => (r.TypeOf, e.Registration)))
             .Distinct()
             .ToList();
         if (registered.Count == 0)
@@ -194,7 +208,7 @@ internal static class ExtensionMembersEmitter
             .AppendLine()
             .AppendLine("namespace Doppelganger")
             .AppendLine("{")
-            .AppendLine("    /// <summary>Tells mocks which extension methods the SetupExtension and VerifyExtension lambdas of this assembly name.</summary>")
+            .AppendLine("    /// <summary>Tells mocks, before any test runs, the extension methods that apply to the types this assembly mocks.</summary>")
             .AppendLine("    file static class ExtensionMockRegistration")
             .AppendLine("    {")
             .AppendLine("        [global::System.Runtime.CompilerServices.ModuleInitializer]")
@@ -378,7 +392,6 @@ internal static class ExtensionMembersEmitter
     internal sealed record NamedExtension(ExtensionSet Set, string Name, bool IsCall, int Arguments, LocationInfo Location);
 
     // Without the location, so the registration doesn't change when the name moves
-    internal sealed record NamedUse(ExtensionSet Set, string Name);
 
     // Compared by value
     internal sealed record LocationInfo(string Path, TextSpan Span, LinePositionSpan Lines);

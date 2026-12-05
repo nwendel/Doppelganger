@@ -6,10 +6,10 @@ namespace Doppelganger.Setups;
 internal class StaticMembers(StaticMockEngine engine, Type type) : MockedMembers(engine.Core, engine.Target)
 {
     // Must happen before a call is recorded, so recording never runs the real member
-    public void Intercept(string name) => engine.Intercept(StaticMockEngine.FindMembers(type, name), named: true);
+    public void Intercept(string name) => engine.Intercept(StaticMockEngine.FindMembers(type, name));
 
     // A static extension member's implementation, on its declaring class: exactly that method, not its overloads
-    public void Intercept(MethodInfo method) => engine.Intercept([method], named: true);
+    public void Intercept(MethodInfo method) => engine.Intercept([method]);
 }
 
 [SuppressMessage("StyleCop.CSharp.MaintainabilityRules", "SA1402:FileMayOnlyContainASingleType", Justification = "Generic and non-generic types with the same name share a file")]

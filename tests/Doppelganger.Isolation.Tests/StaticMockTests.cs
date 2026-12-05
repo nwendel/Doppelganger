@@ -67,7 +67,7 @@ public class StaticMockTests
     }
 
     [Fact]
-    public void Static_WithoutSetup_RunsItsRealCode()
+    public void Static_WithoutSetup_DoesNothingAndIsRecorded()
     {
         var service = new PriceService();
         using var rates = new StaticMock<ExchangeRates>();
@@ -75,21 +75,17 @@ public class StaticMockTests
 
         service.Convert(42m, "NOK");
 
-        Assert.Contains("Converting 42 to NOK", ExchangeRates.Logged);
+        rates.Verify(s => s.Log("Converting 42 to NOK"), Times.Once);
     }
 
     [Fact]
-    public void Verify_StaticThatRanItsRealCode_Throws()
+    public void Strict_StaticWithoutSetup_Throws()
     {
-        var service = new PriceService();
-        using var rates = new StaticMock<ExchangeRates>();
+        using var rates = new StaticMock<ExchangeRates>(MockBehavior.Strict);
         rates.Setup(s => s.Rate(Any<string>()).Returns(1m));
 
-        service.Convert(7m, "DKK");
-
-        // Log had no setup, so the real one ran: there's no mocked call to verify
-        var exception = Assert.Throws<MockException>(() => rates.Verify(s => s.Log(Any<string>()), Times.Once));
-        Assert.Equal("ExchangeRates.Log(Any<string>()) ran its real code once: it had no setup when it was called, so there is no mocked call to verify. Set it up before it is called.", exception.Message);
+        var exception = Assert.Throws<MockException>(() => new PriceService().Convert(7m, "DKK"));
+        Assert.Equal("ExchangeRates.Log(\"Converting 7 to DKK\") was called on a strict mock, but has no setup.", exception.Message);
     }
 
     [Fact]
@@ -100,8 +96,8 @@ public class StaticMockTests
 
         Assert.Equal(0m, new PriceService().Convert(5m, "GBP"));
 
-        // An overload is a member of its own, which runs its real code without a setup
-        Assert.Throws<InvalidOperationException>(() => new PriceService().Cross(1m, "USD", "SEK"));
+        // An overload is a member of its own, which has no setup either
+        Assert.Equal(0m, new PriceService().Cross(1m, "USD", "SEK"));
     }
 
     [Fact]
@@ -179,16 +175,19 @@ public class StaticMockTests
     }
 
     [Fact]
-    public void VerifyNoOtherCalls_NamedStatics_AreCovered()
+    public void VerifyNoOtherCalls_StaticWithoutSetup_IsCovered()
     {
         var service = new PriceService();
         using var rates = new StaticMock<ExchangeRates>();
         rates.Setup(s => s.Rate(Any<string>()).Returns(1m));
 
-        // Log is called too, but this mock's lambdas never name it
         service.Convert(1m, "USD");
-
         rates.Verify(s => s.Rate("USD"), Times.Once);
+
+        var exception = Assert.Throws<MockException>(rates.VerifyNoOtherCalls);
+        Assert.Contains("ExchangeRates.Log(\"Converting 1 to USD\")", exception.Message, StringComparison.Ordinal);
+
+        rates.Verify(s => s.Log(Any<string>()), Times.Once);
         rates.VerifyNoOtherCalls();
     }
 

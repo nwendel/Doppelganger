@@ -12,6 +12,10 @@ internal static unsafe class ProfilerBridge
     // function pointer
     private static nint _rewrite;
     private static nint _lastError;
+    private static nint _markCalls;
+
+    // The marker in front of a call in the user's own code, for wrappers that mark calls the same way
+    public static nint MarkOwnCallPointer => (nint)(delegate*<int, void>)&SimulacrumHooks.MarkOwnCall;
 
     public static string? Failure { get; private set; } = "The isolation startup hook did not run, so non-virtual members and sealed classes can't be mocked. Simulacra.Isolation's build targets (which Doppelganger.Isolation brings along) register it in runtimeconfig.json.";
 
@@ -29,7 +33,8 @@ internal static unsafe class ProfilerBridge
             // Already loaded by the attach; this returns the same instance
             var library = NativeLibrary.Load(path);
             log?.Write("Loaded");
-            var setHooks = (delegate* unmanaged<nint, nint, nint, nint, int>)NativeLibrary.GetExport(library, "simulacra_set_hooks");
+            var setHooks = (delegate* unmanaged<nint, nint, nint, nint, nint, int>)NativeLibrary.GetExport(library, "simulacra_set_hooks");
+            _markCalls = NativeLibrary.GetExport(library, "simulacra_mark_calls");
             _rewrite = NativeLibrary.GetExport(library, "simulacra_rewrite");
             _lastError = NativeLibrary.GetExport(library, "simulacra_last_error");
 
@@ -37,7 +42,8 @@ internal static unsafe class ProfilerBridge
             var intercept = (nint)(delegate*<int, object?, object?[], object?>)&SimulacrumHooks.Intercept;
             var interceptGeneric = (nint)(delegate*<int, object?, object?[], RuntimeTypeHandle[], object?>)&SimulacrumHooks.InterceptGeneric;
             var getOutput = (nint)(delegate*<int, object?>)&SimulacrumHooks.GetOutput;
-            Marshal.ThrowExceptionForHR(setHooks(shouldIntercept, intercept, interceptGeneric, getOutput));
+            var markOwnCall = MarkOwnCallPointer;
+            Marshal.ThrowExceptionForHR(setHooks(shouldIntercept, intercept, interceptGeneric, getOutput, markOwnCall));
 
             Failure = null;
         }
@@ -66,6 +72,37 @@ internal static unsafe class ProfilerBridge
             if (result < 0)
             {
                 throw new InvalidOperationException($"Could not rewrite {method.DeclaringType}.{method.Name} (0x{result:x8}): {LastError()}");
+            }
+        }
+    }
+
+    // Marks the calls in caller whose operand is one of operandTokens (tokens of caller's module) with their id. wrappers
+    // stand in for the methods where caller takes their address, or are 0.
+    public static void MarkCalls(MethodBase caller, int[] operandTokens, int[] ids, long[] wrappers)
+    {
+        if (Failure is not null)
+        {
+            throw new InvalidOperationException(Failure);
+        }
+
+        var modulePath = caller.Module.FullyQualifiedName;
+
+        // One block per pinned array: StyleCop wants braces around each
+        fixed (char* path = modulePath)
+        {
+            fixed (int* tokens = operandTokens)
+            {
+                fixed (int* hookIds = ids)
+                {
+                    fixed (long* wrapperPointers = wrappers)
+                    {
+                        var result = ((delegate* unmanaged<char*, int, int, int*, int*, long*, int, int>)_markCalls)(path, modulePath.Length, caller.MetadataToken, tokens, hookIds, wrapperPointers, operandTokens.Length);
+                        if (result < 0)
+                        {
+                            throw new InvalidOperationException($"Could not mark calls in {caller.DeclaringType}.{caller.Name} (0x{result:x8}): {LastError()}");
+                        }
+                    }
+                }
             }
         }
     }

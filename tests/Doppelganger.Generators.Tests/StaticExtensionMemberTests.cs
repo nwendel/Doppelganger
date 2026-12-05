@@ -252,7 +252,7 @@ public class StaticExtensionMemberTests
     }
 
     [Fact]
-    public void Generate_NoSetupExtensionOrVerifyExtension_GetsNoStaticExtensionMembers()
+    public void Generate_StaticMockWithoutSetupExtension_RegistersTheStaticExtensionsOfItsType()
     {
         var sources = GeneratorRunner.RunIsolatedSources(
             """
@@ -275,7 +275,10 @@ public class StaticExtensionMemberTests
             """,
             _libraryReference);
 
-        Assert.DoesNotContain(sources.Keys, static k => k.Contains("StaticExtension", StringComparison.Ordinal));
+        // So the static mocks answer the user's own calls of them
+        var registration = sources["DoppelgangerStaticExtensionMocks.g.cs"];
+        Assert.Contains("RegisterExtensions(typeof(global::System.DateTime)", registration, StringComparison.Ordinal);
+        Assert.Contains("RegisterExtensions(typeof(global::Library.Settings)", registration, StringComparison.Ordinal);
     }
 
     [Fact]

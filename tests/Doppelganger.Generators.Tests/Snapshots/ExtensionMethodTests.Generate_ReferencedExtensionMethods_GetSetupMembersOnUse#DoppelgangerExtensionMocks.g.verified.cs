@@ -5,14 +5,15 @@
 
 namespace Doppelganger
 {
-    /// <summary>Tells mocks which extension methods the SetupExtension and VerifyExtension lambdas of this assembly name.</summary>
+    /// <summary>Tells mocks, before any test runs, the extension methods that apply to the types this assembly mocks.</summary>
     file static class ExtensionMockRegistration
     {
         [global::System.Runtime.CompilerServices.ModuleInitializer]
         internal static void Register()
         {
-            global::Doppelganger.Generated.ExtensionMockSupport.Register(typeof(global::Library.ISequence<int>), new global::Doppelganger.Library_ISequence_1_intMockExtensions.FillMethod(global::Library.Extensions.SequenceExtensions.Fill), new global::Doppelganger.Library_ISequence_1_intMockExtensions.TryFirstMethod(global::Library.Extensions.SequenceExtensions.TryFirst), new global::System.Func<global::Library.ISequence<int>, bool>(global::Library.Extensions.SequenceExtensions.IsEmpty), new global::System.Func<global::Library.ISequence<int>, bool>(global::Library.Extensions.ShapeExtensions.get_None), new global::System.Func<global::Library.ISequence<int>, global::System.Threading.Tasks.Task<int>>(global::Library.Extensions.SequenceExtensions.CountAsync), new global::System.Func<global::Library.ISequence<int>, int>(global::Library.Extensions.SequenceExtensions.Count));
-            global::Doppelganger.Generated.ExtensionMockSupport.Register(typeof(global::Library.IShape), new global::System.Func<global::Library.IShape, double, double>(global::Library.Extensions.ShapeExtensions.Scaled), new global::System.Func<global::Library.IShape, string>(global::Library.Extensions.ShapeExtensions.get_Label));
+            global::Doppelganger.Generated.ExtensionMockSupport.Register(typeof(global::Library.ISequence<int>), new global::Doppelganger.Library_ISequence_1_intMockExtensions.FillMethod(global::Library.Extensions.SequenceExtensions.Fill), new global::Doppelganger.Library_ISequence_1_intMockExtensions.TryFirstMethod(global::Library.Extensions.SequenceExtensions.TryFirst), new global::System.Action<global::Library.ISequence<int>>(global::Library.Extensions.SequenceExtensions.Clear), new global::System.Func<global::Library.ISequence<int>, bool>(global::Library.Extensions.SequenceExtensions.IsEmpty), new global::System.Func<global::Library.ISequence<int>, bool>(global::Library.Extensions.ShapeExtensions.get_None), new global::System.Func<global::Library.ISequence<int>, global::System.Threading.Tasks.Task<int>>(global::Library.Extensions.SequenceExtensions.CountAsync), new global::System.Func<global::Library.ISequence<int>, int, int>(global::Library.Extensions.SequenceExtensions.FirstOr), new global::System.Func<global::Library.ISequence<int>, int>(global::Library.Extensions.SequenceExtensions.Count), new global::System.Func<global::Library.ISequence<int>, int>(global::Library.Extensions.SequenceExtensions.Sum));
+            global::Doppelganger.Generated.ExtensionMockSupport.Register(typeof(global::Library.IShape), new global::System.Func<global::Library.IShape, double, double>(global::Library.Extensions.ShapeExtensions.Scaled), new global::System.Func<global::Library.IShape, string, string>(global::Library.Extensions.ShapeExtensions.Describe), new global::System.Func<global::Library.IShape, string>(global::Library.Extensions.ShapeExtensions.get_Label));
+            global::Doppelganger.Generated.ExtensionMockSupport.Register(typeof(object), new global::System.Func<object, global::Simulacra.ISimulacrum>(global::Simulacra.SimulacrumExtensions.AsSimulacrum), new global::System.Func<object?, global::System.Threading.Tasks.ValueTask<object?>?>(global::Xunit.Internal.ObjectExtensions.AsValueTask));
         }
     }
 }

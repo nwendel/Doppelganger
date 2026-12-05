@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using Doppelganger.Matching;
 using Doppelganger.Setups;
+using Simulacra.Isolation;
 using static Doppelganger.MockCore;
 
 namespace Doppelganger.Generated;
@@ -13,7 +14,7 @@ namespace Doppelganger.Generated;
 /// <summary>
 /// Called by the generated setup members of static mocks, those of <see cref="IMockedStatics{T}"/>, of the mock
 /// classes generated for static classes and of <see cref="IMockedStaticExtensions{T}"/>, and by the generated registration of
-/// the statics and static extension members that test code names. Not meant to be used directly.
+/// the types test code creates static mocks of. Not meant to be used directly.
 /// </summary>
 /// <remarks>
 /// Like <see cref="MockSupport"/>, but the lambda that makes the call has no instance: it calls the static itself,
@@ -23,21 +24,21 @@ namespace Doppelganger.Generated;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static class StaticMockSupport
 {
-    private static readonly ConcurrentDictionary<Type, ImmutableHashSet<string>> _registered = new();
-
     // By the type they're declared for, not their declaring class
     private static readonly ConcurrentDictionary<Type, ImmutableHashSet<MethodInfo>> _extensions = new();
 
     /// <summary>
-    /// Called by a generated module initializer with the names of the static members of <paramref name="type"/> that
-    /// Setup and Verify lambdas in the assembly name. A static mock records calls to them from its creation, so
-    /// <c>Verify</c> sees calls to a member it has no setup for.
+    /// Called by a generated module initializer, before any test runs, with the types the assembly creates static mocks
+    /// of: makes the profiler mark the user's own calls of their statics while that code hasn't run yet, so the mocks can
+    /// answer them.
     /// </summary>
-    public static void Register(Type type, params string[] names)
+    public static void Register(params Type[] types)
     {
-        ArgumentNullException.ThrowIfNull(type);
-        ArgumentNullException.ThrowIfNull(names);
-        _registered.AddOrUpdate(type, _ => [.. names], (_, existing) => existing.Union(names));
+        ArgumentNullException.ThrowIfNull(types);
+        foreach (var type in types)
+        {
+            StaticMockEngine.PrepareOwnCalls(Interception.CalledStaticsOf(type));
+        }
     }
 
     public static ISetup<TResult, TFunction, TAction, TThrowFunction> Method<TResult, TFunction, TAction, TThrowFunction>(object members, Action call, ResultKind kind, string member, params Slot[] arguments)
@@ -84,17 +85,18 @@ public static class StaticMockSupport
     }
 
     /// <summary>
-    /// Called by a generated module initializer with the static extension members declared for
-    /// <paramref name="type"/> that SetupExtension and VerifyExtension lambdas in the assembly name, each a delegate to
-    /// its implementation method on the declaring class, such as <c>new Func&lt;DateTime&gt;(Extensions.get_Tomorrow)</c>.
-    /// A static mock of <paramref name="type"/> records calls to them from its creation.
+    /// Called by a generated module initializer, before any test runs, with the static extension members declared for
+    /// <paramref name="type"/>, a type the assembly creates static mocks of, each a delegate to its implementation method
+    /// on the declaring class, such as <c>new Func&lt;DateTime&gt;(Extensions.get_Tomorrow)</c>. A static mock of
+    /// <paramref name="type"/> answers the user's own calls of them from its creation.
     /// </summary>
     public static void RegisterExtensions(Type type, params Delegate[] members)
     {
         ArgumentNullException.ThrowIfNull(type);
         ArgumentNullException.ThrowIfNull(members);
-        var methods = members.Select(static m => m.Method).ToArray();
+        var methods = members.Select(Interception.GetMethod).ToArray();
         _extensions.AddOrUpdate(type, _ => [.. methods], (_, existing) => existing.Union(methods));
+        StaticMockEngine.PrepareOwnCalls(methods);
     }
 
     /// <summary>
@@ -157,8 +159,6 @@ public static class StaticMockSupport
         return state.Add(new PropertySetter<TValue>(member, value => state.Core.Record(set, CallKind.Call, [value])));
     }
 
-    internal static IEnumerable<string> GetRegistered(Type type) => _registered.TryGetValue(type, out var names) ? names : [];
-
     internal static IEnumerable<MethodInfo> GetRegisteredExtensions(Type type) => _extensions.TryGetValue(type, out var methods) ? methods : [];
 
     // Intercept before recording, or recording would run the real member
@@ -179,7 +179,7 @@ public static class StaticMockSupport
         ArgumentNullException.ThrowIfNull(members);
         ArgumentNullException.ThrowIfNull(extension);
         var state = members as StaticExtensions ?? throw new ArgumentException("Not the state of a static mock's SetupExtension or VerifyExtension lambda.", nameof(members));
-        var method = extension.Method;
+        var method = Interception.GetMethod(extension);
         state.Intercept(method);
 
         var arguments = method.GetParameters().Select(static p => Default(p.ParameterType)).ToArray();
@@ -187,6 +187,8 @@ public static class StaticMockSupport
         {
             try
             {
+                // Called from here on the user's behalf, so marked like their own calls
+                Interception.MarkNextCallAsOwn(method);
                 method.Invoke(null, (object?[])arguments.Clone());
             }
             catch (TargetInvocationException exception) when (exception.InnerException is not null)

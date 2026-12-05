@@ -48,15 +48,14 @@ public class StaticExtensionMockTests
     }
 
     [Fact]
-    public void VerifyExtension_StaticExtensionThatRanItsRealCode_Throws()
+    public void StaticExtension_WithoutSetup_ReturnsTheDefaultAndIsRecorded()
     {
         var planner = new Planner(_folder);
         using var file = new FileStaticMock();
 
-        Assert.Throws<DirectoryNotFoundException>(() => planner.Load("a.json"));
+        Assert.Null(planner.Load("a.json"));
 
-        var exception = Assert.Throws<MockException>(() => file.VerifyExtension(e => e.ReadAllJson(InFolder("a.json")), Times.Once));
-        Assert.Contains("ran its real code once", exception.Message, StringComparison.Ordinal);
+        file.VerifyExtension(e => e.ReadAllJson(InFolder("a.json")), Times.Once);
     }
 
     [Fact]
@@ -94,9 +93,9 @@ public class StaticExtensionMockTests
 
         Assert.Equal(0.5m, planner.Inverse("USD"));
 
-        // The other overload has no setup, so it runs its real code
-        Assert.Throws<InvalidOperationException>(() => planner.Inverse("USD", "SEK"));
-        Assert.Throws<MockException>(() => rates.VerifyExtension(e => e.Inverse(Any<string>(), Any<string>()), Times.Once));
+        // The other overload has no setup, so it returns the default
+        Assert.Equal(0m, planner.Inverse("USD", "SEK"));
+        rates.VerifyExtension(e => e.Inverse("USD", "SEK"), Times.Once);
         rates.VerifyExtension(e => e.Inverse("SEK"), Times.Never);
     }
 
@@ -152,15 +151,15 @@ public class StaticExtensionMockTests
         rates.Setup(s => s.Rate(Any<string>()).Returns(2m));
         rates.SetupExtension(e => e.Inverse(Any<string>()).Returns(0.5m));
 
-        // Log is called too, but this mock's lambdas never name it
         new PriceService().Convert(1m, "USD");
         new Planner(_folder).Inverse("EUR");
 
         var exception = Assert.Throws<MockException>(rates.VerifyNoOtherCalls);
+        Assert.Contains("ExchangeRates.Log(\"Converting 1 to USD\")", exception.Message, StringComparison.Ordinal);
         Assert.Contains("ExchangeRates.Rate(\"USD\")", exception.Message, StringComparison.Ordinal);
         Assert.Contains("ExchangeRatesExtensions.Inverse(\"EUR\")", exception.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("Log", exception.Message, StringComparison.Ordinal);
 
+        rates.Verify(s => s.Log(Any<string>()), Times.Once);
         rates.Verify(s => s.Rate("USD"), Times.Once);
         exception = Assert.Throws<MockException>(rates.VerifyNoOtherCalls);
         Assert.DoesNotContain("ExchangeRates.Rate", exception.Message, StringComparison.Ordinal);
@@ -196,6 +195,7 @@ public class StaticExtensionMockTests
     public void Strict_UnmatchedArguments_ThrowLikeOwnStatics()
     {
         using var rates = new StaticMock<ExchangeRates>(MockBehavior.Strict);
+        rates.Setup(s => s.Log(Any<string>()));
         rates.Setup(s => s.Rate("USD").Returns(2m));
         rates.SetupExtension(e => e.Inverse("USD").Returns(0.5m));
 
