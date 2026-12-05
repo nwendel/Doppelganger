@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Doppelganger.Generated;
 using Doppelganger.Matching;
 using Doppelganger.Setups;
@@ -86,6 +87,61 @@ internal sealed class StaticMockEngine : IDisposable
 
     private static bool HasOutputs(MethodInfo method) => Array.Exists(method.GetParameters(), static p => p.ParameterType.IsByRef);
 
+    // The members of type's extension blocks, by name and implementation parameters. The compiler's skeleton of each is a
+    // nested [Extension] type with a stub per member, marked with its marker type, whose <Extension>$ method takes the
+    // receiver. An instance member's implementation takes the receiver first.
+    private static List<(string Name, Type[] Parameters)> GetBlockMembers(Type type)
+    {
+        const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+        var members = new List<(string Name, Type[] Parameters)>();
+        foreach (var block in type.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic).Where(static t => t.IsSpecialName && t.IsDefined(typeof(ExtensionAttribute), inherit: false)))
+        {
+            foreach (var stub in block.GetMethods(all))
+            {
+                if (stub.CustomAttributes.FirstOrDefault(static a => a.AttributeType.FullName == "System.Runtime.CompilerServices.ExtensionMarkerAttribute")?.ConstructorArguments[0].Value is not string marker)
+                {
+                    continue;
+                }
+
+                var parameters = stub.GetParameters().Select(static p => p.ParameterType);
+                if (!stub.IsStatic && block.GetNestedType(marker, BindingFlags.Public | BindingFlags.NonPublic)?.GetMethod("<Extension>$", all)?.GetParameters() is [var receiver])
+                {
+                    parameters = parameters.Prepend(receiver.ParameterType);
+                }
+
+                members.Add((stub.Name, [.. parameters]));
+            }
+        }
+
+        return members;
+    }
+
+    private static bool IsImplementation(MethodInfo method, (string Name, Type[] Parameters) member)
+        => method.Name == member.Name && method.GetParameters() is var parameters && parameters.Length == member.Parameters.Length
+            && parameters.Zip(member.Parameters).All(static p => IsSame(p.First.ParameterType, p.Second));
+
+    // A generic block's type parameters are the stub's type's and the implementation's own, so any two match
+    private static bool IsSame(Type implementation, Type stub)
+    {
+        if (implementation.IsGenericParameter || stub.IsGenericParameter)
+        {
+            return implementation.IsGenericParameter && stub.IsGenericParameter;
+        }
+
+        if (implementation.HasElementType)
+        {
+            return stub.HasElementType && implementation.IsByRef == stub.IsByRef && implementation.IsArray == stub.IsArray && IsSame(implementation.GetElementType()!, stub.GetElementType()!);
+        }
+
+        if (implementation.IsGenericType)
+        {
+            return stub.IsGenericType && implementation.GetGenericTypeDefinition() == stub.GetGenericTypeDefinition()
+                && implementation.GetGenericArguments().Zip(stub.GetGenericArguments()).All(static p => IsSame(p.First, p.Second));
+        }
+
+        return implementation == stub;
+    }
+
     // Internals included, for assemblies that grant the test [InternalsVisibleTo]
     public static IEnumerable<MethodInfo> FindMembers(Type type, string name)
     {
@@ -150,10 +206,12 @@ internal sealed class StaticMockEngine : IDisposable
     }
 
     // Everything of the type the user's own code calls, from the mock's creation: its statics, and the implementations of
-    // the static extension members declared for it, which are on their declaring classes
+    // the static extension members declared for it, which are on their declaring classes. Its own extensions, classic and
+    // block members, run the real code: they're set up with SetupExtension on a mock of what they extend.
     public void InterceptRegistered(Type type)
     {
-        Intercept(Interception.CalledStaticsOf(type).Where(CanIntercept));
+        var blocks = GetBlockMembers(type);
+        Intercept(Interception.CalledStaticsOf(type).Where(m => CanIntercept(m) && !m.IsDefined(typeof(ExtensionAttribute), inherit: false) && !blocks.Any(b => IsImplementation(m, b))));
         Intercept(StaticMockSupport.GetRegisteredExtensions(type).Where(static m => CanIntercept(m) && Interception.IsCalledByOwnCode(m)));
     }
 

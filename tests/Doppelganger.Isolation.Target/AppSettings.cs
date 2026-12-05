@@ -14,4 +14,11 @@ public static class AppSettings
     public static T Read<T>(string key) => throw new InvalidOperationException($"No setting {key}");
 
     public static string Shout(this string text) => throw new InvalidOperationException($"Not shouting {text}");
+
+    extension(string text)
+    {
+        public string Whispered => throw new InvalidOperationException($"Not whispering {text}");
+
+        public static string Hushed(string value) => throw new InvalidOperationException($"Not hushing {value}");
+    }
 }

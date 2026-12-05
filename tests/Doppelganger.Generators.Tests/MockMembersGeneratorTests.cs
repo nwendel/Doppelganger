@@ -126,7 +126,6 @@ public class MockMembersGeneratorTests
                         using var settings = new SettingsStaticMock();
                         settings.Setup(s => s.Load(Any<string>()).ReturnsUsing(key => key + "!"));
                         settings.Setup(s => s.Retries.Returns(3));
-                        settings.Setup(s => s.Shout(Any<string>(), 2).Returns("A"));
                         settings.Verify(s => s.Log("a", 1, Any<object>()), Times.Once);
                         settings.Setup(s => s.ByRef(ref Ref(1)));
 

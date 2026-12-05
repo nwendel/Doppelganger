@@ -140,10 +140,10 @@ internal static class StaticMembersEmitter
         return text.AppendLine("        }").AppendLine("    }").AppendLine("}").ToString();
     }
 
-    // Callable and interceptable, generic methods included. Only the type's own statics, not inherited ones. Cached
-    // since lambdas look them up many times.
+    // Callable and interceptable, generic methods included. Only the type's own statics, not inherited ones or
+    // extensions. Cached since lambdas look them up many times.
     internal static ImmutableArray<ISymbol> GetSupportedMembers(INamedTypeSymbol type, Compilation compilation)
-        => _supportedMembers.Get(type, compilation, static (t, c) => HasSupportedMembers(t) ? [.. t.GetMembers().Where(m => IsSupported(m, c))] : []);
+        => _supportedMembers.Get(type, compilation, static (t, c) => HasSupportedMembers(t) ? [.. t.GetMembers().Where(m => IsSupported(m, c) && !StaticClassMocks.IsExtension(m, t))] : []);
 
     // Generic types, enums and delegates have none
     internal static bool HasSupportedMembers(INamedTypeSymbol type)

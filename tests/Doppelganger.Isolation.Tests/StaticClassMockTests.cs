@@ -74,13 +74,21 @@ public class StaticClassMockTests
     }
 
     [Fact]
-    public void Setup_ExtensionMethod_TakesReceiverAsFirstArgument()
+    public void ExtensionMethod_StaticClassMock_RunsRealCode()
     {
         using var settings = new AppSettingsStaticMock();
-        settings.Setup(s => s.Shout(Any<string>()).Returns("LOUD"));
 
-        Assert.Equal("LOUD", new TemplateService(_folder).Title("quiet"));
-        settings.Verify(s => s.Shout("quiet"), Times.Once);
+        Assert.Throws<InvalidOperationException>(() => new TemplateService(_folder).Title("quiet"));
+    }
+
+    [Fact]
+    public void ExtensionBlock_StaticClassMock_RunsRealCode()
+    {
+        using var settings = new AppSettingsStaticMock();
+        var service = new TemplateService(_folder);
+
+        Assert.Throws<InvalidOperationException>(() => service.Subtitle("quiet"));
+        Assert.Throws<InvalidOperationException>(() => service.Footer("quiet"));
     }
 
     [Fact]

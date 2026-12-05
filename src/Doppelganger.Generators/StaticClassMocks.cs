@@ -208,45 +208,43 @@ internal static class StaticClassMocks
         => symbol.GetAttributes().Any(static a => a.AttributeClass?.ToDisplayString() == "System.ComponentModel.EditorBrowsableAttribute"
             && a.ConstructorArguments is [{ Value: _editorBrowsableNever }]);
 
-    // Classes of only extension methods have nothing of their own to mock. The cheap extension check runs before the
-    // expensive setup member check.
+    // Classes of only extension methods have nothing of their own to mock
     private static bool HasOwnStatics(INamedTypeSymbol type, Compilation compilation)
+        => !StaticMembersEmitter.GetSupportedMembers(type, compilation).IsEmpty;
+
+    // Extensions are set up with SetupExtension only, classic ones too. Metadata also shows extension block members'
+    // implementations as plain statics.
+    internal static bool IsExtension(ISymbol member, INamedTypeSymbol type)
     {
-        if (!StaticMembersEmitter.HasSupportedMembers(type))
+        if (member is not IMethodSymbol method)
         {
             return false;
         }
 
-        var implementations = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
+        if (method.IsExtensionMethod)
+        {
+            return true;
+        }
+
         foreach (var block in type.GetTypeMembers().Where(static t => t.IsExtension))
         {
-            foreach (var member in block.GetMembers())
+            foreach (var blockMember in block.GetMembers())
             {
-                IMethodSymbol?[] accessors = member switch
+                IMethodSymbol?[] accessors = blockMember switch
                 {
-                    IMethodSymbol method => [method],
+                    IMethodSymbol blockMethod => [blockMethod],
                     IPropertySymbol property => [property.GetMethod, property.SetMethod],
                     _ => [],
                 };
 
-                foreach (var accessor in accessors)
+                if (accessors.Any(a => SymbolEqualityComparer.Default.Equals(a?.AssociatedExtensionImplementation?.OriginalDefinition, method.OriginalDefinition)))
                 {
-                    if (accessor?.AssociatedExtensionImplementation is { } implementation)
-                    {
-                        implementations.Add(implementation.OriginalDefinition);
-                    }
+                    return true;
                 }
             }
         }
 
-        bool IsOwn(ISymbol member) => member switch
-        {
-            IMethodSymbol { IsStatic: true, MethodKind: MethodKind.Ordinary } method => !method.IsExtensionMethod && !implementations.Contains(method.OriginalDefinition),
-            IPropertySymbol { IsStatic: true, IsIndexer: false } => true,
-            _ => false,
-        };
-
-        return type.GetMembers().Any(m => IsOwn(m) && StaticMembersEmitter.IsSupported(m, compilation));
+        return false;
     }
 
     private sealed class AssemblyIndex(ImmutableArray<INamedTypeSymbol> types, ImmutableArray<StaticClassInfo> classes, ImmutableArray<string> mockNames)

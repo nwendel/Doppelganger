@@ -25,11 +25,6 @@ namespace Tests
 #nullable enable annotations
 
 #nullable disable annotations
-            public global::Doppelganger.ISetup<string, global::System.Func<string, int, string>, global::System.Action<string, int>, global::System.Func<string, int, global::System.Exception>> Shout(string text, int times)
-                => global::Doppelganger.Generated.StaticMockSupport.Method<string, global::System.Func<string, int, string>, global::System.Action<string, int>, global::System.Func<string, int, global::System.Exception>>(__members, static () => { global::Tests.Settings.Shout(default(string)!, default(int)!); }, global::Doppelganger.Generated.ResultKind.Value, "Settings.Shout", global::Doppelganger.Generated.Slot.Value<string>(text), global::Doppelganger.Generated.Slot.Value<int>(times));
-#nullable enable annotations
-
-#nullable disable annotations
             public global::Doppelganger.ISetup<T, global::System.Func<T>, global::System.Action, global::System.Func<global::System.Exception>> Generic<T>()
                 => global::Doppelganger.Generated.StaticMockSupport.Method<T, global::System.Func<T>, global::System.Action, global::System.Func<global::System.Exception>>(__members, static () => { global::Tests.Settings.Generic<T>(); }, global::Doppelganger.Generated.ResultKind.Value, "Settings.Generic");
 #nullable enable annotations

@@ -23,4 +23,12 @@ public class TemplateService(string folder)
     public void Remove(string name) => File.Delete(Path.Combine(folder, name));
 
     public string Title(string name) => name.Shout();
+
+    public string Subtitle(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return name.Whispered;
+    }
+
+    public string Footer(string name) => string.Hushed(name);
 }

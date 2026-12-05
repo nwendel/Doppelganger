@@ -57,7 +57,9 @@ as an error. The test project's own static
 classes, such as test data helpers, get none either. The mock class is in the static class's namespace, so
 `FileStaticMock` is in `System.IO`, and two classes with the same name don't clash. Its setup members are generated once
 the test project uses it. Nested and generic static classes get no mock class yet.
-`StaticMock<File>` doesn't compile and points to `FileStaticMock` (`DOPPEL003`).
+`StaticMock<File>` doesn't compile and points to `FileStaticMock` (`DOPPEL003`). Extension methods, classic `this` ones
+too, aren't among its setup members: `EnumerableStaticMock` has `Range` but not `Any`. Set them up with
+`SetupExtension` on a mock of the type they extend (see [Extension methods](#extension-methods)).
 
 - A static mock is active in the test that created it, until it is disposed: in the test, and in awaits and
   `Task.Run` started from it, but not in other tests running in parallel (see
