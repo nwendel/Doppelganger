@@ -28,22 +28,26 @@
     </ItemGroup>
   </Target>
 
-  <!-- The user's own code, whose calls static and extension mocks answer: this project and the projects it references,
-       transitive ones included. Calls from anything else (the test framework, .NET, packages) run the real code. Written
-       into the assembly as [AssemblyMetadata("Simulacra.Isolation.OwnCode", name)], which Simulacra.Isolation reads at
-       startup. SimulacraIsolationNotOwnCode lists project references to leave out, for repositories that reference the
-       mocking libraries themselves as projects -->
+  <!-- The code under test, whose calls static and extension mocks answer: the projects this project references,
+       transitive ones included. Calls from anything else (this test project, the test framework, .NET, packages) run the
+       real code. Written into the assembly as [AssemblyMetadata("Simulacra.Isolation.OwnCode", name)], which
+       Simulacra.Isolation reads at startup. This project is written as "Simulacra.Isolation.TestCode", so its calls of
+       mocked members can be counted for Verify's messages. SimulacraIsolationNotOwnCode lists project references to leave
+       out, for repositories that reference the mocking libraries themselves as projects -->
   <Target Name="_SimulacraIsolationOwnCode"
           BeforeTargets="GetAssemblyAttributes"
           DependsOnTargets="ResolveProjectReferences">
     <ItemGroup>
       <_SimulacraIsolationNotOwnCode Include="$(SimulacraIsolationNotOwnCode)" />
-      <_SimulacraIsolationOwnCode Include="$(AssemblyName)" />
       <_SimulacraIsolationOwnCode Include="@(_ResolvedProjectReferencePaths->'%(Filename)')" />
       <_SimulacraIsolationOwnCode Remove="@(_SimulacraIsolationNotOwnCode)" />
-      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition=" '@(_SimulacraIsolationOwnCode)' != '' ">
         <_Parameter1>Simulacra.Isolation.OwnCode</_Parameter1>
         <_Parameter2>%(_SimulacraIsolationOwnCode.Identity)</_Parameter2>
+      </AssemblyAttribute>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>Simulacra.Isolation.TestCode</_Parameter1>
+        <_Parameter2>$(AssemblyName)</_Parameter2>
       </AssemblyAttribute>
     </ItemGroup>
   </Target>

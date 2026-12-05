@@ -10,7 +10,7 @@ public class ExtensionMockTests
         var numbers = new Mock<IEnumerable<int>>();
         numbers.SetupExtension(e => e.Any().Returns(true));
 
-        Assert.True(numbers.Instance.Any());
+        Assert.True(CodeUnderTest.Any(numbers.Instance));
         numbers.VerifyExtension(e => e.Any(), Times.Once);
     }
 
@@ -22,8 +22,8 @@ public class ExtensionMockTests
         IEnumerable<int> empty = [];
         IEnumerable<int> other = [1];
 
-        Assert.False(empty.Any());
-        Assert.True(other.Any());
+        Assert.False(CodeUnderTest.Any(empty));
+        Assert.True(CodeUnderTest.Any(other));
         numbers.VerifyExtension(e => e.Any(), Times.Never);
     }
 
@@ -35,14 +35,14 @@ public class ExtensionMockTests
         numbers.SetupExtension(e => e.Contains(3).Returns(true));
         numbers.SetupExtension(e => e.ElementAt(1).ReturnsUsing(index => index * 10));
 
-        var any = numbers.Instance.Any(static n => n > 100);
-        var three = numbers.Instance.Contains(3);
-        var four = numbers.Instance.Contains(4);
+        var any = CodeUnderTest.Any(numbers.Instance, static n => n > 100);
+        var three = CodeUnderTest.Contains(numbers.Instance, 3);
+        var four = CodeUnderTest.Contains(numbers.Instance, 4);
 
         Assert.True(any);
         Assert.True(three);
         Assert.False(four);
-        Assert.Equal(10, numbers.Instance.ElementAt(1));
+        Assert.Equal(10, CodeUnderTest.ElementAt(numbers.Instance, 1));
         numbers.VerifyExtension(e => e.Contains(Any<int>()), Times.Exactly(2));
     }
 
@@ -52,8 +52,8 @@ public class ExtensionMockTests
         var names = new Mock<IEnumerable<string>>();
         names.SetupExtension(e => e.First().Returns("first"));
 
-        Assert.Equal("first", names.Instance.First());
-        Assert.Equal("real", new List<string> { "real" }.First());
+        Assert.Equal("first", CodeUnderTest.First(names.Instance));
+        Assert.Equal("real", CodeUnderTest.First(new List<string> { "real" }));
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public class ExtensionMockTests
         var list = new Mock<IList<int>>();
         list.SetupExtension(e => e.Any().Returns(true));
 
-        Assert.True(((IEnumerable<int>)list.Instance).Any());
+        Assert.True(CodeUnderTest.Any<int>(list.Instance));
         list.VerifyExtension(e => e.Any(), Times.Once);
     }
 
@@ -77,7 +77,7 @@ public class ExtensionMockTests
         IEnumerable<int> sequence = collection.Instance;
 
         Assert.Equal(3, collection.Instance.Count);
-        Assert.Equal(7, sequence.Count());
+        Assert.Equal(7, CodeUnderTest.Count(sequence));
         collection.Verify(b => b.Count, Times.Once);
         collection.VerifyExtension(e => e.Count(), Times.Once);
     }
@@ -87,7 +87,7 @@ public class ExtensionMockTests
     {
         var numbers = new Mock<IEnumerable<int>>(MockBehavior.Strict);
 
-        Assert.Throws<MockException>(() => numbers.Instance.Any());
+        Assert.Throws<MockException>(() => CodeUnderTest.Any(numbers.Instance));
     }
 
     [Fact]
@@ -96,8 +96,8 @@ public class ExtensionMockTests
         var numbers = new Mock<IEnumerable<int>>(MockBehavior.Strict);
         numbers.SetupExtension(e => e.Contains(1).Returns(true));
 
-        var one = numbers.Instance.Contains(1);
-        var exception = Assert.Throws<MockException>(() => numbers.Instance.Contains(2));
+        var one = CodeUnderTest.Contains(numbers.Instance, 1);
+        var exception = Assert.Throws<MockException>(() => CodeUnderTest.Contains(numbers.Instance, 2));
 
         Assert.True(one);
         Assert.Contains("Enumerable.Contains<int>(2)", exception.Message, StringComparison.Ordinal);
@@ -111,8 +111,8 @@ public class ExtensionMockTests
         numbers.SetupExtension(e => e.Any().Returns(true));
         numbers.SetupExtension(e => e.Contains(Any<int>()).Returns(false));
 
-        _ = numbers.Instance.Any();
-        _ = numbers.Instance.Contains(5);
+        _ = CodeUnderTest.Any(numbers.Instance);
+        _ = CodeUnderTest.Contains(numbers.Instance, 5);
         numbers.VerifyExtension(e => e.Any(), Times.Once);
 
         var exception = Assert.Throws<MockException>(numbers.VerifyNoOtherCalls);
@@ -142,7 +142,7 @@ public class ExtensionMockTests
     {
         var numbers = new Mock<IEnumerable<int>>();
 
-        Assert.Equal(0, numbers.Instance.Sum());
+        Assert.Equal(0, CodeUnderTest.Sum(numbers.Instance));
 
         var exception = Assert.Throws<MockException>(numbers.VerifyNoOtherCalls);
         Assert.Contains("Sum", exception.Message, StringComparison.Ordinal);

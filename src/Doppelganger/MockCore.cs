@@ -27,6 +27,10 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
     private readonly Dictionary<PropertyInfo, object?> _propertyValues = [];
     private readonly Dictionary<EventInfo, Delegate?> _handlers = [];
 
+    // Calls the test project made itself, which run the real code: by the method intercepted, a generic one as its
+    // definition
+    private readonly Dictionary<MethodInfo, int> _testCalls = [];
+
     // Set by Doppelganger.Isolation, to intercept the extension methods the test's lambdas name
     public static Action<MockCore, object, Type>? Created { get; set; }
 
@@ -51,6 +55,15 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
         lock (_lock)
         {
             return _setups.Exists(s => s.Applies(invocation));
+        }
+    }
+
+    // For a call the test project made itself, so a failing Verify can tell why it wasn't counted
+    public void AddTestCall(MethodInfo method)
+    {
+        lock (_lock)
+        {
+            _testCalls[method] = _testCalls.GetValueOrDefault(method) + 1;
         }
     }
 
@@ -214,7 +227,7 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
 
         if (!times.Matches(count))
         {
-            throw new MockException($"Expected {matcher} to be called {times}, but it was called {Times.Format(count)}.{DescribeCalls()}");
+            throw new MockException($"Expected {matcher} to be called {times}, but it was called {Times.Format(count)}.{DescribeTestCalls(matcher.Method)}{DescribeCalls()}");
         }
     }
 
@@ -293,6 +306,19 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
         }
 
         return _defaultValues.Execute(invocation, next);
+    }
+
+    private string DescribeTestCalls(MethodInfo method)
+    {
+        int count;
+        lock (_lock)
+        {
+            count = _testCalls.Where(c => c.Key.MetadataToken == method.MetadataToken && c.Key.Module == method.Module).Sum(static c => c.Value);
+        }
+
+        return count == 0
+            ? string.Empty
+            : $" {Formatting.Member(method)} was called {Times.Format(count)} from the test itself, which isn't intercepted: only calls from the code under test, in the projects the test project references, are.";
     }
 
     private string DescribeCalls()

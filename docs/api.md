@@ -69,7 +69,7 @@ public sealed class StaticMock<T> : IDisposable
 | `void Verify(Func<IMockedStatics<T>, ICall> call, Times times)` | Checks how many times a static was called. |
 | `void SetupExtension(Func<IMockedStaticExtensions<T>, ICompletedSetup> setup)` | Sets up one static extension member declared for `T`. |
 | `void VerifyExtension(Func<IMockedStaticExtensions<T>, ICall> call, Times times)` | Checks how many times a static extension member declared for `T` was called. |
-| `void VerifyNoOtherCalls()` | Checks that every call the user's own code made to a static or static extension member of the type was matched by an earlier `Verify` or `VerifyExtension`. |
+| `void VerifyNoOtherCalls()` | Checks that every call the code under test made to a static or static extension member of the type was matched by an earlier `Verify` or `VerifyExtension`. |
 | `void Dispose()` | Ends the mock: the statics run their real code again. |
 
 `IMockedStatics<T>` is what the `Setup` and `Verify` lambdas get: the statics of `T`, with the same signatures, set up

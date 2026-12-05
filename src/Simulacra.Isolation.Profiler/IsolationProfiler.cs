@@ -25,10 +25,10 @@ namespace Simulacra.Isolation.Profiler;
 // new RuntimeTypeHandle[] { typeof(T1).TypeHandle, ... } for its own type parameters, so the managed side knows the
 // instantiation that was called.
 //
-// It also rewrites the callers in the user's own code that Simulacra.Isolation names: before each call of a hooked
-// method it inserts MarkOwnCall(id), so the prologue can tell those calls from the ones other code makes, and it
-// replaces ldftn of a hooked method with the address of a wrapper that marks and then calls it. Inlining is disabled
-// in those callers, as an inlined method would skip its prologue.
+// It also rewrites the callers in the user's code that Simulacra.Isolation names: before each call of a hooked method
+// it inserts MarkOwnCall(id), or MarkOwnCall(-id) in the test project, so the prologue can tell those calls from the
+// ones other code makes, and it replaces ldftn of a hooked method with the address of a wrapper that marks and then
+// calls it. Inlining is disabled in those callers, as an inlined method would skip its prologue.
 [Profiler("5D0B4A3E-8F0C-4C3B-9C55-7E2B1D3C9A61")]
 internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
 {

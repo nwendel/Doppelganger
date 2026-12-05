@@ -7,8 +7,9 @@ using Simulacra.Isolation;
 
 namespace Doppelganger;
 
-// Each extension method is intercepted once for the process, but only acts on calls the user's own code makes (see
-// Simulacra.Isolation's OwnCode) whose receiver is a mock instance that has it; everything else runs the real code. Like
+// Each extension method is intercepted once for the process, but only acts on calls the code under test makes (see
+// Simulacra.Isolation's OwnCode) whose receiver is a mock instance that has it; everything else, the test itself
+// included, runs the real code. The test's own calls on a mock instance are counted, for VerifyExtension's message. Like
 // the mock's own members, such a call is answered by a setup, or with the default (strict: an exception), and recorded
 // with the receiver as first argument, so VerifyExtension and VerifyNoOtherCalls see it.
 internal static class ExtensionMocks
@@ -62,7 +63,8 @@ internal static class ExtensionMocks
                         method,
                         first => _receivers.TryGetValue(first, out var mock) && mock.Has(method),
                         (arguments, next) => Handle(method, arguments, next),
-                        ownCodeOnly: true));
+                        ownCodeOnly: true,
+                        first => OnTestCall(method, first)));
                 }
             }
         }
@@ -88,6 +90,23 @@ internal static class ExtensionMocks
         }
     }
 
+    // The generated code of a SetupExtension or VerifyExtension lambda records by reflection, which is marked as own code;
+    // a call from the test project while one records is still answered like one
+    private static bool OnTestCall(MethodInfo method, object instance)
+    {
+        if (MockCore.IsRecordingAny)
+        {
+            return true;
+        }
+
+        if (!_handling && _receivers.TryGetValue(instance, out var receiver))
+        {
+            receiver.Core.AddTestCall(method);
+        }
+
+        return false;
+    }
+
     private static object? Handle(MethodInfo method, object?[] arguments, Func<object?[], object?> next)
     {
         // Calls from the mock's own work (e.g. a setup's callback) run as-is instead of re-entering
@@ -104,6 +123,8 @@ internal static class ExtensionMocks
     {
         private readonly ExtensionTarget _target = new(core);
         private ImmutableHashSet<MethodInfo> _methods = [];
+
+        public MockCore Core => core;
 
         public bool Has(MethodInfo method) => _methods.Contains(method);
 

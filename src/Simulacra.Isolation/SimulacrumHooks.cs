@@ -30,7 +30,7 @@ public static class SimulacrumHooks
     private static (object? Instance, int Id) _bypass;
 
     // Set by the marker the profiler puts in front of a call in the user's own code (see OwnCode), right before the call
-    // of the hooked method with this id; consumed by its prologue
+    // of the hooked method with this id, or with the id negated in test code; consumed by its prologue
     [ThreadStatic]
     private static int _ownCall;
 
@@ -144,7 +144,7 @@ public static class SimulacrumHooks
         }
     }
 
-    // Called by the marker in front of a call in the user's own code
+    // Called by the marker in front of a call in the user's own code, with the id negated in test code
     internal static void MarkOwnCall(int id) => _ownCall = id;
 
     // Called on every call to every hooked method, so keep it cheap
@@ -153,7 +153,8 @@ public static class SimulacrumHooks
         // A marker for another id is left alone: that method's call is still to come (its static constructor may be
         // what is running now)
         var own = _ownCall == id;
-        if (own)
+        var test = _ownCall == -id;
+        if (own || test)
         {
             _ownCall = 0;
         }
@@ -163,6 +164,13 @@ public static class SimulacrumHooks
         if (!_byId.TryGetValue(id, out var method))
         {
             return false;
+        }
+
+        // The replacement that would have answered it is told, and decides whether it counts as own after all
+        if (test && method.FindReplacement(instance, true)?.TestCall is { } testCall && testCall(instance))
+        {
+            own = true;
+            _interceptingOwnCall = id;
         }
 
         if (_bypass.Id == id && ReferenceEquals(_bypass.Instance, instance))
@@ -402,6 +410,10 @@ public static class SimulacrumHooks
 
         // Only for calls made from the user's own code, which the profiler marks
         public bool OwnCodeOnly { get; init; }
+
+        // For an OwnCodeOnly one, called with the instance for a call from the test project that it would have answered:
+        // true answers it like one from own code, false runs the real code
+        public Func<object?, bool>? TestCall { get; init; }
 
         public bool Matches(object? instance, bool ownCall)
         {

@@ -10,10 +10,10 @@ using Simulacra.Isolation;
 namespace Doppelganger;
 
 // Shared by StaticMock<T> and generated static class mocks. Active in the test that created it if the platform
-// identifies tests, otherwise in its async flow. It answers the calls the user's own code makes (the test project and
-// its project references, see Simulacra.Isolation's OwnCode) to the type's statics and static extension members: with a
-// setup, or the default (strict: an exception), and records each. Calls from anything else, such as the test framework
-// or .NET itself, run the real code.
+// identifies tests, otherwise in its async flow. It answers the calls the code under test makes (the test project's
+// project references, see Simulacra.Isolation's OwnCode) to the type's statics and static extension members: with a
+// setup, or the default (strict: an exception), and records each. Calls from anything else, such as the test itself, the
+// test framework or .NET, run the real code; the test's own are counted, for Verify's message.
 internal sealed class StaticMockEngine : IDisposable
 {
     private static readonly ExecuteNext _unhandled = static i => throw new InvalidOperationException($"{i.Method.Name} was not handled.");
@@ -172,7 +172,7 @@ internal sealed class StaticMockEngine : IDisposable
                 _active.AddOrUpdate(method, [this], (_, mocks) => mocks.Add(this));
                 try
                 {
-                    _intercepted.Add(method, Interception.Intercept(method, _scope, (called, arguments, next) => Handle(method, called, arguments, next), ownCodeOnly: true));
+                    _intercepted.Add(method, Interception.Intercept(method, _scope, (called, arguments, next) => Handle(method, called, arguments, next), ownCodeOnly: true, testCall: () => OnTestCall(method)));
                 }
                 catch
                 {
@@ -220,6 +220,24 @@ internal sealed class StaticMockEngine : IDisposable
                 return;
             }
         }
+    }
+
+    // A call the test project makes itself. The generated code of a Setup or Verify lambda calls the static to record
+    // it, which is answered as own code; one the lambda's own code makes, such as Returns(DateTime.Now.AddHours(1)),
+    // isn't counted.
+    private bool OnTestCall(MethodInfo method)
+    {
+        if (MockCore.IsRecordingAny)
+        {
+            return true;
+        }
+
+        if (_lambdas == 0 && !_handling)
+        {
+            Core.AddTestCall(method);
+        }
+
+        return false;
     }
 
     // While one of this mock's lambdas runs, the call is recorded. Otherwise the latest active mock decides for all: each

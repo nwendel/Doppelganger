@@ -44,8 +44,9 @@ internal static class Interception
     // arguments are given as the values they point to; what the handler leaves in their place in the array it was given
     // is assigned to the ref and out ones. A generic method is given as its definition, and the handler is given the
     // instantiation that was called; a non-generic one is given itself. ownCodeOnly limits it to calls made from the
-    // user's own code (see OwnCode).
-    public static IDisposable Intercept(MethodInfo method, InterceptionScope scope, Func<MethodInfo, object?[], Func<object?[], object?>, object?> handler, bool ownCodeOnly = false)
+    // user's own code (see OwnCode); testCall is then called for each call from the test project it would have answered,
+    // which it answers when testCall returns true and otherwise runs the real code.
+    public static IDisposable Intercept(MethodInfo method, InterceptionScope scope, Func<MethodInfo, object?[], Func<object?[], object?>, object?> handler, bool ownCodeOnly = false, Func<bool>? testCall = null)
     {
         ArgumentNullException.ThrowIfNull(method);
         ArgumentNullException.ThrowIfNull(scope);
@@ -61,14 +62,15 @@ internal static class Interception
             PrepareOwnCalls(method);
         }
 
-        return Add(method, new SimulacrumHooks.Replacement(null, scope, (_, called, arguments, next) => handler((MethodInfo)called, arguments, next)) { OwnCodeOnly = ownCodeOnly });
+        return Add(method, new SimulacrumHooks.Replacement(null, scope, (_, called, arguments, next) => handler((MethodInfo)called, arguments, next)) { OwnCodeOnly = ownCodeOnly, TestCall = testCall is null ? null : _ => testCall() });
     }
 
     // For extension methods mocked for one instance: calls whose first argument passes the check run the handler, from
     // any code. The check runs on every call of the method in the process, so keep it cheap. A generic method is given
     // as an instantiation; its definition is rewritten for all of them, and the handler runs for every instantiation
-    // called on a receiver that passes the check.
-    public static IDisposable InterceptFirstArgument(MethodInfo method, Func<object, bool> firstArgument, Func<object?[], Func<object?[], object?>, object?> handler, bool ownCodeOnly = false)
+    // called on a receiver that passes the check. With ownCodeOnly, testCall is given the receiver of each call from the
+    // test project that would have run the handler, as for Intercept.
+    public static IDisposable InterceptFirstArgument(MethodInfo method, Func<object, bool> firstArgument, Func<object?[], Func<object?[], object?>, object?> handler, bool ownCodeOnly = false, Func<object, bool>? testCall = null)
     {
         ArgumentNullException.ThrowIfNull(method);
         ArgumentNullException.ThrowIfNull(firstArgument);
@@ -86,7 +88,7 @@ internal static class Interception
 
         return Add(
             method.IsGenericMethod ? method.GetGenericMethodDefinition() : method,
-            new SimulacrumHooks.Replacement(null, null, (_, _, arguments, next) => handler(arguments, next)) { Filter = firstArgument, OwnCodeOnly = ownCodeOnly });
+            new SimulacrumHooks.Replacement(null, null, (_, _, arguments, next) => handler(arguments, next)) { Filter = firstArgument, OwnCodeOnly = ownCodeOnly, TestCall = testCall is null ? null : first => testCall(first!) });
     }
 
     // The statics of type, accessors included, that the user's own code calls or takes the address of
@@ -104,15 +106,15 @@ internal static class Interception
         return OwnCode.Unwrap(@delegate.Method);
     }
 
-    // Whether the user's own code calls method, or takes its address. A generic method's instantiations all count.
+    // Whether the user's own code or the test project calls method, or takes its address. A generic method's instantiations all count.
     public static bool IsCalledByOwnCode(MethodInfo method)
     {
         ArgumentNullException.ThrowIfNull(method);
         return OwnCode.Calls(method.IsGenericMethod ? method.GetGenericMethodDefinition() : method);
     }
 
-    // Rewrites method and marks its calls in the user's own code (see OwnCode), ahead of any handler; nothing when the
-    // user's code never calls it. Only code that hasn't started running yet can be marked, so this is called from module
+    // Rewrites method and marks its calls in the user's own code and the test project (see OwnCode), ahead of any
+    // handler; nothing when neither calls it. Only code that hasn't started running yet can be marked, so this is called from module
     // initializers, before any test runs. A generic method is marked for all its instantiations.
     public static void PrepareOwnCalls(MethodInfo method)
     {

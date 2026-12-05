@@ -4,18 +4,21 @@ using System.Reflection.Emit;
 
 namespace Simulacra.Isolation;
 
-// The user's own code, and the calls it makes. Own assemblies are the test assembly and its project references, which
-// Simulacra.Isolation.targets writes into the test assembly as [AssemblyMetadata("Simulacra.Isolation.OwnCode", name)].
-// Their IL is scanned once for call and ldftn instructions. A hooked method's call sites there get a marker from the
-// profiler, so its prologue can tell those calls from the ones of the test framework, .NET or packages. Where own code
-// takes the method's address (a method group, such as Where(File.Exists)), it takes a wrapper's instead, which marks
-// and then calls the method.
+// The user's own code, and the calls it makes. Own assemblies are the code under test: the test project's project
+// references, which Simulacra.Isolation.targets writes into the test assembly as
+// [AssemblyMetadata("Simulacra.Isolation.OwnCode", name)]. The test project itself is written as
+// "Simulacra.Isolation.TestCode". Their IL is scanned once for call and ldftn instructions. A hooked method's call sites
+// there get a marker from the profiler, so its prologue can tell those calls from the ones of the test framework, .NET or
+// packages: the method's id in own code, and the id negated in test code, whose calls run the real code but are counted.
+// Where own or test code takes the method's address (a method group, such as Where(File.Exists)), it takes a wrapper's
+// instead, which marks and then calls the method.
 internal static class OwnCode
 {
-    private const string _metadataKey = "Simulacra.Isolation.OwnCode";
+    private const string _ownKey = "Simulacra.Isolation.OwnCode";
+    private const string _testKey = "Simulacra.Isolation.TestCode";
     private const BindingFlags _allDeclared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
 
-    private static readonly Lazy<Assembly[]> _assemblies = new(FindAssemblies);
+    private static readonly Lazy<(Assembly Assembly, bool Test)[]> _assemblies = new(FindAssemblies);
     private static readonly Lazy<Dictionary<MethodBase, List<CallSite>>> _callSites = new(Scan);
     private static readonly ConcurrentDictionary<int, bool> _marked = new();
     private static readonly Lock _lock = new();
@@ -29,18 +32,18 @@ internal static class OwnCode
     private static ModuleBuilder? _wrappers;
     private static int _wrapperCount;
 
-    // The statics of type, its accessors included, that own code calls or takes the address of. A generic method is given
-    // as its definition.
+    // The statics of type, its accessors included, that own or test code calls or takes the address of. A generic method
+    // is given as its definition.
     public static IEnumerable<MethodInfo> CalledStaticsOf(Type type)
         => _callSites.Value.Keys.OfType<MethodInfo>().Where(m => m.IsStatic && m.DeclaringType == type);
 
     // The method a wrapper calls, or method itself
     public static MethodInfo Unwrap(MethodInfo method) => _wrapped.TryGetValue(method.MethodHandle, out var target) ? target : method;
 
-    // A generic method as its definition
+    // Whether own or test code calls method. A generic method as its definition.
     public static bool Calls(MethodBase method) => _callSites.Value.ContainsKey(method);
 
-    // Makes the profiler mark every call of method in own code, once per hooked method
+    // Makes the profiler mark every call of method in own and test code, once per hooked method
     public static void MarkCallers(SimulacrumHooks.HookedMethod method)
     {
         if (!_marked.TryAdd(method.Id, true) || !_callSites.Value.TryGetValue(method.Method, out var sites))
@@ -52,36 +55,45 @@ internal static class OwnCode
         {
             foreach (var caller in sites.GroupBy(static s => s.Caller))
             {
+                var id = caller.First().Test ? -method.Id : method.Id;
                 var bySite = caller.GroupBy(static s => s.Token).Select(t => (Token: t.Key, Wrapper: t.FirstOrDefault(static s => s.Target is not null)?.Target)).ToArray();
                 ProfilerBridge.MarkCalls(
                     caller.Key,
                     [.. bySite.Select(static s => s.Token)],
-                    [.. bySite.Select(_ => method.Id)],
-                    [.. bySite.Select(s => s.Wrapper is null ? 0L : CreateWrapper(s.Wrapper, method.Id))]);
+                    [.. bySite.Select(_ => id)],
+                    [.. bySite.Select(s => s.Wrapper is null ? 0L : CreateWrapper(s.Wrapper, id))]);
             }
         }
     }
 
-    private static Assembly[] FindAssemblies()
+    // A project that is both is own code
+    private static (Assembly Assembly, bool Test)[] FindAssemblies()
     {
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var names = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies().Append(Assembly.GetEntryAssembly()).OfType<Assembly>())
         {
             foreach (var metadata in assembly.GetCustomAttributes<AssemblyMetadataAttribute>())
             {
-                if (metadata.Key == _metadataKey && metadata.Value is { Length: > 0 } name)
+                if (metadata.Value is { Length: > 0 } name)
                 {
-                    names.Add(name);
+                    if (metadata.Key == _ownKey)
+                    {
+                        names[name] = false;
+                    }
+                    else if (metadata.Key == _testKey)
+                    {
+                        names.TryAdd(name, true);
+                    }
                 }
             }
         }
 
-        var assemblies = new List<Assembly>();
-        foreach (var name in names)
+        var assemblies = new List<(Assembly, bool)>();
+        foreach (var (name, test) in names)
         {
             try
             {
-                assemblies.Add(Assembly.Load(name));
+                assemblies.Add((Assembly.Load(name), test));
             }
 #pragma warning disable CA1031 // A project reference that can't be loaded has no code that can run
             catch (Exception)
@@ -96,11 +108,14 @@ internal static class OwnCode
     private static Dictionary<MethodBase, List<CallSite>> Scan()
     {
         var sites = new Dictionary<MethodBase, List<CallSite>>(MethodComparer.Instance);
-        foreach (var type in _assemblies.Value.SelectMany(GetTypes))
+        foreach (var (assembly, test) in _assemblies.Value)
         {
-            foreach (var method in type.GetMethods(_allDeclared).Cast<MethodBase>().Concat(type.GetConstructors(_allDeclared)))
+            foreach (var type in GetTypes(assembly))
             {
-                Scan(method, sites);
+                foreach (var method in type.GetMethods(_allDeclared).Cast<MethodBase>().Concat(type.GetConstructors(_allDeclared)))
+                {
+                    Scan(method, test, sites);
+                }
             }
         }
 
@@ -120,7 +135,7 @@ internal static class OwnCode
     }
 
     // Calls through delegates the user's code got elsewhere, and calls made by reflection, are not seen
-    private static void Scan(MethodBase caller, Dictionary<MethodBase, List<CallSite>> sites)
+    private static void Scan(MethodBase caller, bool test, Dictionary<MethodBase, List<CallSite>> sites)
     {
         byte[]? il;
         try
@@ -167,7 +182,7 @@ internal static class OwnCode
                     sites[definition] = list = [];
                 }
 
-                list.Add(new CallSite(caller, token, target));
+                list.Add(new CallSite(caller, token, target, test));
             }
 
             position += OperandSize(opCode, il, position);
@@ -200,7 +215,7 @@ internal static class OwnCode
         };
 
     // A static method with target's signature that marks the call for id, then calls target through its function
-    // pointer, which follows the rewritten code and needs no access to it
+    // pointer, which follows the rewritten code and needs no access to it. A negative id marks a call from test code.
     private static long CreateWrapper(MethodInfo target, int id)
     {
         _wrappers ??= AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("Simulacra.Isolation.MethodGroups"), AssemblyBuilderAccess.Run).DefineDynamicModule("MethodGroups");
@@ -226,8 +241,8 @@ internal static class OwnCode
         return created.MethodHandle.GetFunctionPointer();
     }
 
-    // Target is the method a method group names, for its wrapper
-    private sealed record CallSite(MethodBase Caller, int Token, MethodInfo? Target);
+    // Target is the method a method group names, for its wrapper; Test is for a caller in the test project
+    private sealed record CallSite(MethodBase Caller, int Token, MethodInfo? Target, bool Test);
 
     // The same method reflected through different types is one method
     private sealed class MethodComparer : IEqualityComparer<MethodBase>

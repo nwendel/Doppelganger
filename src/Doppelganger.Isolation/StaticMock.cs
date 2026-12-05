@@ -10,9 +10,9 @@ namespace Doppelganger;
 /// generated mock class instead, such as <c>FileStaticMock</c>.
 /// </summary>
 /// <remarks>
-/// The mock answers every call the user's own code (the test project and its project references) makes to the type's
+/// The mock answers every call the code under test (the test project's project references) makes to the type's
 /// statics: with a setup, or else with the default (strict: an exception), and records it. Calls from other code, such
-/// as .NET or the test framework, run the real statics. The mock is active in the test (or async flow) that created it,
+/// as the test itself, .NET or the test framework, run the real statics. The mock is active in the test (or async flow) that created it,
 /// not in tests running in parallel; create it per test, as one in a fixture is shared by its tests. With several mocks
 /// of one static, the latest with a matching setup answers. See docs/isolation.md.
 /// </remarks>

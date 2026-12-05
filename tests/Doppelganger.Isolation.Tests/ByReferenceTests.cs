@@ -159,7 +159,7 @@ public class ByReferenceTests
         using var versions = new StaticMock<Version>();
         versions.Setup(s => s.TryParse("latest", out Out<Version?>(latest)).Returns(true));
 
-        Assert.True(Version.TryParse("latest", out var version));
+        Assert.True(CodeUnderTest.TryParseVersion("latest", out var version));
         Assert.Same(latest, version);
         versions.Verify(s => s.TryParse("latest", out _), Times.Once);
     }
@@ -178,12 +178,12 @@ public class ByReferenceTests
                 return true;
             }));
 
-            parsed = int.TryParse("forty-two", out value);
+            parsed = CodeUnderTest.TryParse("forty-two", out value);
         }
 
         Assert.True(parsed);
         Assert.Equal(9, value);
-        Assert.False(int.TryParse("forty-two", out _));
+        Assert.False(CodeUnderTest.TryParse("forty-two", out int _));
     }
 
     [Fact]
@@ -217,9 +217,9 @@ public class ByReferenceTests
         var numbers = new Mock<IEnumerable<int>>();
         numbers.SetupExtension(e => e.TryGetNonEnumeratedCount(out Out(5)).Returns(true));
 
-        Assert.True(numbers.Instance.TryGetNonEnumeratedCount(out var count));
+        Assert.True(CodeUnderTest.TryGetNonEnumeratedCount(numbers.Instance, out var count));
         Assert.Equal(5, count);
-        Assert.True(new List<int> { 1 }.TryGetNonEnumeratedCount(out count));
+        Assert.True(CodeUnderTest.TryGetNonEnumeratedCount(new List<int> { 1 }, out count));
         Assert.Equal(1, count);
     }
 

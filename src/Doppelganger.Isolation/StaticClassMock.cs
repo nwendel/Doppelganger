@@ -10,8 +10,8 @@ namespace Doppelganger;
 /// as the <c>Setup</c> and <c>Verify</c> lambdas see them.
 /// </summary>
 /// <remarks>
-/// Scope and rules are those of <see cref="StaticMock{T}"/>: every call the user's own code makes to the class's statics
-/// is answered by a setup or the default and recorded, and calls from other code run the real statics.
+/// Scope and rules are those of <see cref="StaticMock{T}"/>: every call the code under test makes to the class's
+/// statics is answered by a setup or the default and recorded, and calls from other code run the real statics.
 /// </remarks>
 public abstract class StaticClassMock<TMembers> : IDisposable
     where TMembers : IMockedStaticClass

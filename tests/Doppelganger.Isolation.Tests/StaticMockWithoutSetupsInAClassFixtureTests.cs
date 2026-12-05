@@ -10,7 +10,7 @@ public sealed class StaticMockWithoutSetupsInAClassFixtureTests(DefaultClockFixt
     public void Static_ReadByOwnCode_ReturnsTheDefault()
     {
         Assert.Equal(default, new Timekeeper().Stamp());
-        Assert.Equal(default, DateTime.UtcNow);
+        Assert.Equal(default, CodeUnderTest.UtcNow());
 
         // The fixture's mock is shared by the class's tests, so it also counts their calls
         fixture.Clock.Verify(s => s.UtcNow, Times.AtLeast(2));

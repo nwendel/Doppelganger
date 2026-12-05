@@ -54,6 +54,15 @@ internal static class Formatting
         _ => value.ToString() ?? value.GetType().Name,
     };
 
+    // DateTime.Now, File.Exists: a method by its name, an accessor by its property's
+    public static string Member(MethodInfo method)
+    {
+        var name = method.IsSpecialName && (method.Name.StartsWith("get_", StringComparison.Ordinal) || method.Name.StartsWith("set_", StringComparison.Ordinal))
+            ? method.Name[4..]
+            : method.Name;
+        return $"{TypeName(method.DeclaringType!)}.{name}";
+    }
+
     // ICalculator.Add(1, 2), ICalculator.Name = "x". Extension calls read as the static: Enumerable.Any<int>().
     public static string Call(MethodInfo method, IReadOnlyList<string> arguments, bool extension = false)
     {

@@ -24,8 +24,8 @@ public static class ExtensionMockSupport
 {
     /// <summary>
     /// Called by a generated module initializer, before any test runs, with the extension methods that apply to
-    /// <paramref name="receiver"/>, a type the assembly mocks. A mock of it answers the user's own calls of them on its
-    /// instance from its creation.
+    /// <paramref name="receiver"/>, a type the assembly mocks. A mock of it answers the code under test's calls of them
+    /// on its instance from its creation.
     /// </summary>
     public static void Register(Type receiver, params Delegate[] extensions)
     {

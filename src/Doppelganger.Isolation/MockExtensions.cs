@@ -4,8 +4,9 @@ namespace Doppelganger;
 
 /// <summary>
 /// Sets up and verifies the extension methods called on a mock's instance, on every <see cref="Mock{T}"/>:
-/// <c>numbers.SetupExtension(e =&gt; e.Any().Returns(true))</c>. The package's profiler intercepts the calls the user's own
-/// code makes on the mock's instance; called on anything else, or by other code, an extension method runs its real code.
+/// <c>numbers.SetupExtension(e =&gt; e.Any().Returns(true))</c>. The package's profiler intercepts the calls the code under
+/// test makes on the mock's instance; called on anything else, or by other code such as the test itself, an extension
+/// method runs its real code.
 /// </summary>
 public static class MockExtensions
 {
@@ -16,7 +17,7 @@ public static class MockExtensions
         /// Sets up one extension method called on the mock's instance, such as
         /// <c>SetupExtension(e =&gt; e.Contains(Any&lt;int&gt;()).Returns(true))</c>. The lambda must return a complete setup:
         /// methods that return a value need <c>Returns</c>, <c>ReturnsUsing</c> or <c>Throws</c>. The latest setup that
-        /// matches a call wins. Without a setup, the user's own calls get the default (strict: an exception).
+        /// matches a call wins. Without a setup, the code under test's calls get the default (strict: an exception).
         /// </summary>
         public void SetupExtension(Func<IMockedExtensions<T>, ICompletedSetup> setup)
         {

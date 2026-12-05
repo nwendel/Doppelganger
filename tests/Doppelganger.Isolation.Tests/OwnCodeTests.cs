@@ -2,8 +2,9 @@ using Doppelganger.Isolation.Target;
 
 namespace Doppelganger.Isolation.Tests;
 
-// Static and extension mocks answer the calls of the user's own code: the test project and its project references.
-// Everything else, such as .NET's own code, the test framework or code called by reflection, runs the real code.
+// Static and extension mocks answer the calls of the code under test: the projects the test project references.
+// Everything else, such as the test itself, .NET's own code, the test framework or code called by reflection, runs the
+// real code.
 public class OwnCodeTests
 {
     [Fact]
@@ -14,7 +15,7 @@ public class OwnCodeTests
         clock.Setup(s => s.UtcNow.Returns(now));
 
         Assert.Equal(now, new Timekeeper().Stamp());
-        Assert.Equal(default, DateTime.Today);
+        Assert.Equal(default, CodeUnderTest.Today());
 
         clock.Verify(s => s.UtcNow, Times.Once);
         var exception = Assert.Throws<MockException>(clock.VerifyNoOtherCalls);
@@ -101,7 +102,7 @@ public class OwnCodeTests
     {
         var shape = new Mock<IShape>();
 
-        Assert.StartsWith("real", shape.Instance.Inspect(), StringComparison.Ordinal);
+        Assert.StartsWith("real", CodeUnderTest.Inspect(shape.Instance), StringComparison.Ordinal);
         shape.VerifyNoOtherCalls();
     }
 
@@ -111,7 +112,42 @@ public class OwnCodeTests
         var shape = new Mock<IShape>();
         shape.SetupExtension(e => e.Inspect().Returns("mocked"));
 
-        Assert.Equal("mocked", shape.Instance.Inspect());
+        Assert.Equal("mocked", CodeUnderTest.Inspect(shape.Instance));
         shape.VerifyExtension(e => e.Inspect(), Times.Once);
+    }
+
+    [Fact]
+    public void Static_CalledByTheTest_RunsTheRealCodeAndVerifySaysWhy()
+    {
+        using var clock = new StaticMock<DateTime>();
+        clock.Setup(s => s.UtcNow.Returns(default));
+
+        Assert.NotEqual(default, DateTime.UtcNow);
+
+        var exception = Assert.Throws<MockException>(() => clock.Verify(s => s.UtcNow, Times.Once));
+        Assert.Contains("DateTime.UtcNow was called once from the test itself, which isn't intercepted", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Static_ReadInASetupLambda_IsNotCountedAsCalledByTheTest()
+    {
+        using var clock = new StaticMock<DateTime>();
+        clock.Setup(s => s.Today.Returns(DateTime.UtcNow.Date));
+
+        var exception = Assert.Throws<MockException>(() => clock.Verify(s => s.UtcNow, Times.Once));
+        Assert.DoesNotContain("from the test itself", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ExtensionMethod_CalledByTheTest_RunsTheRealCodeAndVerifyExtensionSaysWhy()
+    {
+        var numbers = new Mock<IEnumerable<int>>();
+        numbers.Setup(b => b.GetEnumerator().ReturnsUsing(static () => new List<int> { 1 }.GetEnumerator()));
+        numbers.SetupExtension(e => e.Any().Returns(false));
+
+        Assert.True(numbers.Instance.Any());
+
+        var exception = Assert.Throws<MockException>(() => numbers.VerifyExtension(e => e.Any(), Times.Once));
+        Assert.Contains("Enumerable.Any was called once from the test itself, which isn't intercepted", exception.Message, StringComparison.Ordinal);
     }
 }

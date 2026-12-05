@@ -97,8 +97,8 @@ public class GenericMethodTests
         rates.Setup(s => s.Parse<Template>("invoice").Returns(_template));
 
         Assert.Equal(1.5m, new TemplatePublisher(new Mock<TemplateStore>().Instance, new Mock<TaxTable>().Instance).Rate("1.5"));
-        Assert.Equal(3, ExchangeRates.Parse<int>("abc"));
-        Assert.Same(_template, ExchangeRates.Parse<Template>("invoice"));
+        Assert.Equal(3, CodeUnderTest.Parse<int>("abc"));
+        Assert.Same(_template, CodeUnderTest.Parse<Template>("invoice"));
         rates.Verify(s => s.Parse<decimal>("1.5"), Times.Once);
         rates.Verify(s => s.Parse<int>(Any<string>()), Times.Once);
     }
@@ -109,8 +109,8 @@ public class GenericMethodTests
         using var rates = new StaticMock<ExchangeRates>();
         rates.Setup(s => s.Parse<decimal>(Any<string>()).Returns(1.5m));
 
-        Assert.Null(ExchangeRates.Parse<string>("1.5"));
-        Assert.Equal(0d, ExchangeRates.Parse<double>("1.5"));
+        Assert.Null(CodeUnderTest.Parse<string>("1.5"));
+        Assert.Equal(0d, CodeUnderTest.Parse<double>("1.5"));
         rates.Verify(s => s.Parse<double>(Any<string>()), Times.Once);
     }
 
@@ -121,7 +121,7 @@ public class GenericMethodTests
         rates.Setup(s => s.Publish(Any<Template>()).Returns(true));
 
         Assert.True(new TemplatePublisher(new Mock<TemplateStore>().Instance, new Mock<TaxTable>().Instance).Announce("reminder"));
-        Assert.True(ExchangeRates.Publish(_template));
+        Assert.True(CodeUnderTest.Publish(_template));
         rates.Verify(s => s.Publish(Any<CustomTemplate>()), Times.Once);
         rates.Verify(s => s.Publish(Any<Template>()), Times.Exactly(2));
         rates.VerifyNoOtherCalls();
@@ -135,8 +135,8 @@ public class GenericMethodTests
         settings.Setup(s => s.Read<string>("name").Returns("Doppelganger"));
 
         Assert.Equal(3, new TemplatePublisher(new Mock<TemplateStore>().Instance, new Mock<TaxTable>().Instance).Retries());
-        Assert.Equal("Doppelganger", AppSettings.Read<string>("name"));
-        Assert.Null(AppSettings.Read<Template>("name"));
+        Assert.Equal("Doppelganger", CodeUnderTest.Read<string>("name"));
+        Assert.Null(CodeUnderTest.Read<Template>("name"));
         settings.Verify(s => s.Read<int>(Any<string>()), Times.Once);
     }
 
@@ -144,15 +144,15 @@ public class GenericMethodTests
     [Fact]
     public void Setup_GenericStaticCalledBeforeTheMock_AppliesToCompiledInstantiations()
     {
-        Assert.Throws<InvalidOperationException>(() => ExchangeRates.Convert<string>(1m));
-        Assert.Throws<InvalidOperationException>(() => ExchangeRates.Convert<int>(1m));
+        Assert.Throws<InvalidOperationException>(() => CodeUnderTest.Convert<string>(1m));
+        Assert.Throws<InvalidOperationException>(() => CodeUnderTest.Convert<int>(1m));
 
         using var rates = new StaticMock<ExchangeRates>();
         rates.Setup(s => s.Convert<string>(Any<decimal>()).Returns("one"));
         rates.Setup(s => s.Convert<int>(Any<decimal>()).Returns(1));
 
-        Assert.Equal("one", ExchangeRates.Convert<string>(1m));
-        Assert.Equal(1, ExchangeRates.Convert<int>(1m));
+        Assert.Equal("one", CodeUnderTest.Convert<string>(1m));
+        Assert.Equal(1, CodeUnderTest.Convert<int>(1m));
     }
 
     [Fact]
@@ -161,9 +161,9 @@ public class GenericMethodTests
         using (var rates = new StaticMock<ExchangeRates>())
         {
             rates.Setup(s => s.Parse<decimal>(Any<string>()).Returns(1.5m));
-            Assert.Equal(1.5m, ExchangeRates.Parse<decimal>("1.5"));
+            Assert.Equal(1.5m, CodeUnderTest.Parse<decimal>("1.5"));
         }
 
-        Assert.Throws<InvalidOperationException>(() => ExchangeRates.Parse<decimal>("1.5"));
+        Assert.Throws<InvalidOperationException>(() => CodeUnderTest.Parse<decimal>("1.5"));
     }
 }

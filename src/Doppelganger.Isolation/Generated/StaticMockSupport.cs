@@ -29,8 +29,8 @@ public static class StaticMockSupport
 
     /// <summary>
     /// Called by a generated module initializer, before any test runs, with the types the assembly creates static mocks
-    /// of: makes the profiler mark the user's own calls of their statics while that code hasn't run yet, so the mocks can
-    /// answer them.
+    /// of: makes the profiler mark the code under test's calls of their statics while that code hasn't run yet, so the
+    /// mocks can answer them.
     /// </summary>
     public static void Register(params Type[] types)
     {
@@ -88,7 +88,7 @@ public static class StaticMockSupport
     /// Called by a generated module initializer, before any test runs, with the static extension members declared for
     /// <paramref name="type"/>, a type the assembly creates static mocks of, each a delegate to its implementation method
     /// on the declaring class, such as <c>new Func&lt;DateTime&gt;(Extensions.get_Tomorrow)</c>. A static mock of
-    /// <paramref name="type"/> answers the user's own calls of them from its creation.
+    /// <paramref name="type"/> answers the code under test's calls of them from its creation.
     /// </summary>
     public static void RegisterExtensions(Type type, params Delegate[] members)
     {
