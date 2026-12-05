@@ -300,9 +300,8 @@ No environment variables or runsettings are needed.
 ## Troubleshooting
 
 If the profiler can't attach, or can't rewrite the code it needs to, the tests still start, and every mock that needs it
-throws with the reason: a `MockException` when a static mock is created or set up or verified, and when a mock is
-created whose type has extension methods the code under test calls, and an `InvalidOperationException` when a mock of
-a sealed class or one with non-virtual members is created.
+throws a `MockException` with the reason: when a static mock is created, set up or verified, and when a mock is
+created of a sealed class, a class with non-virtual members, or a type with extension methods the code under test calls.
 
 | Message | Cause |
 |---|---|

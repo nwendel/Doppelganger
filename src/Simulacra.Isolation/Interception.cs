@@ -139,7 +139,7 @@ internal static class Interception
         // A rewrite the runtime refused leaves the calls running the real code, unnoticed
         if (Failure is { } failure)
         {
-            throw new InvalidOperationException(failure);
+            throw new IsolationException(failure);
         }
 
         hooked.Add(replacement);

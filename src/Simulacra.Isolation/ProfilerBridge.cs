@@ -74,7 +74,7 @@ internal static unsafe class ProfilerBridge
     {
         if (Inactive is { } inactive)
         {
-            throw new InvalidOperationException(inactive);
+            throw new IsolationException(inactive);
         }
 
         var modulePath = method.Module.FullyQualifiedName;
@@ -85,7 +85,7 @@ internal static unsafe class ProfilerBridge
 
             if (result < 0)
             {
-                throw new InvalidOperationException($"Could not rewrite {method.DeclaringType}.{method.Name} (0x{result:x8}): {LastError()}");
+                throw new IsolationException($"Could not rewrite {method.DeclaringType}.{method.Name} (0x{result:x8}): {LastError()}");
             }
         }
     }
@@ -96,7 +96,7 @@ internal static unsafe class ProfilerBridge
     {
         if (Inactive is { } inactive)
         {
-            throw new InvalidOperationException(inactive);
+            throw new IsolationException(inactive);
         }
 
         var modulePath = caller.Module.FullyQualifiedName;
@@ -113,7 +113,7 @@ internal static unsafe class ProfilerBridge
                         var result = ((delegate* unmanaged<char*, int, int, int*, int*, long*, int, int>)_markCalls)(path, modulePath.Length, caller.MetadataToken, tokens, hookIds, wrapperPointers, operandTokens.Length);
                         if (result < 0)
                         {
-                            throw new InvalidOperationException($"Could not mark calls in {caller.DeclaringType}.{caller.Name} (0x{result:x8}): {LastError()}");
+                            throw new IsolationException($"Could not mark calls in {caller.DeclaringType}.{caller.Name} (0x{result:x8}): {LastError()}");
                         }
                     }
                 }

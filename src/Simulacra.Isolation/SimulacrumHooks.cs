@@ -58,7 +58,7 @@ public static class SimulacrumHooks
         // A rewrite the runtime refused leaves the simulacrum running the real members, unnoticed
         if (ProfilerBridge.Failure is { } failure)
         {
-            throw new InvalidOperationException(failure);
+            throw new IsolationException(failure);
         }
     }
 

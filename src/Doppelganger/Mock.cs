@@ -35,7 +35,7 @@ public sealed class Mock<T>
     public Mock(MockBehavior behavior = MockBehavior.Loose)
     {
         _core = new MockCore(behavior);
-        Instance = Simulacrum.Create<T>([_core]);
+        Instance = Create(() => Simulacrum.Create<T>([_core]));
         Created?.Invoke(_core, Instance, typeof(T));
     }
 
@@ -57,7 +57,7 @@ public sealed class Mock<T>
             throw new MockException("The lambda passed to the constructor must return one of the class's New members, such as x => x.New(\"orders\").");
         }
 
-        Instance = Simulacrum.Create<T>(call.Constructor, [_core]);
+        Instance = Create(() => Simulacrum.Create<T>(call.Constructor, [_core]));
         Created?.Invoke(_core, Instance, typeof(T));
     }
 
@@ -142,4 +142,17 @@ public sealed class Mock<T>
     /// <inheritdoc/>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public override string ToString() => $"Mock<{typeof(T).Name}>";
+
+    // A class mock that needs Doppelganger.Isolation's profiler, when it isn't working
+    private static T Create(Func<T> create)
+    {
+        try
+        {
+            return create();
+        }
+        catch (IsolationException ex)
+        {
+            throw new MockException($"Mock<{typeof(T).Name}> can't be created. {ex.Message}", ex);
+        }
+    }
 }
