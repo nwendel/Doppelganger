@@ -1,8 +1,7 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Reflection;
 using System.Reflection.Emit;
-using System.Reflection.Metadata;
+using System.Runtime.CompilerServices;
 
 namespace Simulacra.Isolation;
 
@@ -22,7 +21,6 @@ internal static class OwnCode
 
     private static readonly Lazy<(Assembly Assembly, bool Test)[]> _assemblies = new(FindAssemblies);
     private static readonly Lazy<Dictionary<MethodBase, List<CallSite>>> _callSites = new(Scan);
-    private static readonly Lazy<string?> _editable = new(FindEditable);
     private static readonly ConcurrentDictionary<int, bool> _marked = new();
     private static readonly Lock _lock = new();
     private static readonly Dictionary<short, OpCode> _opCodes = typeof(OpCodes)
@@ -34,10 +32,6 @@ internal static class OwnCode
 
     private static ModuleBuilder? _wrappers;
     private static int _wrapperCount;
-
-    // An own or test assembly that Hot Reload can edit (DOTNET_MODIFIABLE_ASSEMBLIES=debug on a Debug build), or null. The
-    // runtime doesn't let a profiler rewrite such code, so its calls can't be marked.
-    public static string? Editable => _editable.Value;
 
     // The statics of type, its accessors included, that own or test code calls or takes the address of. A generic method
     // is given as its definition.
@@ -60,7 +54,10 @@ internal static class OwnCode
 
         lock (_lock)
         {
-            foreach (var caller in sites.GroupBy(static s => s.Caller))
+            // A module initializer runs once and is running or done by now: nothing to mark, and nothing that can be
+            // in code Hot Reload can edit, where a method that has run can't be rewritten. Generated registrations name
+            // the methods they register there.
+            foreach (var caller in sites.GroupBy(static s => s.Caller).Where(static c => !c.Key.IsDefined(typeof(ModuleInitializerAttribute), false)))
             {
                 var id = caller.First().Test ? -method.Id : method.Id;
                 var bySite = caller.GroupBy(static s => s.Token).Select(t => (Token: t.Key, Wrapper: t.FirstOrDefault(static s => s.Target is not null)?.Target)).ToArray();
@@ -72,11 +69,6 @@ internal static class OwnCode
             }
         }
     }
-
-    private static string? FindEditable()
-        => MetadataUpdater.IsSupported
-            ? _assemblies.Value.Select(static a => a.Assembly).FirstOrDefault(static a => a.GetCustomAttribute<DebuggableAttribute>()?.IsJITOptimizerDisabled == true)?.GetName().Name
-            : null;
 
     // A project that is both is own code
     private static (Assembly Assembly, bool Test)[] FindAssemblies()

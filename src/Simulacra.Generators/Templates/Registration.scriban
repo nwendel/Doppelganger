@@ -10,6 +10,9 @@ namespace Simulacra.Generated
         internal static void Register()
         {
 {{~ for simulacrum in simulacra ~}}
+{{~ if simulacrum.is_hooked ~}}
+            global::Simulacra.Isolation.SimulacrumHooks.Prepare(static () => {{ simulacrum.name }}.Hooks);
+{{~ end ~}}
 {{~ if simulacrum.is_class ~}}
             global::Simulacra.Simulacrum.Register{{ if simulacrum.is_isolated }}Isolated{{ end }}([{{ simulacrum.type_ofs }}], {{ simulacrum.name }}.Create);
 {{~ else ~}}

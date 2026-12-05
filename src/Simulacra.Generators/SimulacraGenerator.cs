@@ -129,7 +129,10 @@ public sealed class SimulacraGenerator : IIncrementalGenerator
             }
 
             context.AddSource($"{name}.g.cs", simulacrum.ClassSource!.Replace(SimulacrumEmitter.ClassNamePlaceholder, name));
-            registrations.Add(new RegisteredSimulacrumModel(name, string.Join(", ", simulacrum.TypeOfExpressions), simulacrum.IsClass, simulacrum.IsIsolated));
+
+            // The members the isolation profiler hooks are in a field of the class
+            var isHooked = simulacrum.ClassSource!.Contains("[] __hooks = ");
+            registrations.Add(new RegisteredSimulacrumModel(name, string.Join(", ", simulacrum.TypeOfExpressions), simulacrum.IsClass, simulacrum.IsIsolated, isHooked));
         }
 
         context.AddSource("SimulacraRegistration.g.cs", Templates.Templates.Render("Registration", new RegistrationModel(registrations)));

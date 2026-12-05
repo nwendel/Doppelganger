@@ -284,8 +284,8 @@ Tested with VSTest, and with Microsoft.Testing.Platform and MSTest 4.5.
 ## How it works
 
 The package adds a startup hook to the test project's `runtimeconfig.json`. Before the tests start, the hook attaches
-a profiler to the test process. When a mock is created, the profiler rewrites the members a subclass can't override,
-so that calls on the mock's `Instance` go to the mock.
+a profiler to the test process. Before any test runs, the profiler rewrites the members of the mocked classes that a
+subclass can't override, so that calls on a mock's `Instance` go to the mock.
 
 The code under test is the projects the test project references; the build targets write their names, and the test
 project's, into the test assembly. Before any test runs, the statics and extension methods of the types the project
@@ -296,6 +296,9 @@ packages are never code under test, even ones you wrote, so a test project needs
 mocks statics for.
 
 No environment variables or runsettings are needed.
+
+It works the same with Hot Reload switched on for the run, as Rider does for Debug builds, and under a debugger with
+Edit and Continue. Actually applying an edit while the tests run is the exception: see Troubleshooting.
 
 ## Troubleshooting
 
@@ -308,6 +311,6 @@ created of a sealed class, a class with non-virtual members, or a type with exte
 | The isolation startup hook did not run | The package's build targets weren't imported. |
 | The isolation profiler could not attach ... No profiler for ... | The platform isn't supported. |
 | The isolation profiler could not attach ... | Something else in the process, such as another profiler, prevented it. |
-| Hot Reload can edit ... | The IDE turned on Hot Reload for the test run (Rider does for Debug builds), and the profiler can't rewrite code Hot Reload can edit. Turn off Hot Reload for test runs, or build the tests in Release. |
-| The runtime doesn't let the isolation profiler rewrite ... Hot Reload or Edit and Continue can edit its module | The same, found when the runtime refused a rewrite, such as when a debugger's Edit and Continue is on. |
+| Hot Reload or Edit and Continue changed code in this process ... | An edit was applied while the tests ran. Rewriting changes an assembly in ways an edit doesn't expect, so the edited code may fail to run, and mocks can't be relied on after it. Run the tests again. |
+| The isolation profiler can't rewrite ... Hot Reload can edit that module ... this one has already run | With Hot Reload on, a method can only be rewritten before its first call. Mocks arrange that before any test runs, so this only happens to code that ran earlier than that, such as from a module initializer. Run the tests without Hot Reload, or build them in Release. |
 | The runtime refused to let the isolation profiler rewrite ... / The isolation profiler failed to rewrite ... | A method couldn't be rewritten, so its calls run unchanged. Please report it, with the method's module and token from the message. |

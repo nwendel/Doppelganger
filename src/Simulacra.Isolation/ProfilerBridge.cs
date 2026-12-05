@@ -20,15 +20,11 @@ internal static unsafe class ProfilerBridge
     private static nint _rewriteFailure;
     private static string? _rewriteFailureText;
 
-    // Why the profiler isn't active, or null when it is: the attach failed, Hot Reload can edit the user's code, or the
-    // runtime refused a rewrite (such as under a debugger's Edit and Continue)
-    public static string? Failure => Inactive ?? RewriteFailure();
+    private static string? _editFailure;
 
-    // Why the profiler can't rewrite anything: Rewrite and MarkCalls throw with it. A refused rewrite leaves the others
-    // working, and MarkCalls runs in module initializers, so that only shows in Failure.
-    private static string? Inactive => AttachFailure ?? (OwnCode.Editable is { } name
-        ? $"Hot Reload can edit {name} (DOTNET_MODIFIABLE_ASSEMBLIES=debug on a Debug build), and the isolation profiler can't rewrite code Hot Reload can edit, so non-virtual members, sealed classes and statics can't be mocked. Turn off Hot Reload for test runs, or build the tests in Release."
-        : null);
+    // Why the profiler isn't active, or null when it is: the attach failed, Hot Reload edited code, or a method could not
+    // be rewritten
+    public static string? Failure => AttachFailure ?? _editFailure ?? RewriteFailure();
 
     public static string? AttachFailure { get; private set; } = "The isolation startup hook did not run, so non-virtual members and sealed classes can't be mocked. Simulacra.Isolation's build targets (which Doppelganger.Isolation brings along) register it in runtimeconfig.json.";
 
@@ -69,12 +65,22 @@ internal static unsafe class ProfilerBridge
         }
     }
 
+    // Rewriting a method adds metadata to its module, which an edit made from the module as it was built doesn't expect.
+    // Neither the edited code nor what is rewritten after it can be relied on from then on.
+    public static void ReportEdit()
+    {
+        if (AttachFailure is null)
+        {
+            _editFailure = "Hot Reload or Edit and Continue changed code in this process after the isolation profiler started rewriting it. The two can't be combined: the edited code may fail to run, and non-virtual members, sealed classes and statics can't be mocked reliably any more. Run the tests again.";
+        }
+    }
+
     // outputs has a bit for each parameter, by position, that the prologue assigns after the call
     public static void Rewrite(MethodBase method, int id, long outputs)
     {
-        if (Inactive is { } inactive)
+        if (AttachFailure is { } failure)
         {
-            throw new IsolationException(inactive);
+            throw new IsolationException(failure);
         }
 
         var modulePath = method.Module.FullyQualifiedName;
@@ -94,9 +100,9 @@ internal static unsafe class ProfilerBridge
     // stand in for the methods where caller takes their address, or are 0.
     public static void MarkCalls(MethodBase caller, int[] operandTokens, int[] ids, long[] wrappers)
     {
-        if (Inactive is { } inactive)
+        if (AttachFailure is { } failure)
         {
-            throw new IsolationException(inactive);
+            throw new IsolationException(failure);
         }
 
         var modulePath = caller.Module.FullyQualifiedName;

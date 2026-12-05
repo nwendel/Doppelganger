@@ -29,6 +29,12 @@ namespace Simulacra.Isolation.Profiler;
 // it inserts MarkOwnCall(id), or MarkOwnCall(-id) in the test project, so the prologue can tell those calls from the
 // ones other code makes, and it replaces ldftn of a hooked method with the address of a wrapper that marks and then
 // calls it. Inlining is disabled in those callers, as an inlined method would skip its prologue.
+//
+// The runtime refuses to ReJIT the methods of a module Hot Reload or Edit and Continue can edit: a Debug build with
+// DOTNET_MODIFIABLE_ASSEMBLIES=debug, which IDEs set, or run under a debugger. Those are rewritten the same way when the
+// JIT is about to compile them instead, which is their first call. Such code is never optimized, so nothing is inlined
+// there. A method that has already been compiled can't be rewritten that way: that is reported as a rewrite failure.
+// Rewriting adds metadata to the module, which an actual edit doesn't expect: the managed side reports edits.
 [Profiler("5D0B4A3E-8F0C-4C3B-9C55-7E2B1D3C9A61")]
 internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
 {
@@ -40,6 +46,12 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
     // The call sites in the user's own code, by caller: the tokens its call and ldftn instructions use for a hooked method,
     // with the method's id and the wrapper that marks a call of it (see MarkCalls)
     private readonly ConcurrentDictionary<(ModuleId Module, int Token), Dictionary<int, (int Id, long Wrapper)>> _callSites = new();
+
+    // The methods the runtime refused to ReJIT because their module can be edited, with whether they have been rewritten
+    // since; and every method compiled so far. Both under _compileLock.
+    private readonly Dictionary<(ModuleId Module, int Token), bool> _editable = [];
+    private readonly HashSet<(ModuleId Module, int Token)> _compiled = [];
+    private readonly Lock _compileLock = new();
 
     private nint _shouldInterceptHook;
     private nint _interceptHook;
@@ -76,8 +88,8 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
 
         Instance = this;
 
-        // ReJIT is one of the few things that can still be enabled after attach
-        return ICorProfilerInfo.SetEventMask(COR_PRF_MONITOR.COR_PRF_ENABLE_REJIT);
+        // Two of the few things that can still be enabled after attach
+        return ICorProfilerInfo.SetEventMask(COR_PRF_MONITOR.COR_PRF_ENABLE_REJIT | COR_PRF_MONITOR.COR_PRF_MONITOR_JIT_COMPILATION);
     }
 
     public void SetHooks(nint shouldIntercept, nint intercept, nint interceptGeneric, nint getOutput, nint markOwnCall)
@@ -100,6 +112,12 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
             return HResult.E_FAIL;
         }
 
+        // Asking again for what it already has would report a compiled method of an editable module once more
+        if (_methodIds.TryGetValue((moduleId.Value, methodToken), out var existing) && existing == (methodId, outputs))
+        {
+            return HResult.S_OK;
+        }
+
         _methodIds[(moduleId.Value, methodToken)] = (methodId, outputs);
 
         return ICorProfilerInfo4.RequestReJIT([moduleId.Value], [new MdMethodDef(methodToken)]);
@@ -119,12 +137,20 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
         }
 
         var sites = _callSites.GetOrAdd((moduleId.Value, callerToken), _ => []);
+        var changed = false;
         lock (sites)
         {
             for (var i = 0; i < operandTokens.Length; i++)
             {
-                sites[operandTokens[i]] = (ids[i], wrappers[i] != 0 ? wrappers[i] : sites.GetValueOrDefault(operandTokens[i]).Wrapper);
+                var site = (ids[i], wrappers[i] != 0 ? wrappers[i] : sites.GetValueOrDefault(operandTokens[i]).Wrapper);
+                changed |= !sites.TryGetValue(operandTokens[i], out var existing) || existing != site;
+                sites[operandTokens[i]] = site;
             }
+        }
+
+        if (!changed)
+        {
+            return HResult.S_OK;
         }
 
         return ICorProfilerInfo4.RequestReJIT([moduleId.Value], [new MdMethodDef(callerToken)]);
@@ -162,27 +188,11 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
         {
             var rewriter = IlRewriter.CreateForReJit(ICorProfilerInfo3, functionControl);
             using var method = rewriter.Import(moduleId, methodId);
-
-            // Call sites first: the prologue jumps to the method's first instruction, which may be a marked call. A caller
-            // can itself be hooked, such as a static of the user's own class.
-            if (hasCallSites)
+            if (Apply(method, moduleId, methodId))
             {
-                Dictionary<int, (int Id, long Wrapper)> copy;
-                lock (sites!)
-                {
-                    copy = new(sites);
-                }
-
-                MarkCalls(method, copy);
-
                 // A hooked method inlined into its caller would run its original IL, without the prologue that reads
                 // the marker
                 functionControl.SetCodegenFlags(COR_PRF_CODEGEN_FLAGS.COR_PRF_CODEGEN_DISABLE_INLINING);
-            }
-
-            if (isHooked)
-            {
-                AddPrologue(method, methodId, hooked.Id, hooked.Outputs);
             }
 
             rewriter.Export(method);
@@ -191,8 +201,7 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
         catch (Exception ex)
 #pragma warning restore CA1031
         {
-            LastError = $"Rewriting 0x{methodId.Value:x8} failed: {ex}";
-            RewriteFailure ??= $"The isolation profiler failed to rewrite {DescribeMethod(moduleId, methodId)}, so its calls run unchanged and non-virtual members, sealed classes and statics can't be mocked reliably: {ex.Message}";
+            ReportFailure(moduleId, methodId, ex);
         }
 
         return HResult.S_OK;
@@ -202,10 +211,95 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
     // (CORPROF_E_MODULE_IS_ENC), among others
     protected override HResult ReJITError(ModuleId moduleId, MdMethodDef methodId, FunctionId functionId, HResult hrStatus)
     {
-        RewriteFailure ??= (int)hrStatus == _moduleIsEnc
-            ? $"The runtime doesn't let the isolation profiler rewrite {DescribeMethod(moduleId, methodId)}, as Hot Reload or Edit and Continue can edit its module, so non-virtual members, sealed classes and statics can't be mocked. Turn off Hot Reload (or Edit and Continue) for test runs, or build the tests in Release."
-            : $"The runtime refused to let the isolation profiler rewrite {DescribeMethod(moduleId, methodId)} (0x{(int)hrStatus:x8}), so its calls run unchanged and non-virtual members, sealed classes and statics can't be mocked reliably.";
+        if ((int)hrStatus != _moduleIsEnc)
+        {
+            RewriteFailure ??= $"The runtime refused to let the isolation profiler rewrite {DescribeMethod(moduleId, methodId)} (0x{(int)hrStatus:x8}), so its calls run unchanged and non-virtual members, sealed classes and statics can't be mocked reliably.";
+            return HResult.S_OK;
+        }
+
+        // Rewritten when it is compiled instead (see JITCompilationStarted)
+        var key = (moduleId, methodId.Value);
+        lock (_compileLock)
+        {
+            _editable.TryAdd(key, false);
+            if (_compiled.Contains(key))
+            {
+                RewriteFailure ??= $"The isolation profiler can't rewrite {DescribeMethod(moduleId, methodId)}: Hot Reload can edit that module (DOTNET_MODIFIABLE_ASSEMBLIES=debug on a Debug build, or a debugger), where a method can only be rewritten before its first call, and this one has already run. Its calls run unchanged, so non-virtual members, sealed classes and statics can't be mocked reliably. Run the tests without Hot Reload, or build them in Release.";
+            }
+        }
+
         return HResult.S_OK;
+    }
+
+    // Called for every method the JIT is about to compile, on the thread that calls it: the last moment to give a method
+    // of an editable module its rewritten IL. Once: each instantiation of a generic method is compiled separately.
+    protected override HResult JITCompilationStarted(FunctionId functionId, bool fIsSafeToBlock)
+    {
+        var (result, info) = ICorProfilerInfo.GetFunctionInfo(functionId);
+        if (!result.IsOK)
+        {
+            return HResult.S_OK;
+        }
+
+        var key = (info.ModuleId, info.Token.Value);
+        var methodId = new MdMethodDef(info.Token.Value);
+        lock (_compileLock)
+        {
+            _compiled.Add(key);
+            if (!_editable.TryGetValue(key, out var rewritten) || rewritten)
+            {
+                return HResult.S_OK;
+            }
+
+            _editable[key] = true;
+
+            try
+            {
+                var rewriter = IlRewriter.Create(ICorProfilerInfo3);
+                using var method = rewriter.Import(functionId);
+                Apply(method, info.ModuleId, methodId);
+                rewriter.Export(method);
+            }
+#pragma warning disable CA1031 // An exception must not cross the COM boundary; the method then simply runs unchanged
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                ReportFailure(info.ModuleId, methodId, ex);
+            }
+        }
+
+        return HResult.S_OK;
+    }
+
+    // Marks the method's call sites and adds its prologue, whichever it has. True when it has call sites.
+    private bool Apply(Method method, ModuleId moduleId, MdMethodDef methodId)
+    {
+        // Call sites first: the prologue jumps to the method's first instruction, which may be a marked call. A caller
+        // can itself be hooked, such as a static of the user's own class.
+        var hasCallSites = _callSites.TryGetValue((moduleId, methodId.Value), out var sites);
+        if (hasCallSites)
+        {
+            Dictionary<int, (int Id, long Wrapper)> copy;
+            lock (sites!)
+            {
+                copy = new(sites);
+            }
+
+            MarkCalls(method, copy);
+        }
+
+        if (_methodIds.TryGetValue((moduleId, methodId.Value), out var hooked))
+        {
+            AddPrologue(method, methodId, hooked.Id, hooked.Outputs);
+        }
+
+        return hasCallSites;
+    }
+
+    private void ReportFailure(ModuleId moduleId, MdMethodDef methodId, Exception exception)
+    {
+        LastError = $"Rewriting 0x{methodId.Value:x8} failed: {exception}";
+        RewriteFailure ??= $"The isolation profiler failed to rewrite {DescribeMethod(moduleId, methodId)}, so its calls run unchanged and non-virtual members, sealed classes and statics can't be mocked reliably: {exception.Message}";
     }
 
     // Module file name and token: the profiler has no cheap way to the method's name

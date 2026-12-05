@@ -120,6 +120,29 @@ public static class SimulacrumHooks
         return instance;
     }
 
+    /// <summary>
+    /// Called by generated code in a module initializer: hooks the members of a simulacrum's class before any code runs,
+    /// as <see cref="Hook"/> does later, since code Hot Reload can edit can only be rewritten before it first runs. Never
+    /// throws: what goes wrong here is reported when the simulacrum is created.
+    /// </summary>
+    public static void Prepare(Func<MethodInfo[]> methods)
+    {
+        ArgumentNullException.ThrowIfNull(methods);
+
+        try
+        {
+            foreach (var method in methods())
+            {
+                GetOrRewrite(method).ForSimulacra = true;
+            }
+        }
+#pragma warning disable CA1031 // A module initializer must not throw; Hook reports the same failure
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+        }
+    }
+
     internal static HookedMethod GetOrRewrite(MethodBase method)
     {
         if (_byMethod.TryGetValue(method, out var hooked))

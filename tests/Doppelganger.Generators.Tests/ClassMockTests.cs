@@ -399,6 +399,10 @@ public class ClassMockTests
 
         var registration = result.Output.SyntaxTrees.Single(static t => t.FilePath.EndsWith("SimulacraRegistration.g.cs", StringComparison.Ordinal)).ToString();
         Assert.Contains("global::Simulacra.Simulacrum.RegisterIsolated([typeof(global::Tests.Clock)], ClockSimulacrum.Create);", registration, StringComparison.Ordinal);
+
+        // Hooked before any test runs: with Hot Reload on, a method can't be hooked once it has run
+        Assert.Contains("global::Simulacra.Isolation.SimulacrumHooks.Prepare(static () => ClockSimulacrum.Hooks);", registration, StringComparison.Ordinal);
+        Assert.Contains("global::Simulacra.Isolation.SimulacrumHooks.Prepare(static () => RepositorySimulacrum.Hooks);", registration, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -39,6 +39,8 @@ namespace Simulacra.Generated
 {{~ end ~}}
 
         private static readonly global::System.Reflection.MethodInfo[] __hooks = [{{ hooks }}];
+
+        internal static global::System.Reflection.MethodInfo[] Hooks => __hooks;
 {{~ for constructor in constructors ~}}
         private static readonly global::System.Reflection.ConstructorInfo __constructor{{ for.index }} = global::Simulacra.SimulacrumReflection.GetConstructor(typeof({{ bases }}), [{{ constructor.parameter_types }}]);
 {{~ end ~}}
@@ -77,6 +79,8 @@ namespace Simulacra.Generated
 
         // Members the class doesn't let a simulacrum override: the isolation profiler routes their calls into the pipeline
         private static readonly global::System.Reflection.MethodInfo[] __hooks = [{{ hooks }}];
+
+        internal static global::System.Reflection.MethodInfo[] Hooks => __hooks;
 {{~ end ~}}
 {{~ for original in originals ~}}
 {{~ if for.first ~}}
