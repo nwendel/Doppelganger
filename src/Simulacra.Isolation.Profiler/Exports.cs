@@ -49,12 +49,18 @@ internal static unsafe class Exports
     }
 
     [UnmanagedCallersOnly(EntryPoint = "simulacra_last_error")]
-    public static int LastError(char* buffer, int bufferLength)
-    {
-        var error = IsolationProfiler.Instance?.LastError ?? string.Empty;
-        var length = Math.Min(error.Length, bufferLength);
+    public static int LastError(char* buffer, int bufferLength) => Copy(IsolationProfiler.Instance?.LastError, buffer, bufferLength);
 
-        error.AsSpan(0, length).CopyTo(new Span<char>(buffer, bufferLength));
+    // 0 while every rewrite has been accepted
+    [UnmanagedCallersOnly(EntryPoint = "simulacra_rewrite_failure")]
+    public static int RewriteFailure(char* buffer, int bufferLength) => Copy(IsolationProfiler.Instance?.RewriteFailure, buffer, bufferLength);
+
+    private static int Copy(string? text, char* buffer, int bufferLength)
+    {
+        text ??= string.Empty;
+        var length = Math.Min(text.Length, bufferLength);
+
+        text.AsSpan(0, length).CopyTo(new Span<char>(buffer, bufferLength));
         return length;
     }
 }

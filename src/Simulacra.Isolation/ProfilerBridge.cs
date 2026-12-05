@@ -17,7 +17,20 @@ internal static unsafe class ProfilerBridge
     // The marker in front of a call in the user's own code, for wrappers that mark calls the same way
     public static nint MarkOwnCallPointer => (nint)(delegate*<int, void>)&SimulacrumHooks.MarkOwnCall;
 
-    public static string? Failure { get; private set; } = "The isolation startup hook did not run, so non-virtual members and sealed classes can't be mocked. Simulacra.Isolation's build targets (which Doppelganger.Isolation brings along) register it in runtimeconfig.json.";
+    private static nint _rewriteFailure;
+    private static string? _rewriteFailureText;
+
+    // Why the profiler isn't active, or null when it is: the attach failed, Hot Reload can edit the user's code, or the
+    // runtime refused a rewrite (such as under a debugger's Edit and Continue)
+    public static string? Failure => Inactive ?? RewriteFailure();
+
+    // Why the profiler can't rewrite anything: Rewrite and MarkCalls throw with it. A refused rewrite leaves the others
+    // working, and MarkCalls runs in module initializers, so that only shows in Failure.
+    private static string? Inactive => AttachFailure ?? (OwnCode.Editable is { } name
+        ? $"Hot Reload can edit {name} (DOTNET_MODIFIABLE_ASSEMBLIES=debug on a Debug build), and the isolation profiler can't rewrite code Hot Reload can edit, so non-virtual members, sealed classes and statics can't be mocked. Turn off Hot Reload for test runs, or build the tests in Release."
+        : null);
+
+    public static string? AttachFailure { get; private set; } = "The isolation startup hook did not run, so non-virtual members and sealed classes can't be mocked. Simulacra.Isolation's build targets (which Doppelganger.Isolation brings along) register it in runtimeconfig.json.";
 
     public static void Attach(StartupLog? log)
     {
@@ -37,6 +50,7 @@ internal static unsafe class ProfilerBridge
             _markCalls = NativeLibrary.GetExport(library, "simulacra_mark_calls");
             _rewrite = NativeLibrary.GetExport(library, "simulacra_rewrite");
             _lastError = NativeLibrary.GetExport(library, "simulacra_last_error");
+            _rewriteFailure = NativeLibrary.GetExport(library, "simulacra_rewrite_failure");
 
             var shouldIntercept = (nint)(delegate*<int, object?, bool>)&SimulacrumHooks.ShouldIntercept;
             var intercept = (nint)(delegate*<int, object?, object?[], object?>)&SimulacrumHooks.Intercept;
@@ -45,22 +59,22 @@ internal static unsafe class ProfilerBridge
             var markOwnCall = MarkOwnCallPointer;
             Marshal.ThrowExceptionForHR(setHooks(shouldIntercept, intercept, interceptGeneric, getOutput, markOwnCall));
 
-            Failure = null;
+            AttachFailure = null;
         }
 #pragma warning disable CA1031 // A failing startup hook would stop the test host; report it on first use instead
         catch (Exception ex)
 #pragma warning restore CA1031
         {
-            Failure = $"The isolation profiler could not attach, so non-virtual members and sealed classes can't be mocked: {ex.Message}";
+            AttachFailure = $"The isolation profiler could not attach, so non-virtual members and sealed classes can't be mocked: {ex.Message}";
         }
     }
 
     // outputs has a bit for each parameter, by position, that the prologue assigns after the call
     public static void Rewrite(MethodBase method, int id, long outputs)
     {
-        if (Failure is not null)
+        if (Inactive is { } inactive)
         {
-            throw new InvalidOperationException(Failure);
+            throw new InvalidOperationException(inactive);
         }
 
         var modulePath = method.Module.FullyQualifiedName;
@@ -80,9 +94,9 @@ internal static unsafe class ProfilerBridge
     // stand in for the methods where caller takes their address, or are 0.
     public static void MarkCalls(MethodBase caller, int[] operandTokens, int[] ids, long[] wrappers)
     {
-        if (Failure is not null)
+        if (Inactive is { } inactive)
         {
-            throw new InvalidOperationException(Failure);
+            throw new InvalidOperationException(inactive);
         }
 
         var modulePath = caller.Module.FullyQualifiedName;
@@ -105,6 +119,19 @@ internal static unsafe class ProfilerBridge
                 }
             }
         }
+    }
+
+    // Once set, it stays: the method it names runs unchanged for good
+    private static string? RewriteFailure()
+    {
+        if (_rewriteFailureText is not null || _rewriteFailure == 0)
+        {
+            return _rewriteFailureText;
+        }
+
+        var buffer = stackalloc char[1024];
+        var length = ((delegate* unmanaged<char*, int, int>)_rewriteFailure)(buffer, 1024);
+        return length == 0 ? null : _rewriteFailureText = new string(buffer, 0, length);
     }
 
     public static string LastError()

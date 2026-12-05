@@ -299,11 +299,16 @@ No environment variables or runsettings are needed.
 
 ## Troubleshooting
 
-If the profiler can't attach, the tests still start, and the first mock that needs it throws an
-`InvalidOperationException` with the reason.
+If the profiler can't attach, or can't rewrite the code it needs to, the tests still start, and every mock that needs it
+throws with the reason: a `MockException` when a static mock is created or set up or verified, and when a mock is
+created whose type has extension methods the code under test calls, and an `InvalidOperationException` when a mock of
+a sealed class or one with non-virtual members is created.
 
 | Message | Cause |
 |---|---|
 | The isolation startup hook did not run | The package's build targets weren't imported. |
 | The isolation profiler could not attach ... No profiler for ... | The platform isn't supported. |
 | The isolation profiler could not attach ... | Something else in the process, such as another profiler, prevented it. |
+| Hot Reload can edit ... | The IDE turned on Hot Reload for the test run (Rider does for Debug builds), and the profiler can't rewrite code Hot Reload can edit. Turn off Hot Reload for test runs, or build the tests in Release. |
+| The runtime doesn't let the isolation profiler rewrite ... Hot Reload or Edit and Continue can edit its module | The same, found when the runtime refused a rewrite, such as when a debugger's Edit and Continue is on. |
+| The runtime refused to let the isolation profiler rewrite ... / The isolation profiler failed to rewrite ... | A method couldn't be rewritten, so its calls run unchanged. Please report it, with the method's module and token from the message. |

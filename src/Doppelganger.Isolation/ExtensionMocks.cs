@@ -72,22 +72,27 @@ internal static class ExtensionMocks
 
     private static void OnCreated(MockCore core, object instance, Type mocked)
     {
-        // Without the profiler the mock is still created; setting up an extension reports why it can't be mocked
-        if (Interception.Failure is not null)
-        {
-            return;
-        }
-
         // Only those the user's own code calls; SetupExtension and VerifyExtension intercept the others they name. Extensions
         // on object only when named, or every mock would answer calls such as an assertion library's Should().
         var methods = _registered
             .Where(r => r.Receiver != typeof(object) && r.Receiver.IsAssignableFrom(mocked) && Interception.IsCalledByOwnCode(r.Method))
             .Select(static r => r.Method)
             .ToArray();
-        if (methods.Length > 0)
+        if (methods.Length == 0)
         {
-            Intercept(core, instance, methods);
+            return;
         }
+
+        // Without the profiler the code under test's calls would run the real extensions on the mock, unnoticed: a
+        // NullReferenceException deep in them, or a wrong result
+        if (Interception.Failure is { } failure)
+        {
+            var names = methods.Select(static m => m.Name).Distinct().ToArray();
+            var listed = string.Join(", ", names.Take(3)) + (names.Length > 3 ? $" and {names.Length - 3} more" : string.Empty);
+            throw new MockException($"A mock of {Matching.Formatting.TypeName(mocked)} answers the extension methods the code under test calls on it ({listed}), but extension methods can't be mocked. {failure}");
+        }
+
+        Intercept(core, instance, methods);
     }
 
     // The generated code of a SetupExtension or VerifyExtension lambda records by reflection, which is marked as own code;

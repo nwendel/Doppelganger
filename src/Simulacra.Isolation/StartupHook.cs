@@ -12,7 +12,7 @@ internal static class StartupHook
         log?.Write("Listening for test spans");
 
         Simulacra.Isolation.ProfilerBridge.Attach(log);
-        log?.Write(Simulacra.Isolation.ProfilerBridge.Failure ?? "Startup hook done");
+        log?.Write(Simulacra.Isolation.ProfilerBridge.AttachFailure ?? "Startup hook done");
         log?.Follow();
     }
 }

@@ -196,6 +196,12 @@ internal sealed class StaticMockEngine : IDisposable
             ObjectDisposedException.ThrowIf(_disposed, this);
         }
 
+        // The runtime may refuse a rewrite after the mock was created; its calls then never reach the mock
+        if (Interception.Failure is { } failure)
+        {
+            throw new MockException($"{_name} can't intercept statics. {failure}");
+        }
+
         // Recording where the mock isn't active would run the real static
         if (!_scope.IsActive)
         {

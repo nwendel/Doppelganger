@@ -32,6 +32,9 @@ namespace Simulacra.Isolation.Profiler;
 [Profiler("5D0B4A3E-8F0C-4C3B-9C55-7E2B1D3C9A61")]
 internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
 {
+    // CORPROF_E_MODULE_IS_ENC
+    private const int _moduleIsEnc = unchecked((int)0x8013138A);
+
     private readonly ConcurrentDictionary<(ModuleId Module, int Token), (int Id, long Outputs)> _methodIds = new();
 
     // The call sites in the user's own code, by caller: the tokens its call and ldftn instructions use for a hooked method,
@@ -47,6 +50,11 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
     public static IsolationProfiler? Instance { get; private set; }
 
     public string? LastError { get; private set; }
+
+    // The first method the runtime refused to ReJIT, or whose rewrite failed, or null. Its calls then run unchanged, so
+    // the managed side reports it instead of letting a mock silently see nothing. Not returned by Rewrite and MarkCalls:
+    // the runtime may report it later, and MarkCalls runs in module initializers, which must not throw.
+    public string? RewriteFailure { get; private set; }
 
     protected override HResult Initialize(int iCorProfilerInfoVersion)
     {
@@ -184,9 +192,28 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
 #pragma warning restore CA1031
         {
             LastError = $"Rewriting 0x{methodId.Value:x8} failed: {ex}";
+            RewriteFailure ??= $"The isolation profiler failed to rewrite {DescribeMethod(moduleId, methodId)}, so its calls run unchanged and non-virtual members, sealed classes and statics can't be mocked reliably: {ex.Message}";
         }
 
         return HResult.S_OK;
+    }
+
+    // The runtime refuses some methods outright: those of a module Hot Reload or Edit and Continue can edit
+    // (CORPROF_E_MODULE_IS_ENC), among others
+    protected override HResult ReJITError(ModuleId moduleId, MdMethodDef methodId, FunctionId functionId, HResult hrStatus)
+    {
+        RewriteFailure ??= (int)hrStatus == _moduleIsEnc
+            ? $"The runtime doesn't let the isolation profiler rewrite {DescribeMethod(moduleId, methodId)}, as Hot Reload or Edit and Continue can edit its module, so non-virtual members, sealed classes and statics can't be mocked. Turn off Hot Reload (or Edit and Continue) for test runs, or build the tests in Release."
+            : $"The runtime refused to let the isolation profiler rewrite {DescribeMethod(moduleId, methodId)} (0x{(int)hrStatus:x8}), so its calls run unchanged and non-virtual members, sealed classes and statics can't be mocked reliably.";
+        return HResult.S_OK;
+    }
+
+    // Module file name and token: the profiler has no cheap way to the method's name
+    private string DescribeMethod(ModuleId moduleId, MdMethodDef methodId)
+    {
+        var (result, moduleInfo) = ICorProfilerInfo.GetModuleInfo(moduleId);
+        var module = result.IsOK ? Path.GetFileName(moduleInfo.ModuleName) : "an unknown module";
+        return $"method 0x{methodId.Value:x8} of {module}";
     }
 
     // A call of a hooked method gets MarkOwnCall(id) right in front of it, so its prologue knows the call comes from the

@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Reflection.Metadata;
 
 namespace Simulacra.Isolation;
 
@@ -20,6 +22,7 @@ internal static class OwnCode
 
     private static readonly Lazy<(Assembly Assembly, bool Test)[]> _assemblies = new(FindAssemblies);
     private static readonly Lazy<Dictionary<MethodBase, List<CallSite>>> _callSites = new(Scan);
+    private static readonly Lazy<string?> _editable = new(FindEditable);
     private static readonly ConcurrentDictionary<int, bool> _marked = new();
     private static readonly Lock _lock = new();
     private static readonly Dictionary<short, OpCode> _opCodes = typeof(OpCodes)
@@ -31,6 +34,10 @@ internal static class OwnCode
 
     private static ModuleBuilder? _wrappers;
     private static int _wrapperCount;
+
+    // An own or test assembly that Hot Reload can edit (DOTNET_MODIFIABLE_ASSEMBLIES=debug on a Debug build), or null. The
+    // runtime doesn't let a profiler rewrite such code, so its calls can't be marked.
+    public static string? Editable => _editable.Value;
 
     // The statics of type, its accessors included, that own or test code calls or takes the address of. A generic method
     // is given as its definition.
@@ -65,6 +72,11 @@ internal static class OwnCode
             }
         }
     }
+
+    private static string? FindEditable()
+        => MetadataUpdater.IsSupported
+            ? _assemblies.Value.Select(static a => a.Assembly).FirstOrDefault(static a => a.GetCustomAttribute<DebuggableAttribute>()?.IsJITOptimizerDisabled == true)?.GetName().Name
+            : null;
 
     // A project that is both is own code
     private static (Assembly Assembly, bool Test)[] FindAssemblies()

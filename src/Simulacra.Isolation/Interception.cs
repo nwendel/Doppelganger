@@ -135,6 +135,13 @@ internal static class Interception
     private static Handle Add(MethodBase method, SimulacrumHooks.Replacement replacement)
     {
         var hooked = SimulacrumHooks.GetOrRewrite(method);
+
+        // A rewrite the runtime refused leaves the calls running the real code, unnoticed
+        if (Failure is { } failure)
+        {
+            throw new InvalidOperationException(failure);
+        }
+
         hooked.Add(replacement);
         return new Handle(hooked, replacement);
     }
