@@ -5,14 +5,8 @@ internal static class StartupHook
 {
     public static void Initialize()
     {
-        var log = Simulacra.Isolation.StartupLog.Open();
-
         // Must listen before tests start so each test gets the span that scopes static mocks
         Simulacra.Isolation.TestSpan.Listen();
-        log?.Write("Listening for test spans");
-
-        Simulacra.Isolation.ProfilerBridge.Attach(log);
-        log?.Write(Simulacra.Isolation.ProfilerBridge.AttachFailure ?? "Startup hook done");
-        log?.Follow();
+        Simulacra.Isolation.ProfilerBridge.Attach();
     }
 }

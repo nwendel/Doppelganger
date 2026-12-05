@@ -62,11 +62,8 @@ jobs:
         run: dotnet build Doppelganger.slnx -c Release -p:IsolationProfilerRid=${{ matrix.rid }} -p:ContinuousIntegrationBuild=true
 
       # The isolation tests run on their own: alongside the analyzer and generator tests, which keep every core busy, a
-      # Windows runner can take over a minute to start their test process, and xUnit gives up after 60 seconds.
-      # SIMULACRA_ISOLATION_LOG has each of their processes log its startup, with timings
+      # Windows runner can take over a minute to start their test process, and xUnit gives up after 60 seconds
       - name: Test isolation
-        env:
-          SIMULACRA_ISOLATION_LOG: ${{ runner.temp }}/isolation-log
         run: dotnet test tests/Doppelganger.Isolation.Tests/Doppelganger.Isolation.Tests.csproj -c Release --no-build
 
       # The rest run side by side, as dotnet test runs a solution's projects; the step fails if any of them does
@@ -83,16 +80,6 @@ jobs:
             wait "$pid" || failed=1
           done
           exit $failed
-
-      - name: Show isolation startup logs
-        if: always()
-        run: |
-          for log in "$RUNNER_TEMP"/isolation-log/*.log; do
-            [ -f "$log" ] || continue
-            echo "::group::$(basename "$log")"
-            cat "$log"
-            echo "::endgroup::"
-          done
 
       - name: Upload profiler
         uses: actions/upload-artifact@v7
