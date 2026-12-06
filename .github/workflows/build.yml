@@ -66,6 +66,17 @@ jobs:
       - name: Test isolation
         run: dotnet test tests/Doppelganger.Isolation.Tests/Doppelganger.Isolation.Tests.csproj -c Release --no-build
 
+      # Rider's Hot Reload sets DOTNET_MODIFIABLE_ASSEMBLIES=debug, which makes Debug-built assemblies editable and the
+      # runtime then refuses to ReJIT them, so the profiler has to rewrite them as they are first compiled. Run the
+      # isolation tests that way too, on their own for the same reason as above
+      - name: Build isolation tests in Debug
+        run: dotnet build tests/Doppelganger.Isolation.Tests/Doppelganger.Isolation.Tests.csproj -c Debug -p:IsolationProfilerRid=${{ matrix.rid }}
+
+      - name: Test isolation with Hot Reload
+        env:
+          DOTNET_MODIFIABLE_ASSEMBLIES: debug
+        run: dotnet test tests/Doppelganger.Isolation.Tests/Doppelganger.Isolation.Tests.csproj -c Debug --no-build
+
       # The rest run side by side, as dotnet test runs a solution's projects; the step fails if any of them does
       - name: Test
         run: |
