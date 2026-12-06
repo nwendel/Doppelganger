@@ -1,6 +1,9 @@
 # Class mocking and non-virtual members (design notes)
 
-Status: **discussion only, nothing built or tested.** Written 2026-11-03 to pick up later.
+Status (updated 2026-12-06): **mostly built.** Plain class mocking (section 1) and the profiler route for
+non-overridable members, sealed classes, statics and extension methods (section 3) are in the code; see "Still open"
+at the end for what isn't. The `[Mockable]` interceptor design in section 2 was not built: the profiler replaced it.
+Started 2026-11-03 as discussion notes; the decisions below are kept as the record of why.
 Naming and syntax follow the current code: `new Mock<T>()`, `.Instance`, Simulacra / simulacrum,
 `[SimulacrumGenerator]`, `IMockedMembers<T>`, `using static Doppelganger.Arguments;`.
 
@@ -791,10 +794,15 @@ The code layout is the same in both, so the split was only a packaging change.
 
 ---
 
-## Next steps when picking this up
+## Still open
 
-1. Prototype option 3 (MSBuild hooked copies) with a two-project setup: one `[Mockable]` class with a non-virtual
-   method, called from a second project, tested from a third.
-2. Verify the interceptor `is ISimulacrum` dispatch and the documentation-ID member keys.
-3. Then plain class mocking (virtual members + `New(...)` constructors), which is independent of the above.
-4. The profiler spike described in section 3 (about a week, go/no-go), if the differentiator is worth pursuing.
+1. **`Equals`, `GetHashCode` and `ToString` setups.** No syntax yet: `IMockedMembers<T>` already has instance members
+   with those names, which win over generated extension members. They keep the real implementation until then.
+2. **Protected members.** Excluded today; awaiting Niklas's decision (see "Member rules" above).
+3. **Missing-package hint.** Setting up a non-virtual member without `Doppelganger.Isolation` gives a bare CS1061, with
+   no hint that the package would make it work.
+4. **Constructor interception (`NextInstance`-style mocking of `new`).** A spike works, with one test, but there is no
+   public API.
+5. **Members of generic classes under Isolation.** Non-virtual and sealed members of generic classes, and non-virtual
+   members inherited from generic bases, are skipped (the instantiations share one method definition); `StaticMock` of a
+   generic type is DOPPEL008. Generic interfaces, virtual members of generic classes and generic methods work.
