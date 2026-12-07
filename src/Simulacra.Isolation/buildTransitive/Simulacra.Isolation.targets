@@ -1,55 +1,10 @@
 <Project>
 
-  <!-- Runs Simulacra.Isolation's startup hook before the test framework starts, so the profiler attaches before any code
-       under test is compiled. Written to runtimeconfig.json, which both VSTest's testhost and Microsoft.Testing.Platform
-       run with, so no environment variables are needed -->
+  <!-- Runs Simulacra.Isolation's startup hook before the app's Main, so the profiler attaches before any code it rewrites
+       is compiled. Written to runtimeconfig.json, which every host runs with, test hosts included, so no environment
+       variables are needed -->
   <ItemGroup>
     <RuntimeHostConfigurationOption Include="STARTUP_HOOKS" Value="Simulacra.Isolation" />
   </ItemGroup>
-
-  <!-- Turns on Microsoft.Testing.Platform's diagnostics when the test project references
-       Microsoft.Testing.Extensions.OpenTelemetry, so the platform runs each test in a span of its own (MSTest 4.5 and
-       later) and static mocks are scoped to the test that created them. Adding the package isn't enough on its own: its
-       builder hook has to be registered, which this does unless the project already registers it. Registering it twice
-       is harmless, as the platform keeps the first. Set SimulacraIsolationTestingPlatformDiagnostics to false to opt out -->
-  <Target Name="_SimulacraIsolationRegisterTestingPlatformDiagnostics"
-          BeforeTargets="_GenerateSelfRegisteredExtensionsFileInputCache"
-          DependsOnTargets="ResolveAssemblyReferences"
-          Condition=" '$(SimulacraIsolationTestingPlatformDiagnostics)' != 'false' ">
-    <ItemGroup>
-      <_SimulacraIsolationOpenTelemetryReference Include="@(ReferencePath)" Condition=" '%(Filename)' == 'Microsoft.Testing.Extensions.OpenTelemetry' " />
-      <_SimulacraIsolationDiagnosticsHook Include="@(TestingPlatformBuilderHook)" Condition=" '%(TypeFullName)' == 'Microsoft.Testing.Extensions.OpenTelemetry.TestingPlatformBuilderHook' " />
-    </ItemGroup>
-    <ItemGroup Condition=" '@(_SimulacraIsolationOpenTelemetryReference)' != '' And '@(_SimulacraIsolationDiagnosticsHook)' == '' ">
-      <TestingPlatformBuilderHook Include="0B7F1D52-8E44-4F0A-9C64-2D5A1E3B7C11">
-        <DisplayName>Microsoft Testing Platform diagnostics, for Simulacra.Isolation</DisplayName>
-        <TypeFullName>Microsoft.Testing.Extensions.OpenTelemetry.TestingPlatformBuilderHook</TypeFullName>
-      </TestingPlatformBuilderHook>
-    </ItemGroup>
-  </Target>
-
-  <!-- The code under test, whose calls static and extension mocks answer: the projects this project references,
-       transitive ones included. Calls from anything else (this test project, the test framework, .NET, packages) run the
-       real code. Written into the assembly as [AssemblyMetadata("Simulacra.Isolation.OwnCode", name)], which
-       Simulacra.Isolation reads at startup. This project is written as "Simulacra.Isolation.TestCode", so its calls of
-       mocked members can be counted for Verify's messages. SimulacraIsolationNotOwnCode lists project references to leave
-       out, for repositories that reference the mocking libraries themselves as projects -->
-  <Target Name="_SimulacraIsolationOwnCode"
-          BeforeTargets="GetAssemblyAttributes"
-          DependsOnTargets="ResolveProjectReferences">
-    <ItemGroup>
-      <_SimulacraIsolationNotOwnCode Include="$(SimulacraIsolationNotOwnCode)" />
-      <_SimulacraIsolationOwnCode Include="@(_ResolvedProjectReferencePaths->'%(Filename)')" />
-      <_SimulacraIsolationOwnCode Remove="@(_SimulacraIsolationNotOwnCode)" />
-      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition=" '@(_SimulacraIsolationOwnCode)' != '' ">
-        <_Parameter1>Simulacra.Isolation.OwnCode</_Parameter1>
-        <_Parameter2>%(_SimulacraIsolationOwnCode.Identity)</_Parameter2>
-      </AssemblyAttribute>
-      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
-        <_Parameter1>Simulacra.Isolation.TestCode</_Parameter1>
-        <_Parameter2>$(AssemblyName)</_Parameter2>
-      </AssemblyAttribute>
-    </ItemGroup>
-  </Target>
 
 </Project>

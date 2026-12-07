@@ -1,18 +1,16 @@
 using System.Collections;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using Simulacra;
 
-namespace Simulacra.Behaviors;
+namespace Doppelganger;
 
-/// <summary>
-/// Handles every invocation by returning the default value of its return type, and of its <c>out</c> parameters.
-/// Tasks are returned completed, with a default result, and collections empty rather than null, as Moq does:
-/// arrays, the collection interfaces of <c>System.Collections</c> and <c>System.Collections.Generic</c>,
-/// <see cref="IAsyncEnumerable{T}"/>, <see cref="IQueryable{T}"/>, and the concrete collections of
-/// <c>System.Collections.Generic</c> and <c>System.Collections.ObjectModel</c>. Mutable collections are new on every call.
-/// Usually placed last in the pipeline so it catches whatever earlier behaviors did not handle.
-/// </summary>
-public sealed class DefaultValueBehavior : ISimulacrumBehavior
+// Answers every invocation with the default of its return type and of its out parameters, as a loose mock does. Tasks
+// come completed, with a default result, and collections empty rather than null, as with Moq: arrays, the collection
+// interfaces of System.Collections and System.Collections.Generic, IAsyncEnumerable<T>, IQueryable<T>, and the concrete
+// collections of System.Collections.Generic and System.Collections.ObjectModel. Mutable collections are new on every
+// call.
+internal sealed class DefaultValueBehavior : ISimulacrumBehavior
 {
     private static readonly MethodInfo _fromResult = typeof(Task).GetMethod(nameof(Task.FromResult))!;
     private static readonly MethodInfo _emptyArray = typeof(Array).GetMethod(nameof(Array.Empty))!;

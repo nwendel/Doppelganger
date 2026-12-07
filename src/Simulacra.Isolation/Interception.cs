@@ -2,12 +2,119 @@ using System.Reflection;
 
 namespace Simulacra.Isolation;
 
-// Intercepts calls to static methods through the isolation profiler. Doppelganger.Isolation's static and extension
-// mocks are built on Intercept and InterceptFirstArgument; the Replace overloads are only used by tests.
-internal static class Interception
+/// <summary>
+/// Intercepts calls of any method with a body, static or not, through the isolation profiler: the first interception of
+/// a method rewrites it, and its calls then run the handlers added for it, latest first, until their handles are
+/// disposed.
+/// </summary>
+public static class Interception
 {
-    // Why the profiler isn't active, or null when it is. Intercept throws with it
+    private static readonly InterceptionOptions _always = new();
+
+    /// <summary>
+    /// Why the profiler can't intercept, or null when it can: it didn't attach, Hot Reload edited code, or the runtime
+    /// refused a rewrite. <see cref="Intercept"/> throws an <see cref="IsolationException"/> with it.
+    /// </summary>
     public static string? Failure => ProfilerBridge.Failure;
+
+    /// <summary>
+    /// Runs <paramref name="handler"/> for calls of <paramref name="method"/>, on any instance, until the returned handle
+    /// is disposed. A generic method is given as its definition, and the handler gets the instantiation that was called.
+    /// </summary>
+    public static IDisposable Intercept(MethodInfo method, InterceptionHandler handler, InterceptionOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(method);
+        ArgumentNullException.ThrowIfNull(handler);
+
+        options ??= _always;
+        if (options.MarkedCallsOnly)
+        {
+            MarkCalls(method);
+        }
+
+        return Add(method, new SimulacrumHooks.Replacement(null, options.IsActive, (instance, called, arguments, next) => handler((MethodInfo)called, instance, arguments, next)) { MarkedCallsOnly = options.MarkedCallsOnly, ObservedCall = options.ObservedCall });
+    }
+
+    /// <summary>
+    /// Runs <paramref name="handler"/> for calls of the static <paramref name="method"/> whose first argument, an object
+    /// reference, passes <paramref name="firstArgument"/>, such as extension methods called on one instance. The check
+    /// runs on every call of the method in the process, so keep it cheap. A generic method is given as an instantiation;
+    /// its definition is rewritten, and the handler runs for every instantiation called on a first argument that passes.
+    /// </summary>
+    public static IDisposable InterceptFirstArgument(MethodInfo method, Func<object, bool> firstArgument, InterceptionHandler handler, InterceptionOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(method);
+        ArgumentNullException.ThrowIfNull(firstArgument);
+        ArgumentNullException.ThrowIfNull(handler);
+
+        if (!SimulacrumHooks.PassesFirstArgument(method) || method.ContainsGenericParameters)
+        {
+            throw new ArgumentException($"{method.DeclaringType}.{method.Name} is not a static method, without open type parameters, whose first parameter takes an object reference.", nameof(method));
+        }
+
+        options ??= _always;
+        if (options.MarkedCallsOnly)
+        {
+            MarkCalls(method);
+        }
+
+        return Add(
+            method.IsGenericMethod ? method.GetGenericMethodDefinition() : method,
+            new SimulacrumHooks.Replacement(null, options.IsActive, (instance, called, arguments, next) => handler((MethodInfo)called, instance, arguments, next)) { Filter = firstArgument, MarkedCallsOnly = options.MarkedCallsOnly, ObservedCall = options.ObservedCall });
+    }
+
+    /// <summary>
+    /// The statics of <paramref name="type"/>, accessors included, that marked or observed code calls or takes the
+    /// address of. A generic method is given as its definition.
+    /// </summary>
+    public static IEnumerable<MethodInfo> CalledStaticsOf(Type type)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        return MarkedCode.CalledStaticsOf(type);
+    }
+
+    /// <summary>
+    /// Whether marked or observed code calls <paramref name="method"/>, or takes its address. A generic method's
+    /// instantiations all count.
+    /// </summary>
+    public static bool IsCalledFromMarkedCode(MethodInfo method)
+    {
+        ArgumentNullException.ThrowIfNull(method);
+        return MarkedCode.Calls(method.IsGenericMethod ? method.GetGenericMethodDefinition() : method);
+    }
+
+    /// <summary>
+    /// Rewrites <paramref name="method"/> and marks its calls in marked and observed code, ahead of any handler; nothing
+    /// when neither calls it. Only code that hasn't started running can be marked, so call it from a module initializer.
+    /// A generic method is marked for all its instantiations.
+    /// </summary>
+    public static void MarkCalls(MethodInfo method)
+    {
+        if (IsCalledFromMarkedCode(method))
+        {
+            MarkedCode.MarkCallers(SimulacrumHooks.GetOrRewrite(method.IsGenericMethod ? method.GetGenericMethodDefinition() : method));
+        }
+    }
+
+    /// <summary>
+    /// The next call of <paramref name="method"/> on this thread counts as made from marked code: for calls made by
+    /// reflection, which the profiler can't mark.
+    /// </summary>
+    public static void MarkNextCall(MethodInfo method)
+    {
+        ArgumentNullException.ThrowIfNull(method);
+        SimulacrumHooks.MarkCall(SimulacrumHooks.GetOrRewrite(method.IsGenericMethod ? method.GetGenericMethodDefinition() : method).Id);
+    }
+
+    /// <summary>
+    /// The method <paramref name="delegate"/> calls. Marked code creates delegates of rewritten methods from wrappers,
+    /// which stand for the method they wrap.
+    /// </summary>
+    public static MethodInfo GetMethod(Delegate @delegate)
+    {
+        ArgumentNullException.ThrowIfNull(@delegate);
+        return MarkedCode.Unwrap(@delegate.Method);
+    }
 
     // Only for this instance; other instances run the real method
     internal static IDisposable Replace(object instance, MethodInfo method, Func<object?[], object?> replacement)
@@ -36,100 +143,9 @@ internal static class Interception
             throw new ArgumentException("Only constructors of classes can be replaced.", nameof(method));
         }
 
-        return Add(method, new SimulacrumHooks.Replacement(null, new InterceptionScope(), (instance, _, arguments, _) => replacement(instance, arguments)));
-    }
-
-    // Calls made where the scope is active run the handler until the handle is disposed. next passes a call on to the
-    // handler added before, or to the real method. The first interception of a method rewrites it. By-reference
-    // arguments are given as the values they point to; what the handler leaves in their place in the array it was given
-    // is assigned to the ref and out ones. A generic method is given as its definition, and the handler is given the
-    // instantiation that was called; a non-generic one is given itself. ownCodeOnly limits it to calls made from the
-    // user's own code (see OwnCode); testCall is then called for each call from the test project it would have answered,
-    // which it answers when testCall returns true and otherwise runs the real code.
-    public static IDisposable Intercept(MethodInfo method, InterceptionScope scope, Func<MethodInfo, object?[], Func<object?[], object?>, object?> handler, bool ownCodeOnly = false, Func<bool>? testCall = null)
-    {
-        ArgumentNullException.ThrowIfNull(method);
-        ArgumentNullException.ThrowIfNull(scope);
-        ArgumentNullException.ThrowIfNull(handler);
-
-        if (!method.IsStatic)
-        {
-            throw new ArgumentException($"{method.DeclaringType}.{method.Name} is not static.", nameof(method));
-        }
-
-        if (ownCodeOnly)
-        {
-            PrepareOwnCalls(method);
-        }
-
-        return Add(method, new SimulacrumHooks.Replacement(null, scope, (_, called, arguments, next) => handler((MethodInfo)called, arguments, next)) { OwnCodeOnly = ownCodeOnly, TestCall = testCall is null ? null : _ => testCall() });
-    }
-
-    // For extension methods mocked for one instance: calls whose first argument passes the check run the handler, from
-    // any code. The check runs on every call of the method in the process, so keep it cheap. A generic method is given
-    // as an instantiation; its definition is rewritten for all of them, and the handler runs for every instantiation
-    // called on a receiver that passes the check. With ownCodeOnly, testCall is given the receiver of each call from the
-    // test project that would have run the handler, as for Intercept.
-    public static IDisposable InterceptFirstArgument(MethodInfo method, Func<object, bool> firstArgument, Func<object?[], Func<object?[], object?>, object?> handler, bool ownCodeOnly = false, Func<object, bool>? testCall = null)
-    {
-        ArgumentNullException.ThrowIfNull(method);
-        ArgumentNullException.ThrowIfNull(firstArgument);
-        ArgumentNullException.ThrowIfNull(handler);
-
-        if (!SimulacrumHooks.PassesFirstArgument(method) || method.ContainsGenericParameters)
-        {
-            throw new ArgumentException($"{method.DeclaringType}.{method.Name} is not a static method, without open type parameters, whose first parameter takes an object reference.", nameof(method));
-        }
-
-        if (ownCodeOnly)
-        {
-            PrepareOwnCalls(method);
-        }
-
-        return Add(
-            method.IsGenericMethod ? method.GetGenericMethodDefinition() : method,
-            new SimulacrumHooks.Replacement(null, null, (_, _, arguments, next) => handler(arguments, next)) { Filter = firstArgument, OwnCodeOnly = ownCodeOnly, TestCall = testCall is null ? null : first => testCall(first!) });
-    }
-
-    // The statics of type, accessors included, that the user's own code calls or takes the address of
-    public static IEnumerable<MethodInfo> CalledStaticsOf(Type type)
-    {
-        ArgumentNullException.ThrowIfNull(type);
-        return OwnCode.CalledStaticsOf(type);
-    }
-
-    // The method a delegate calls. The user's own code creates delegates of hooked methods from wrappers (see OwnCode),
-    // which stand for the method they wrap.
-    public static MethodInfo GetMethod(Delegate @delegate)
-    {
-        ArgumentNullException.ThrowIfNull(@delegate);
-        return OwnCode.Unwrap(@delegate.Method);
-    }
-
-    // Whether the user's own code or the test project calls method, or takes its address. A generic method's instantiations all count.
-    public static bool IsCalledByOwnCode(MethodInfo method)
-    {
-        ArgumentNullException.ThrowIfNull(method);
-        return OwnCode.Calls(method.IsGenericMethod ? method.GetGenericMethodDefinition() : method);
-    }
-
-    // Rewrites method and marks its calls in the user's own code and the test project (see OwnCode), ahead of any
-    // handler; nothing when neither calls it. Only code that hasn't started running yet can be marked, so this is called from module
-    // initializers, before any test runs. A generic method is marked for all its instantiations.
-    public static void PrepareOwnCalls(MethodInfo method)
-    {
-        if (IsCalledByOwnCode(method))
-        {
-            OwnCode.MarkCallers(SimulacrumHooks.GetOrRewrite(method.IsGenericMethod ? method.GetGenericMethodDefinition() : method));
-        }
-    }
-
-    // The next call of method on this thread counts as made from the user's own code: for calls a mock makes by
-    // reflection on the user's behalf, which the profiler can't mark
-    public static void MarkNextCallAsOwn(MethodInfo method)
-    {
-        ArgumentNullException.ThrowIfNull(method);
-        SimulacrumHooks.MarkOwnCall(SimulacrumHooks.GetOrRewrite(method.IsGenericMethod ? method.GetGenericMethodDefinition() : method).Id);
+        // Set in this synchronous method, so it stays visible to the caller and flows into what it awaits
+        var flow = new AsyncLocal<bool> { Value = true };
+        return Add(method, new SimulacrumHooks.Replacement(null, () => flow.Value, (instance, _, arguments, _) => replacement(instance, arguments)));
     }
 
     private static Handle Add(MethodBase method, SimulacrumHooks.Replacement replacement)

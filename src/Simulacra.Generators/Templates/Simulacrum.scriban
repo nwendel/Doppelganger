@@ -4,7 +4,7 @@
 func invoke(invocation, indent)
     text = ""
     # out parameters must be definitely assigned before they are read. SkipInit satisfies the compiler without
-    # writing, so the caller's current value reaches the pipeline, which mocking libraries use to record it
+    # writing, so the caller's current value reaches the pipeline, where behaviors can read it
     for name in invocation.out_parameters
         text = text + indent + "global::System.Runtime.CompilerServices.Unsafe.SkipInit(out " + name + ");\n"
     end

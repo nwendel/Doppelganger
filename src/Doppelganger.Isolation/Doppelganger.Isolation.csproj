@@ -17,4 +17,14 @@
     <ProjectReference Include="..\Simulacra.Isolation\Simulacra.Isolation.csproj" PrivateAssets="none" />
   </ItemGroup>
 
+  <!-- buildTransitive, so a project that gets this package through another one gets them too -->
+  <ItemGroup>
+    <None Include="buildTransitive\Doppelganger.Isolation.targets" Pack="true" PackagePath="build;buildTransitive" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The tests use the internals that track the running test -->
+    <InternalsVisibleTo Include="Doppelganger.Isolation.Tests" />
+  </ItemGroup>
+
 </Project>

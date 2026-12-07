@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Linq.Expressions;
 using System.Reflection;
 
-namespace Simulacra.Isolation;
+namespace Doppelganger;
 
 // The test running in the current flow, as far as a test framework tells: Microsoft.Testing.Platform's test span
 // (see TestSpan), or xUnit v3's TestContext.Current, read by reflection so no xUnit package is referenced. The xUnit

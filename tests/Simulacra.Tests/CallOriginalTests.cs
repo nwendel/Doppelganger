@@ -45,8 +45,8 @@ public class CallOriginalTests
             return next(invocation);
         });
 
-        var account = Simulacrum.Create<Account>(_constructor, behavior, new DefaultValueBehavior());
-        var calculator = Simulacrum.Create<ICalculator>(behavior, new DefaultValueBehavior());
+        var account = Simulacrum.Create<Account>(_constructor, behavior, new DefaultBehavior());
+        var calculator = Simulacrum.Create<ICalculator>(behavior, new DefaultBehavior());
         account.Balance();
         account.Echo(1);
         calculator.Add(1, 2);

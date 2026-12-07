@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace Simulacra.Isolation;
+namespace Doppelganger;
 
 // Microsoft.Testing.Platform runs each test of a framework using its TestExecution API (MSTest 4.5+) in its own
 // Activity, which stays current through the constructor, init, test and cleanup. The platform only creates them with

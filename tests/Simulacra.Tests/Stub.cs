@@ -1,5 +1,3 @@
-using Simulacra.Behaviors;
-
 namespace Simulacra.Tests;
 
 /// <summary>
@@ -10,5 +8,5 @@ public static class Stub
     [SimulacrumGenerator]
     public static T Of<T>()
         where T : class
-        => Simulacrum.Create<T>(new DefaultValueBehavior());
+        => Simulacrum.Create<T>(new DefaultBehavior());
 }

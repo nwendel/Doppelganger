@@ -450,7 +450,7 @@ internal sealed class SimulacrumEmitter
     }
 
     // Method type parameters can't appear in a static field initializer, so use Type.MakeGenericMethodParameter
-    private static string GetRuntimeType(ITypeSymbol type)
+    public static string GetRuntimeType(ITypeSymbol type)
     {
         if (!NeedsConstruction(type))
         {

@@ -158,7 +158,7 @@ project:
 ```
 
 The isolation package's build targets turn the diagnostics on when that package is referenced (set
-`SimulacraIsolationTestingPlatformDiagnostics` to `false` to opt out). No exporter or OpenTelemetry setup is needed:
+`DoppelgangerIsolationTestingPlatformDiagnostics` to `false` to opt out). No exporter or OpenTelemetry setup is needed:
 the isolation package listens to the platform's test spans itself and doesn't record them.
 Neither scope reaches work that doesn't flow the `ExecutionContext`, such as `ThreadPool.UnsafeQueueUserWorkItem`.
 

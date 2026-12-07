@@ -57,4 +57,31 @@ internal static class SimulacraDiagnostics
         category: _category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor NotABehavior = new(
+        id: "SIMULACRA007",
+        title: "Generator attribute is not a behavior",
+        messageFormat: "'{0}' is marked [SimulacrumGenerator] but doesn't implement Simulacra.ISimulacrumBehavior, so '{1}' can't be intercepted through it",
+        category: _category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "An attribute class marked [SimulacrumGenerator] has every method that carries it intercepted, and each call runs through the method's instance of the attribute, so the attribute must be a behavior.");
+
+    public static readonly DiagnosticDescriptor IsolationNotReferenced = new(
+        id: "SIMULACRA008",
+        title: "Interception needs Simulacra.Isolation",
+        messageFormat: "'{0}' is intercepted through [{1}], which needs the isolation profiler: reference the Simulacra.Isolation package",
+        category: _category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "Methods that carry an attribute marked [SimulacrumGenerator] are rewritten at startup by the isolation profiler, which comes with the Simulacra.Isolation package.");
+
+    public static readonly DiagnosticDescriptor MethodNotInterceptable = new(
+        id: "SIMULACRA009",
+        title: "Method cannot be intercepted",
+        messageFormat: "'{0}' can't be intercepted through [{1}]: {2}",
+        category: _category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "Only methods with a body can be intercepted, outside generic types, whose arguments and result can be boxed, of types the generated code can name.");
 }

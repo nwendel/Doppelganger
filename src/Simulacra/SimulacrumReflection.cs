@@ -41,4 +41,16 @@ public static class SimulacrumReflection
         return declaringType.GetMethod(name, genericParameterCount, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly, null, parameterTypes, null)
             ?? throw new SimulacrumException($"Could not find {declaringType.FullName}.{name}. The generated simulacrum is out of sync with the class.");
     }
+
+    /// <summary>
+    /// Looks up a method, static or not and of any accessibility, on the type that declares it: a method intercepted
+    /// through an attribute marked <see cref="SimulacrumGeneratorAttribute"/>.
+    /// </summary>
+    public static MethodInfo GetInterceptedMethod(Type declaringType, string name, int genericParameterCount, Type[] parameterTypes)
+    {
+        ArgumentNullException.ThrowIfNull(declaringType);
+
+        return declaringType.GetMethod(name, genericParameterCount, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly, null, parameterTypes, null)
+            ?? throw new SimulacrumException($"Could not find {declaringType.FullName}.{name}. The generated interception is out of sync with the method.");
+    }
 }
