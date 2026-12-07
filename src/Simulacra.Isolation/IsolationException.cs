@@ -1,4 +1,4 @@
-namespace Simulacra;
+namespace Simulacra.Isolation;
 
 /// <summary>
 /// Thrown when Simulacra.Isolation can't intercept: its profiler didn't attach, Hot Reload can edit the code it would

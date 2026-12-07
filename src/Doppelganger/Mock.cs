@@ -143,16 +143,6 @@ public sealed class Mock<T>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public override string ToString() => $"Mock<{typeof(T).Name}>";
 
-    // A class mock that needs Doppelganger.Isolation's profiler, when it isn't working
-    private static T Create(Func<T> create)
-    {
-        try
-        {
-            return create();
-        }
-        catch (IsolationException ex)
-        {
-            throw new MockException($"Mock<{typeof(T).Name}> can't be created. {ex.Message}", ex);
-        }
-    }
+    // Doppelganger.Isolation wraps the creation, for a class mock that needs its profiler when it isn't working
+    private static T Create(Func<T> create) => MockCore.Creating is { } creating ? (T)creating(typeof(T), create) : create();
 }

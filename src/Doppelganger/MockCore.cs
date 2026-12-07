@@ -34,6 +34,9 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
     // Set by Doppelganger.Isolation, to intercept the extension methods the test's lambdas name
     public static Action<MockCore, object, Type>? Created { get; set; }
 
+    // Set by Doppelganger.Isolation, to turn its profiler's failures into a MockException
+    public static Func<Type, Func<object>, object>? Creating { get; set; }
+
     public MockBehavior Behavior { get; } = behavior;
 
     public bool IsRecording => _recordingCore == this;
