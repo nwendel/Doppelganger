@@ -28,6 +28,11 @@ internal static class GeneratorRunner
     ];
 
     /// <summary>
+    /// What Doppelganger.Isolation's build targets write into the test project's assembly: the isolated proxies opt-in.
+    /// </summary>
+    public static SyntaxTree IsolationOptIn { get; } = CSharpSyntaxTree.ParseText("""[assembly: System.Reflection.AssemblyMetadata("Simulacra.Isolation.Proxies", "true")]""", _parseOptions, "IsolationOptIn.cs");
+
+    /// <summary>
     /// Runs the generator like <see cref="Run(string)"/>, for a project that references Doppelganger.Isolation and any
     /// further <paramref name="references"/>.
     /// </summary>
@@ -53,7 +58,7 @@ internal static class GeneratorRunner
     public static CSharpCompilation CreateCompilation(string source, bool isolation, params MetadataReference[] references)
         => CSharpCompilation.Create(
             "Tests",
-            [Parse(source)],
+            isolation ? [Parse(source), IsolationOptIn] : [Parse(source)],
             (isolation ? _references.AddRange(_isolationReferences) : _references).AddRange(references),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
 

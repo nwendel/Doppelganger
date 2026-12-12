@@ -7,4 +7,15 @@
     <RuntimeHostConfigurationOption Include="STARTUP_HOOKS" Value="Simulacra.Isolation" />
   </ItemGroup>
 
+  <!-- Simulacra hook the members they can't override (non-virtual members, sealed classes) only when the project asks
+       for it, as Doppelganger.Isolation's build targets do: a project that gets this package only through the code it
+       references keeps its proxies as they are. The generators read it from the assembly's metadata, so it needs the
+       generated assembly attributes (GenerateAssemblyInfo, on by default) -->
+  <ItemGroup Condition=" '$(SimulacraIsolatedProxies)' == 'true' ">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>Simulacra.Isolation.Proxies</_Parameter1>
+      <_Parameter2>true</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
 </Project>

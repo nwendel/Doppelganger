@@ -338,6 +338,11 @@ mocks statics for.
 
 No environment variables or runsettings are needed.
 
+The package's build targets also set the MSBuild property `SimulacraIsolatedProxies` to `true`, which is what turns
+class mocks into the kind described above. Code under test that uses Simulacra.Isolation itself, for example through a
+caching library built on it, brings that package along without the property, so a test project that only references
+Doppelganger keeps its class mocks as they are.
+
 It works the same with Hot Reload switched on for the run, as Rider does for Debug builds, and under a debugger with
 Edit and Continue. Actually applying an edit while the tests run is the exception: see Troubleshooting.
 

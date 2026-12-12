@@ -39,4 +39,13 @@
     <None Include="$(PackageReadmePath)" Pack="true" PackagePath="README.md" Visible="false" />
   </ItemGroup>
 
+  <!-- The packages depend on each other at exactly the version they were packed with, not that version or later as
+       NuGet makes project references by default: they share internals (InternalsVisibleTo) and the generators compile in
+       the same rules (src/Shared), so mixed versions would fail at run time or disagree on members -->
+  <Target Name="_PinProjectReferenceVersions" AfterTargets="_GetProjectReferenceVersions">
+    <ItemGroup>
+      <_ProjectReferencesWithVersions Update="@(_ProjectReferencesWithVersions)" ProjectVersion="[%(ProjectVersion)]" />
+    </ItemGroup>
+  </Target>
+
 </Project>

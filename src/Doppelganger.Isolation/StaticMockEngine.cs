@@ -48,6 +48,7 @@ internal sealed class StaticMockEngine : IDisposable
             throw new MockException($"{name} can't intercept statics. {failure}");
         }
 
+        IsolationHooks.Install();
         Core = new MockCore(behavior);
         _target = new StaticTarget(Core);
 
@@ -301,7 +302,7 @@ internal sealed class StaticMockEngine : IDisposable
 
         if (_lambdas == 0 && !_handling)
         {
-            Core.AddTestCall(method);
+            IsolationHooks.AddTestCall(Core, method);
         }
 
         return false;

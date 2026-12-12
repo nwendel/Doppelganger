@@ -23,8 +23,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The tests use the internal constructor and instance replacement -->
-    <InternalsVisibleTo Include="Doppelganger.Isolation.Tests" />
+    <!-- The tests use instance replacement -->
+    <InternalsVisibleTo Include="Simulacra.Isolation.Tests" />
   </ItemGroup>
 
   <!-- The native profiler, published with NativeAOT for the machine building it. NativeAOT can't cross-compile between

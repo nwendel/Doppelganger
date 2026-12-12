@@ -1,17 +1,16 @@
-using Doppelganger.Generated;
 using Doppelganger.Isolation.Target;
 using Simulacra.Isolation;
 
 namespace Doppelganger.Isolation.Tests;
 
-public class ClassMockSupportTests
+public class IsolationHooksTests
 {
     [Fact]
     public void Create_IsolationFails_ThrowsMockException()
     {
         var failure = new IsolationException("The profiler didn't attach.");
 
-        var ex = Assert.Throws<MockException>(() => ClassMockSupport.Create(typeof(Thermostat), () => throw failure));
+        var ex = Assert.Throws<MockException>(() => new IsolationHooks().Create(typeof(Thermostat), () => throw failure));
 
         Assert.Equal("Mock<Thermostat> can't be created. The profiler didn't attach.", ex.Message);
         Assert.Same(failure, ex.InnerException);
@@ -22,6 +21,6 @@ public class ClassMockSupportTests
     {
         var clock = new object();
 
-        Assert.Same(clock, ClassMockSupport.Create(typeof(Thermostat), () => clock));
+        Assert.Same(clock, new IsolationHooks().Create(typeof(Thermostat), () => clock));
     }
 }

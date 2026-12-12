@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using Simulacra.Isolation;
 
 namespace Doppelganger.Generated;
 
@@ -12,17 +11,5 @@ public static class ClassMockSupport
     /// <summary>
     /// Makes a class mock that needs the profiler throw a <see cref="MockException"/> when it isn't working.
     /// </summary>
-    public static void Register() => MockCore.Creating = Create;
-
-    internal static object Create(Type mocked, Func<object> create)
-    {
-        try
-        {
-            return create();
-        }
-        catch (IsolationException ex)
-        {
-            throw new MockException($"Mock<{mocked.Name}> can't be created. {ex.Message}", ex);
-        }
-    }
+    public static void Register() => IsolationHooks.Install();
 }

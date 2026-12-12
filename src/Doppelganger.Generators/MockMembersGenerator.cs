@@ -344,7 +344,7 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
         // Unmockable types are reported by the Simulacra generator. Generic helpers still get members for the
         // definition.
         if (mocked is not { TypeKind: TypeKind.Interface or TypeKind.Delegate or TypeKind.Class } @interface
-            || SourceGeneration.Proxyability.Check([mocked], out _, SourceGeneration.Isolation.IsReferenced(compilation)) == SourceGeneration.ProxyCheck.Unsupported)
+            || SourceGeneration.Proxyability.Check([mocked], out _, SourceGeneration.Isolation.IsEnabled(compilation)) == SourceGeneration.ProxyCheck.Unsupported)
         {
             return default;
         }
@@ -355,7 +355,7 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
         {
             var skip = ContainsTypeParameter(@interface)
                 || !compilation.IsSymbolAccessibleWithin(@interface, compilation.Assembly)
-                || (SourceGeneration.Constructors.GetCallable(@interface, compilation.Assembly).IsEmpty && !(@interface.IsSealed && SourceGeneration.Isolation.IsReferenced(compilation)));
+                || (SourceGeneration.Constructors.GetCallable(@interface, compilation.Assembly).IsEmpty && !(@interface.IsSealed && SourceGeneration.Isolation.IsEnabled(compilation)));
             return skip ? default : new([_memberSources.Get(@interface, compilation, MembersEmitter.GetSource)]);
         }
 

@@ -1,4 +1,4 @@
-namespace Doppelganger.Isolation.Tests;
+namespace Simulacra.Isolation.Tests;
 
 public class AttributeInterceptionTests
 {

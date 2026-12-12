@@ -1,9 +1,8 @@
 using System.Reflection.Metadata;
 using System.Runtime.CompilerServices;
 using Doppelganger.Isolation.Target;
-using Simulacra.Isolation;
 
-namespace Doppelganger.Isolation.Tests;
+namespace Simulacra.Isolation.Tests;
 
 // With Hot Reload on, a method can only be hooked before it first runs. Mocks hook theirs from generated module
 // initializers; InterceptionTests hooks methods by hand when a test is already running, so they are hooked here first.

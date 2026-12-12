@@ -45,7 +45,7 @@ public sealed class SimulacraGenerator : IIncrementalGenerator
         // else unsupported is reported here, where it's passed, not when the simulacrum is created.
         // A marked constructor takes the type arguments of the type it creates
         var typeArguments = method.MethodKind == MethodKind.Constructor ? method.ContainingType.TypeArguments : method.TypeArguments;
-        switch (SourceGeneration.Proxyability.Check(typeArguments, out var reason, SourceGeneration.Isolation.IsReferenced(context.SemanticModel.Compilation)))
+        switch (SourceGeneration.Proxyability.Check(typeArguments, out var reason, SourceGeneration.Isolation.IsEnabled(context.SemanticModel.Compilation), SourceGeneration.Isolation.GetHint(context.SemanticModel.Compilation)))
         {
             case SourceGeneration.ProxyCheck.Deferred:
                 if (GetUnmarkedTypeParameter(method, typeArguments) is not { } unmarked)
@@ -94,7 +94,7 @@ public sealed class SimulacraGenerator : IIncrementalGenerator
             .Select(u => new DiagnosticInfo(SimulacraDiagnostics.UnsupportedMember, location, new[] { string.Join(", ", interfaces.Select(static t => t.ToDisplayString())), u[0], u[1] }.ToEquatableArray()))
             .ToEquatableArray();
 
-        return new SimulacrumModel(key, nameParts, typeOfs, source, diagnostics, interfaces is [{ TypeKind: TypeKind.Class }], SourceGeneration.Isolation.IsReferenced(context.SemanticModel.Compilation));
+        return new SimulacrumModel(key, nameParts, typeOfs, source, diagnostics, interfaces is [{ TypeKind: TypeKind.Class }], SourceGeneration.Isolation.IsEnabled(context.SemanticModel.Compilation));
     }
 
     [SuppressMessage("StyleCop.CSharp.ReadabilityRules", "SA1118:ParameterMustNotSpanMultipleLines", Justification = "Generated source is clearer as a raw string literal")]
@@ -191,7 +191,7 @@ public sealed class SimulacraGenerator : IIncrementalGenerator
         var compilation = context.SemanticModel.Compilation;
         var constructors = SourceGeneration.Constructors.GetCallable(@class, compilation.Assembly);
         var location = context.Node.GetLocation();
-        var isolated = SourceGeneration.Isolation.IsReferenced(compilation);
+        var isolated = SourceGeneration.Isolation.IsEnabled(compilation);
         var passesConstructor = attribute.NamedArguments.Any(static a => a is { Key: "ConstructorArguments", Value.Value: true });
         if (constructors.IsEmpty && (passesConstructor || !isolated || !@class.IsSealed))
         {

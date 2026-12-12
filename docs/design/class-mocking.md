@@ -763,7 +763,11 @@ does with it.
   generate hook registrations, Doppelganger to generate the extra setup members. Users never see it. As built, the type
   is `Simulacra.Isolation.SimulacrumHooks`, public but hidden from IntelliSense, rather than an internal attribute: the
   compiler only imports the public types of a referenced assembly, so a generator can't see an internal one. It is also
-  the entry point the generated code calls.
+  the entry point the generated code calls. Since 2026-12-08 the type only says Simulacra.Isolation is there: proxies
+  are isolated when the project also sets the MSBuild property `SimulacraIsolatedProxies`, which Doppelganger.Isolation's
+  build targets do and Simulacra.Isolation's write into the assembly as `[AssemblyMetadata("Simulacra.Isolation.Proxies",
+  "true")]` for the generators to read. Code under test that uses Simulacra.Isolation for attribute interception brings
+  it to its test project transitively, and that alone must not change the project's class mocks.
 - **Discoverability:** without the package, the Doppelganger analyzer reports its own error instead of a bare CS1061 when
   a non-virtual member is set up ("'Load' is not virtual. Reference Doppelganger.Isolation to set up non-virtual
   members."), and the same for a sealed class instead of `SIMULACRA003`.

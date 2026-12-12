@@ -1,5 +1,12 @@
 <Project>
 
+  <!-- Has the generators mock non-virtual members and sealed classes through the profiler, and create class mocks
+       without running a constructor (see Simulacra.Isolation's build targets). Set to false to keep class mocks as they
+       are without this package -->
+  <PropertyGroup>
+    <SimulacraIsolatedProxies Condition=" '$(SimulacraIsolatedProxies)' == '' ">true</SimulacraIsolatedProxies>
+  </PropertyGroup>
+
   <!-- Has Simulacra.Isolation's startup hook run Doppelganger.Isolation's startup too, which listens for the test spans
        below before the test framework starts -->
   <ItemGroup>

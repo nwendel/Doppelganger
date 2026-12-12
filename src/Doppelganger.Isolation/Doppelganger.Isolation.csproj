@@ -2,8 +2,8 @@
 
   <!-- The package that lets Doppelganger mock non-virtual members, sealed classes and statics. Its own assembly holds
        StaticMock<T>, which only works with the profiler. The profiler, its bridge and the startup-hook build targets are
-       in the Simulacra.Isolation package, which this one depends on; referencing it (through this package or alone) is
-       the opt-in both generators look for. See docs/design/class-mocking.md -->
+       in the Simulacra.Isolation package, which this one depends on. This package's build targets set
+       SimulacraIsolatedProxies, the opt-in both generators look for. See docs/design/class-mocking.md -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <PackageId>Doppelganger.Isolation</PackageId>

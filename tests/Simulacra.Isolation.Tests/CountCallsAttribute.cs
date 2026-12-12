@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
-using Simulacra;
 
-namespace Doppelganger.Isolation.Tests;
+namespace Simulacra.Isolation.Tests;
 
 [SimulacrumGenerator]
 [AttributeUsage(AttributeTargets.Method)]

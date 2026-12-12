@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
-using Simulacra;
 
-namespace Doppelganger.Isolation.Tests;
+namespace Simulacra.Isolation.Tests;
 
 // What a memoization library built on Simulacra looks like: an attribute that is the behavior
 [SimulacrumGenerator]

@@ -48,7 +48,7 @@ internal sealed class SymbolCache<TValue>
 
     private sealed class Scope(Compilation compilation)
     {
-        public Context Context { get; } = new(compilation.Assembly.Identity.GetDisplayName(fullKey: true), SourceGeneration.Isolation.IsReferenced(compilation));
+        public Context Context { get; } = new(compilation.Assembly.Identity.GetDisplayName(fullKey: true), SourceGeneration.Isolation.IsEnabled(compilation));
 
         public ConcurrentDictionary<INamedTypeSymbol, TValue> Values { get; } = new(SymbolEqualityComparer.IncludeNullability);
     }

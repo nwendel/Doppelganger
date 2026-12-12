@@ -34,7 +34,7 @@ internal static class ExtensionMocks
     {
         var added = methods.ToArray();
         ImmutableInterlocked.Update(ref _registered, static (list, added) => list.AddRange(added.Where(a => !list.Contains(a))), added.Select(m => (receiver, m)).ToArray());
-        MockCore.Created = OnCreated;
+        IsolationHooks.Install();
         if (Interception.Failure is null)
         {
             foreach (var method in added)
@@ -69,7 +69,8 @@ internal static class ExtensionMocks
         }
     }
 
-    private static void OnCreated(MockCore core, object instance, Type mocked)
+    // A new mock, through IsolationHooks
+    public static void OnCreated(MockCore core, object instance, Type mocked)
     {
         // Only those the user's own code calls; SetupExtension and VerifyExtension intercept the others they name. Extensions
         // on object only when named, or every mock would answer calls such as an assertion library's Should().
@@ -105,7 +106,7 @@ internal static class ExtensionMocks
 
         if (!_handling && _receivers.TryGetValue(instance, out var receiver))
         {
-            receiver.Core.AddTestCall(method);
+            IsolationHooks.AddTestCall(receiver.Core, method);
         }
 
         return false;

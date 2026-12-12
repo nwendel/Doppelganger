@@ -1,4 +1,4 @@
-namespace Doppelganger.Isolation.Tests;
+namespace Simulacra.Isolation.Tests;
 
 // Each method counts how often its body runs, and is used by one test only, as tests run in parallel
 public class Memoized

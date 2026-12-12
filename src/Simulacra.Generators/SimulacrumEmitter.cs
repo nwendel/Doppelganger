@@ -44,7 +44,7 @@ internal sealed class SimulacrumEmitter
     private SimulacrumEmitter(Compilation compilation)
     {
         _compilation = compilation;
-        _isolated = SourceGeneration.Isolation.IsReferenced(compilation);
+        _isolated = SourceGeneration.Isolation.IsEnabled(compilation);
     }
 
     // Null, with the reasons, when a member can't be simulated
