@@ -45,7 +45,7 @@ rules. They are Simulacra's rules; Doppelganger only reads them:
 | `Signatures.cs` | Which signatures can pass through the pipeline boxed (no ref returns, ref structs or pointers) |
 | `Parameters.cs` | How parameter defaults and nullability are written in generated signatures |
 | `Proxyability.cs`, `ProxyCheck.cs` | Which types can be proxied at all (interfaces, a delegate, a class that can be derived from, or sealed with isolation) |
-| `Isolation.cs` | Whether isolation is referenced, from the `Simulacra.Isolation.SimulacrumHooks` type |
+| `Isolation.cs` | Whether Simulacra.Isolation is referenced (the `Simulacra.Isolation.SimulacrumHooks` type), whether proxies are isolated (`SimulacraIsolatedProxies`, as assembly metadata), and the package diagnostics name (`Simulacra.Isolation.Package` metadata, which Doppelganger's build targets write) |
 
 If the two generators disagreed on any of these, Doppelganger would generate setups for members that Simulacra never
 overrides, or miss ones it does. Generators can't easily share a DLL (see below), so both compile the same files in.
@@ -92,21 +92,15 @@ two repositories' histories and builds; copying the files by hand drifts.
 
 ### The package name in SIMULACRA003
 
-One Doppelganger name is left in Simulacra's rules: `Isolation.PackageName = "Doppelganger.Isolation"`, which
-`Proxyability` puts in the SIMULACRA003 message for a sealed class without isolation ("reference
-Doppelganger.Isolation to mock sealed classes"). Doppelganger users rely on that message (Doppelganger reports no
-diagnostic of its own for an unmockable type; see `UnmockableTypeTests`), and
-`ClassMockTests.Without_isolation_a_sealed_class_points_to_the_package` checks it.
-
-When Simulacra moves, it can't name Doppelganger. Options:
-
-1. **(Recommended)** Simulacra's message names `Simulacra.Isolation` by default, and reads an override from an MSBuild
-   property, e.g. `<SimulacraIsolationPackageHint>Doppelganger.Isolation</SimulacraIsolationPackageHint>`, made visible
-   to the generator with `<CompilerVisibleProperty>` and read through `AnalyzerConfigOptionsProvider`. Doppelganger's
-   `buildTransitive/Doppelganger.targets` sets it, so Doppelganger users keep today's message.
-2. Simulacra says `Simulacra.Isolation`, and the Doppelganger analyzer reports its own error for a sealed `Mock<T>`
-   (the design doc's "Discoverability" plan), suppressing or duplicating SIMULACRA003.
-3. A neutral message ("reference the isolation package"), which is less helpful.
+Resolved 2026-12-08, a variant of the earlier recommendation: Simulacra's SIMULACRA003 message for a sealed class
+without isolation says "reference Simulacra.Isolation and set the MSBuild property SimulacraIsolatedProxies to true" by
+default, and "reference <package>" when the compilation's assembly carries
+`[AssemblyMetadata("Simulacra.Isolation.Package", "<package>")]`. Doppelganger's `buildTransitive/Doppelganger.targets`
+writes it as an `AssemblyAttribute` item, so Doppelganger users keep "reference Doppelganger.Isolation to mock sealed
+classes" (`ClassMockTests.Generate_SealedClassWithoutIsolation_PointsToThePackage`). Assembly metadata rather than a
+`CompilerVisibleProperty` keeps every rule a function of the `Compilation`, as the isolated-proxies opt-in is too.
+SIMULACRA006's message still shows `new Mock<T>(x => x.New(...))` next to `Simulacrum.Create<T>(constructor, ...)`, the
+last Doppelganger wording in Simulacra's diagnostics.
 
 ## Doppelganger-only code
 
@@ -118,17 +112,22 @@ Doppelganger code, so the move is a plain cut.
 
 1. Create the Simulacra repo with the projects above, its tests, and the platform matrix and pack check from
    `build.yml`; add the `Simulacra.SourceGeneration.Sources` package.
-2. Resolve the SIMULACRA003 package name (option 1 above), in both repos.
+2. Drop the Doppelganger example from SIMULACRA006's message (or pass it the same way as the package name).
 3. Release Simulacra.
 4. In Doppelganger: replace the project references with package references (`Simulacra`, `Simulacra.Isolation`,
    `Simulacra.SourceGeneration.Sources`), with one shared version; drop the profiler build, the platform matrix's
    NativeAOT steps and the profiler check; point the test projects that reference `Simulacra.Generators` as an analyzer
    at the package instead.
-5. `InternalsVisibleTo` entries in Simulacra projects that name Doppelganger assemblies go away (today:
-   `Simulacra.Isolation` grants `Doppelganger.Isolation.Tests`, for the spike's constructor replacement, whose tests
-   would move to the Simulacra repo).
+5. Move `tests/Simulacra.Isolation.Tests` to the Simulacra repo, with copies of the few classes it uses from
+   `Doppelganger.Isolation.Target` (`Calculator`, `InvoiceService`, `Mailer`, `ExchangeRates`).
 
 ## Done in preparation
+
+- Simulacra.Isolation's own tests are in `Simulacra.Isolation.Tests` (2026-12-08), which its `InternalsVisibleTo`
+  names; no Simulacra project names a Doppelganger assembly any more.
+- Isolated proxies are an MSBuild opt-in (`SimulacraIsolatedProxies`, set by Doppelganger.Isolation's build targets)
+  instead of following from Simulacra.Isolation being referenced, and the package SIMULACRA003 names comes from
+  Doppelganger's build targets (`Simulacra.Isolation.Package` assembly metadata) (2026-12-08).
 
 - `Simulacra.Isolation` is its own package, and Doppelganger.Isolation builds on its public API only.
 - The Doppelganger-only files moved out of `src/Shared` (to `src/Doppelganger.Shared`, since removed with the

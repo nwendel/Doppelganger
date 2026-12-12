@@ -331,7 +331,7 @@ public class ClassMockTests
     [Fact]
     public void Generate_NonVirtualMembersAndSealedClassesWithIsolation_AreHooked()
     {
-        var result = Run(
+        var result = RunIsolated(
             """
             using System;
             using Doppelganger;
@@ -368,8 +368,7 @@ public class ClassMockTests
                     new Mock<Clock>().Setup(b => b.Now().Returns(DateTime.MinValue));
                 }
             }
-            """,
-            IsolationReference);
+            """);
 
         Assert.Empty(result.Diagnostics);
         var repository = result.Output.SyntaxTrees.Single(static t => t.FilePath.EndsWith("RepositorySimulacrum.g.cs", StringComparison.Ordinal)).ToString();
@@ -408,6 +407,33 @@ public class ClassMockTests
     [Fact]
     public void Generate_ClassesWithIsolation_GetNoNewMembers()
     {
+        var result = RunIsolated(
+            """
+            using Doppelganger;
+
+            namespace Tests;
+
+            public class Repository
+            {
+                public Repository(string connection) { }
+                public int Load(int id) => id;
+            }
+
+            public static class Usage
+            {
+                public static void Create() => _ = new Mock<Repository>(x => x.New("db"));
+            }
+            """);
+
+        Assert.Contains(result.Diagnostics, static d => d.Id == "CS1061");
+        Assert.DoesNotContain(result.Diagnostics, static d => d.Id.StartsWith("SIMULACRA", StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Output.SyntaxTrees, static t => t.ToString().Contains("IMockConstructors<global::Tests.Repository>", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Generate_ClassesWithSimulacraIsolationAlone_KeepTheirNewMembers()
+    {
+        // As in a test project that gets Simulacra.Isolation only through the code under test, for attribute interception
         var result = Run(
             """
             using Doppelganger;
@@ -427,15 +453,15 @@ public class ClassMockTests
             """,
             IsolationReference);
 
-        Assert.Contains(result.Diagnostics, static d => d.Id == "CS1061");
-        Assert.DoesNotContain(result.Diagnostics, static d => d.Id.StartsWith("SIMULACRA", StringComparison.Ordinal));
-        Assert.DoesNotContain(result.Output.SyntaxTrees, static t => t.ToString().Contains("IMockConstructors<global::Tests.Repository>", StringComparison.Ordinal));
+        Assert.Empty(result.Diagnostics);
+        Assert.Contains("RepositorySimulacrum.g.cs", result.Generated);
+        Assert.DoesNotContain(result.Output.SyntaxTrees, static t => t.ToString().Contains("SimulacrumHooks", StringComparison.Ordinal));
     }
 
     [Fact]
     public void Generate_ClassesWithIsolation_AreCreatedWithoutNamingAConstructor()
     {
-        var result = Run(
+        var result = RunIsolated(
             """
             using Doppelganger;
             using Simulacra;
@@ -468,8 +494,7 @@ public class ClassMockTests
                     _ = Simulacrum.Create<Repository>();
                 }
             }
-            """,
-            IsolationReference);
+            """);
 
         Assert.Empty(result.Diagnostics);
     }
@@ -479,7 +504,7 @@ public class ClassMockTests
     [InlineData("b.Protected().Returns(1)")]
     public void Generate_MembersTheProfilerCannotHook_GetNoSetupMembers(string setup)
     {
-        var result = Run(
+        var result = RunIsolated(
             $$"""
             using Doppelganger;
 
@@ -495,8 +520,7 @@ public class ClassMockTests
             {
                 public static void Create() => new Mock<Service>().Setup(b => {{setup}});
             }
-            """,
-            IsolationReference);
+            """);
 
         Assert.Contains(result.Diagnostics, static d => d.Severity == DiagnosticSeverity.Error && d.Id.StartsWith("CS", StringComparison.Ordinal));
         Assert.DoesNotContain(result.Diagnostics, static d => d.Id.StartsWith("SIMULACRA", StringComparison.Ordinal));
@@ -505,7 +529,7 @@ public class ClassMockTests
     [Fact]
     public void Generate_NonVirtualMembersWithByReferenceParameters_GetSetupMembers()
     {
-        var result = Run(
+        var result = RunIsolated(
             """
             using Doppelganger;
             using static Doppelganger.Arguments;
@@ -535,8 +559,7 @@ public class ClassMockTests
                     new Mock<Reader>().Setup(b => b.Read(out Out<string?>("a")));
                 }
             }
-            """,
-            IsolationReference);
+            """);
 
         Assert.Empty(result.Diagnostics);
     }
@@ -544,7 +567,7 @@ public class ClassMockTests
     [Fact]
     public void Generate_NonVirtualGenericMethods_GetGenericSetupMembers()
     {
-        var result = Run(
+        var result = RunIsolated(
             """
             using Doppelganger;
             using static Doppelganger.Arguments;
@@ -576,8 +599,7 @@ public class ClassMockTests
                     new Mock<Reader>().Setup(b => b.Read<string, int>(Any<string>()).ReturnsUsing(key => key.Length));
                 }
             }
-            """,
-            IsolationReference);
+            """);
 
         Assert.Empty(result.Diagnostics);
     }
@@ -603,6 +625,16 @@ public class ClassMockTests
         Assert.Contains("reference Doppelganger.Isolation to mock sealed classes", diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 
+    // What Doppelganger's build targets write into the test project's assembly: the package to point to
+    private static SyntaxTree DoppelgangerTargets { get; } = CSharpSyntaxTree.ParseText(
+        """[assembly: System.Reflection.AssemblyMetadata("Simulacra.Isolation.Package", "Doppelganger.Isolation")]""",
+        _parseOptions);
+
+    // What Doppelganger.Isolation's build targets add: the isolated proxies opt-in
+    private static SyntaxTree IsolationTargets { get; } = CSharpSyntaxTree.ParseText(
+        """[assembly: System.Reflection.AssemblyMetadata("Simulacra.Isolation.Proxies", "true")]""",
+        _parseOptions);
+
     private static PortableExecutableReference IsolationReference => MetadataReference.CreateFromFile(typeof(Simulacra.Isolation.SimulacrumHooks).Assembly.Location);
 
     private static PortableExecutableReference CompileLibrary(string source)
@@ -624,10 +656,19 @@ public class ClassMockTests
     /// generated files but the registration, and the output.
     /// </summary>
     private static (IReadOnlyList<Diagnostic> Diagnostics, IReadOnlyList<string> Generated, Compilation Output) Run(string source, params MetadataReference[] references)
+        => Run([CSharpSyntaxTree.ParseText(source, _parseOptions), DoppelgangerTargets], references);
+
+    /// <summary>
+    /// Runs both generators like <see cref="Run(string, MetadataReference[])"/>, as in a project with Doppelganger.Isolation.
+    /// </summary>
+    private static (IReadOnlyList<Diagnostic> Diagnostics, IReadOnlyList<string> Generated, Compilation Output) RunIsolated(string source)
+        => Run([CSharpSyntaxTree.ParseText(source, _parseOptions), DoppelgangerTargets, IsolationTargets], [IsolationReference]);
+
+    private static (IReadOnlyList<Diagnostic> Diagnostics, IReadOnlyList<string> Generated, Compilation Output) Run(SyntaxTree[] trees, MetadataReference[] references)
     {
         var compilation = CSharpCompilation.Create(
             "Tests",
-            [CSharpSyntaxTree.ParseText(source, _parseOptions)],
+            trees,
             [.. References(), .. references],
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
 

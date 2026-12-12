@@ -8,7 +8,7 @@ using Simulacra.Isolation;
 namespace Doppelganger;
 
 // Each extension method is intercepted once for the process, but only acts on calls the code under test makes (see
-// Simulacra.Isolation's OwnCode) whose receiver is a mock instance that has it; everything else, the test itself
+// Simulacra.Isolation's marked code) whose receiver is a mock instance that has it; everything else, the test itself
 // included, runs the real code. The test's own calls on a mock instance are counted, for VerifyExtension's message. Like
 // the mock's own members, such a call is answered by a setup, or with the default (strict: an exception), and recorded
 // with the receiver as first argument, so VerifyExtension and VerifyNoOtherCalls see it.
@@ -34,12 +34,12 @@ internal static class ExtensionMocks
     {
         var added = methods.ToArray();
         ImmutableInterlocked.Update(ref _registered, static (list, added) => list.AddRange(added.Where(a => !list.Contains(a))), added.Select(m => (receiver, m)).ToArray());
-        MockCore.Created = OnCreated;
+        IsolationHooks.Install();
         if (Interception.Failure is null)
         {
             foreach (var method in added)
             {
-                Interception.PrepareOwnCalls(method);
+                Interception.MarkCalls(method);
             }
         }
     }
@@ -62,20 +62,20 @@ internal static class ExtensionMocks
                     _intercepted.Add(method, Interception.InterceptFirstArgument(
                         method,
                         first => _receivers.TryGetValue(first, out var mock) && mock.Has(method),
-                        (arguments, next) => Handle(method, arguments, next),
-                        ownCodeOnly: true,
-                        first => OnTestCall(method, first)));
+                        (_, _, arguments, next) => Handle(method, arguments, next),
+                        new InterceptionOptions { MarkedCallsOnly = true, ObservedCall = first => OnTestCall(method, first!) }));
                 }
             }
         }
     }
 
-    private static void OnCreated(MockCore core, object instance, Type mocked)
+    // A new mock, through IsolationHooks
+    public static void OnCreated(MockCore core, object instance, Type mocked)
     {
         // Only those the user's own code calls; SetupExtension and VerifyExtension intercept the others they name. Extensions
         // on object only when named, or every mock would answer calls such as an assertion library's Should().
         var methods = _registered
-            .Where(r => r.Receiver != typeof(object) && r.Receiver.IsAssignableFrom(mocked) && Interception.IsCalledByOwnCode(r.Method))
+            .Where(r => r.Receiver != typeof(object) && r.Receiver.IsAssignableFrom(mocked) && Interception.IsCalledFromMarkedCode(r.Method))
             .Select(static r => r.Method)
             .ToArray();
         if (methods.Length == 0)
@@ -106,7 +106,7 @@ internal static class ExtensionMocks
 
         if (!_handling && _receivers.TryGetValue(instance, out var receiver))
         {
-            receiver.Core.AddTestCall(method);
+            IsolationHooks.AddTestCall(receiver.Core, method);
         }
 
         return false;

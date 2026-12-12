@@ -14,8 +14,8 @@ internal static unsafe class ProfilerBridge
     private static nint _lastError;
     private static nint _markCalls;
 
-    // The marker in front of a call in the user's own code, for wrappers that mark calls the same way
-    public static nint MarkOwnCallPointer => (nint)(delegate*<int, void>)&SimulacrumHooks.MarkOwnCall;
+    // The marker in front of a call in marked code, for wrappers that mark calls the same way
+    public static nint MarkCallPointer => (nint)(delegate*<int, void>)&SimulacrumHooks.MarkCall;
 
     private static nint _rewriteFailure;
     private static string? _rewriteFailureText;
@@ -26,7 +26,7 @@ internal static unsafe class ProfilerBridge
     // be rewritten
     public static string? Failure => AttachFailure ?? _editFailure ?? RewriteFailure();
 
-    public static string? AttachFailure { get; private set; } = "The isolation startup hook did not run, so non-virtual members and sealed classes can't be mocked. Simulacra.Isolation's build targets (which Doppelganger.Isolation brings along) register it in runtimeconfig.json.";
+    public static string? AttachFailure { get; private set; } = "The isolation startup hook did not run, so nothing can be intercepted. Simulacra.Isolation's build targets register it in runtimeconfig.json.";
 
     public static void Attach()
     {
@@ -49,8 +49,8 @@ internal static unsafe class ProfilerBridge
             var intercept = (nint)(delegate*<int, object?, object?[], object?>)&SimulacrumHooks.Intercept;
             var interceptGeneric = (nint)(delegate*<int, object?, object?[], RuntimeTypeHandle[], object?>)&SimulacrumHooks.InterceptGeneric;
             var getOutput = (nint)(delegate*<int, object?>)&SimulacrumHooks.GetOutput;
-            var markOwnCall = MarkOwnCallPointer;
-            Marshal.ThrowExceptionForHR(setHooks(shouldIntercept, intercept, interceptGeneric, getOutput, markOwnCall));
+            var markCall = MarkCallPointer;
+            Marshal.ThrowExceptionForHR(setHooks(shouldIntercept, intercept, interceptGeneric, getOutput, markCall));
 
             AttachFailure = null;
         }
@@ -58,7 +58,7 @@ internal static unsafe class ProfilerBridge
         catch (Exception ex)
 #pragma warning restore CA1031
         {
-            AttachFailure = $"The isolation profiler could not attach, so non-virtual members and sealed classes can't be mocked: {ex.Message}";
+            AttachFailure = $"The isolation profiler could not attach, so nothing can be intercepted: {ex.Message}";
         }
     }
 
@@ -68,7 +68,7 @@ internal static unsafe class ProfilerBridge
     {
         if (AttachFailure is null)
         {
-            _editFailure = "Hot Reload or Edit and Continue changed code in this process after the isolation profiler started rewriting it. The two can't be combined: the edited code may fail to run, and non-virtual members, sealed classes and statics can't be mocked reliably any more. Run the tests again.";
+            _editFailure = "Hot Reload or Edit and Continue changed code in this process after the isolation profiler started rewriting it. The two can't be combined: the edited code may fail to run, and calls can't be intercepted reliably any more. Run again.";
         }
     }
 

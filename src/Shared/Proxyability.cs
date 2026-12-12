@@ -6,7 +6,7 @@ namespace SourceGeneration;
 internal static class Proxyability
 {
     // Deferred means a type parameter is involved, as in a generic factory; its callers get checked instead
-    public static ProxyCheck Check(IReadOnlyList<ITypeSymbol> types, out string? reason, bool isolated = false)
+    public static ProxyCheck Check(IReadOnlyList<ITypeSymbol> types, out string? reason, bool isolated = false, string? hint = null)
     {
         reason = null;
         if (types.Any(ContainsTypeParameter))
@@ -21,7 +21,7 @@ internal static class Proxyability
                 INamedTypeSymbol { TypeKind: TypeKind.Interface or TypeKind.Delegate } => null,
                 INamedTypeSymbol { TypeKind: TypeKind.Class, IsStatic: true } => "it is a static class",
                 INamedTypeSymbol { TypeKind: TypeKind.Class, IsRecord: true } => "it is a record, which only records can derive from",
-                INamedTypeSymbol { TypeKind: TypeKind.Class, IsSealed: true } when !isolated => $"it is a sealed class, which only the isolation profiler can hook: reference {Isolation.PackageName} to mock sealed classes",
+                INamedTypeSymbol { TypeKind: TypeKind.Class, IsSealed: true } when !isolated => $"it is a sealed class, which only the isolation profiler can hook: {hint ?? "reference Simulacra.Isolation"} to mock sealed classes",
                 INamedTypeSymbol { TypeKind: TypeKind.Class, IsSealed: true, ContainingAssembly: { } assembly } when assembly.GetTypeByMetadataName("System.Object") is not null => "it is a sealed class of the core library, which the isolation profiler doesn't hook",
                 INamedTypeSymbol { TypeKind: TypeKind.Class } => null,
                 INamedTypeSymbol { TypeKind: TypeKind.Struct } => "it is a struct",

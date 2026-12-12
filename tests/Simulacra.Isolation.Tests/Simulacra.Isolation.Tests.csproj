@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- xUnit v3 test projects are executables -->
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <!-- What the Simulacra.Isolation package brings a consumer: Simulacra with its generator, which intercepts the methods
+       marked with behavior attributes, and Simulacra.Isolation. Analyzers do not flow through project references, so the
+       generator is referenced here directly. Doppelganger.Isolation.Target is a plain library, the code under test -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Simulacra\Simulacra.csproj" />
+    <ProjectReference Include="..\..\src\Simulacra.Isolation\Simulacra.Isolation.csproj" />
+    <ProjectReference Include="..\..\src\Simulacra.Generators\Simulacra.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\Doppelganger.Isolation.Target\Doppelganger.Isolation.Target.csproj" />
+  </ItemGroup>
+
+  <!-- The package's build targets (the startup hook), as the project reference does not bring them -->
+  <Import Project="..\..\src\Simulacra.Isolation\buildTransitive\Simulacra.Isolation.targets" />
+
+</Project>

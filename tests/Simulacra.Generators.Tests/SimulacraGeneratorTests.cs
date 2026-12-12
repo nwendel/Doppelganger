@@ -525,7 +525,7 @@ public class SimulacraGeneratorTests
     }
 
     [Theory]
-    [InlineData("Simulacrum.Create<SealedService>()", "'Tests.SealedService' cannot be proxied because it is a sealed class")]
+    [InlineData("Simulacrum.Create<SealedService>()", "'Tests.SealedService' cannot be proxied because it is a sealed class, which only the isolation profiler can hook: reference Simulacra.Isolation and set the MSBuild property SimulacraIsolatedProxies to true")]
     [InlineData("Simulacrum.Create<Person>()", "'Tests.Person' cannot be proxied because it is a record")]
     [InlineData("Simulacrum.Create<IService, Func<int>>()", "a delegate type is proxied on its own")]
     [InlineData("Simulacrum.Create<IService, Service>()", "a class is proxied on its own")]

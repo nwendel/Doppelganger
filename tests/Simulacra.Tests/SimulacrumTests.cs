@@ -153,7 +153,7 @@ public class SimulacrumTests
                 methods.Add(invocation.Method.Name);
                 return next(invocation);
             }),
-            new DefaultValueBehavior());
+            new DefaultBehavior());
 
         _ = calculator.IsOn;
         calculator.Mode = CalculatorMode.Scientific;
@@ -164,43 +164,6 @@ public class SimulacrumTests
         calculator.TurnedOn -= static (_, _) => { };
 
         Assert.Equal(["get_IsOn", "set_Mode", "get_Mode", "set_Item", "get_Item", "add_TurnedOn", "remove_TurnedOn"], methods);
-    }
-
-    [Fact]
-    public async Task DefaultValueBehavior_ReturnsEmptyCollections()
-    {
-        var collections = Simulacrum.Create<ICollections>(new DefaultValueBehavior());
-
-        Assert.Empty(collections.Array());
-        Assert.Empty(collections.Enumerable());
-        Assert.Empty(collections.Collection());
-        Assert.Empty(collections.List());
-        Assert.Empty(collections.ReadOnlyCollection());
-        Assert.Empty(collections.ReadOnlyList());
-        Assert.Empty(collections.Set());
-        Assert.Empty(collections.ReadOnlySet());
-        Assert.Empty(collections.Dictionary());
-        Assert.Empty(collections.ReadOnlyDictionary());
-        Assert.Empty(collections.NonGenericEnumerable());
-        Assert.Empty(collections.NonGenericCollection());
-        Assert.Empty(collections.NonGenericList());
-        Assert.Empty(collections.ConcreteList());
-        Assert.Empty(collections.ConcreteDictionary());
-        Assert.Empty(collections.ConcreteSet());
-        Assert.Empty(await collections.ReadListAsync());
-        Assert.Empty(await collections.EnumerableValueAsync());
-        await collections.CompletedValueAsync();
-        Assert.Equal(0, await collections.NumberValueAsync());
-        Assert.True(collections.TryGetList(out var list) is false && list.Count == 0);
-        Assert.Null(collections.Text());
-
-        var count = 0;
-        await foreach (var unused in collections.AsyncEnumerable())
-        {
-            count++;
-        }
-
-        Assert.Equal(0, count);
     }
 
     [Fact]
@@ -219,47 +182,10 @@ public class SimulacrumTests
     }
 
     [Fact]
-    public void DefaultValueBehavior_ReturnsFreshMutableCollections()
-    {
-        var collections = Simulacrum.Create<ICollections>(new DefaultValueBehavior());
-
-        collections.List().Add(1);
-        collections.ConcreteList().Add(1);
-
-        Assert.Empty(collections.List());
-        Assert.Empty(collections.ConcreteList());
-        Assert.NotSame(collections.Dictionary(), collections.Dictionary());
-    }
-
-    [Fact]
-    public void DefaultValueBehavior_ReturnsDefaults()
-    {
-        var calculator = Simulacrum.Create<ICalculator>(new DefaultValueBehavior());
-
-        Assert.Equal(0, calculator.Add(1, 2));
-        Assert.Null(calculator.Recall("x"));
-        Assert.Equal(CalculatorMode.Standard, calculator.Mode);
-        var x = 1;
-        var y = 2;
-        Assert.False(calculator.TryAdd(ref x, ref y, out var z));
-        Assert.Null(z);
-    }
-
-    [Fact]
-    public async Task DefaultValueBehavior_ReturnsCompletedTasks()
-    {
-        var repository = Simulacrum.Create<IRepository<string>>(new DefaultValueBehavior());
-
-        await repository.SaveAsync(cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(0, await repository.CountAsync());
-        Assert.Null(await repository.FindAsync(1));
-    }
-
-    [Fact]
     public void Invoke_GenericMethod_ReportsClosedMethod()
     {
         MethodInfoCapture capture = new();
-        var simulacrum = Simulacrum.Create<IGenericMethods>(capture, new DefaultValueBehavior());
+        var simulacrum = Simulacrum.Create<IGenericMethods>(capture, new DefaultBehavior());
 
         simulacrum.Echo(5);
         Assert.Equal(typeof(int), capture.Method!.GetGenericArguments().Single());
@@ -306,7 +232,7 @@ public class SimulacrumTests
     [SuppressMessage("Usage", "xUnit1051:Calls to methods which accept CancellationToken should use TestContext.Current.CancellationToken", Justification = "The test omits the optional parameter on purpose")]
     public void Invoke_EdgeCases_Compile()
     {
-        var simulacrum = Simulacrum.Create<IDisposableEdgeCases>(new DefaultValueBehavior());
+        var simulacrum = Simulacrum.Create<IDisposableEdgeCases>(new DefaultBehavior());
 
         simulacrum.Keywords(1, "e", new object());
         var value = 1;
@@ -354,7 +280,7 @@ public class SimulacrumTests
     public void RecordingBehavior_RecordsInvocations()
     {
         var recorder = new RecordingBehavior();
-        var calculator = Simulacrum.Create<ICalculator>(recorder, new DefaultValueBehavior());
+        var calculator = Simulacrum.Create<ICalculator>(recorder, new DefaultBehavior());
 
         calculator.Store("a", 1);
         calculator.Recall("a");

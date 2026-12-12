@@ -83,7 +83,7 @@ public static class ExtensionMockSupport
             try
             {
                 // Called from here on the user's behalf, so marked like their own calls
-                Interception.MarkNextCallAsOwn(method);
+                Interception.MarkNextCall(method);
                 method.Invoke(null, (object?[])arguments.Clone());
             }
             catch (TargetInvocationException exception) when (exception.InnerException is not null)

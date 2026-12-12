@@ -44,7 +44,7 @@ internal sealed class SimulacrumEmitter
     private SimulacrumEmitter(Compilation compilation)
     {
         _compilation = compilation;
-        _isolated = SourceGeneration.Isolation.IsReferenced(compilation);
+        _isolated = SourceGeneration.Isolation.IsEnabled(compilation);
     }
 
     // Null, with the reasons, when a member can't be simulated
@@ -450,7 +450,7 @@ internal sealed class SimulacrumEmitter
     }
 
     // Method type parameters can't appear in a static field initializer, so use Type.MakeGenericMethodParameter
-    private static string GetRuntimeType(ITypeSymbol type)
+    public static string GetRuntimeType(ITypeSymbol type)
     {
         if (!NeedsConstruction(type))
         {

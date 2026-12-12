@@ -45,6 +45,7 @@
     <Project Path="tests/Doppelganger.Isolation.Tests/Doppelganger.Isolation.Tests.csproj" />
     <Project Path="tests/Doppelganger.Tests/Doppelganger.Tests.csproj" />
     <Project Path="tests/Simulacra.Generators.Tests/Simulacra.Generators.Tests.csproj" />
+    <Project Path="tests/Simulacra.Isolation.Tests/Simulacra.Isolation.Tests.csproj" />
     <Project Path="tests/Simulacra.Tests/Simulacra.Tests.csproj" />
   </Folder>
 </Solution>

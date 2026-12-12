@@ -1,0 +1,65 @@
+<Project>
+
+  <!-- Has the generators mock non-virtual members and sealed classes through the profiler, and create class mocks
+       without running a constructor (see Simulacra.Isolation's build targets). Set to false to keep class mocks as they
+       are without this package -->
+  <PropertyGroup>
+    <SimulacraIsolatedProxies Condition=" '$(SimulacraIsolatedProxies)' == '' ">true</SimulacraIsolatedProxies>
+  </PropertyGroup>
+
+  <!-- Has Simulacra.Isolation's startup hook run Doppelganger.Isolation's startup too, which listens for the test spans
+       below before the test framework starts -->
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>Simulacra.Isolation.Startup</_Parameter1>
+      <_Parameter2>Doppelganger.IsolationStartup, Doppelganger.Isolation</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <!-- Turns on Microsoft.Testing.Platform's diagnostics when the test project references
+       Microsoft.Testing.Extensions.OpenTelemetry, so the platform runs each test in a span of its own (MSTest 4.5 and
+       later) and static mocks are scoped to the test that created them. Adding the package isn't enough on its own: its
+       builder hook has to be registered, which this does unless the project already registers it. Registering it twice
+       is harmless, as the platform keeps the first. Set DoppelgangerIsolationTestingPlatformDiagnostics to false to opt
+       out -->
+  <Target Name="_DoppelgangerIsolationRegisterTestingPlatformDiagnostics"
+          BeforeTargets="_GenerateSelfRegisteredExtensionsFileInputCache"
+          DependsOnTargets="ResolveAssemblyReferences"
+          Condition=" '$(DoppelgangerIsolationTestingPlatformDiagnostics)' != 'false' ">
+    <ItemGroup>
+      <_DoppelgangerIsolationOpenTelemetryReference Include="@(ReferencePath)" Condition=" '%(Filename)' == 'Microsoft.Testing.Extensions.OpenTelemetry' " />
+      <_DoppelgangerIsolationDiagnosticsHook Include="@(TestingPlatformBuilderHook)" Condition=" '%(TypeFullName)' == 'Microsoft.Testing.Extensions.OpenTelemetry.TestingPlatformBuilderHook' " />
+    </ItemGroup>
+    <ItemGroup Condition=" '@(_DoppelgangerIsolationOpenTelemetryReference)' != '' And '@(_DoppelgangerIsolationDiagnosticsHook)' == '' ">
+      <TestingPlatformBuilderHook Include="0B7F1D52-8E44-4F0A-9C64-2D5A1E3B7C11">
+        <DisplayName>Microsoft Testing Platform diagnostics, for Doppelganger.Isolation</DisplayName>
+        <TypeFullName>Microsoft.Testing.Extensions.OpenTelemetry.TestingPlatformBuilderHook</TypeFullName>
+      </TestingPlatformBuilderHook>
+    </ItemGroup>
+  </Target>
+
+  <!-- The code under test, whose calls static and extension mocks answer: the projects this project references,
+       transitive ones included. Calls from anything else (this test project, the test framework, .NET, packages) run the
+       real code. Written into the assembly as Simulacra.Isolation's marked code. This project is written as observed
+       code, so its calls of mocked members can be counted for Verify's messages. DoppelgangerIsolationNotCodeUnderTest
+       lists project references to leave out, for repositories that reference the mocking libraries themselves as
+       projects -->
+  <Target Name="_DoppelgangerIsolationCodeUnderTest"
+          BeforeTargets="GetAssemblyAttributes"
+          DependsOnTargets="ResolveProjectReferences">
+    <ItemGroup>
+      <_DoppelgangerIsolationNotCodeUnderTest Include="$(DoppelgangerIsolationNotCodeUnderTest)" />
+      <_DoppelgangerIsolationCodeUnderTest Include="@(_ResolvedProjectReferencePaths->'%(Filename)')" />
+      <_DoppelgangerIsolationCodeUnderTest Remove="@(_DoppelgangerIsolationNotCodeUnderTest)" />
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition=" '@(_DoppelgangerIsolationCodeUnderTest)' != '' ">
+        <_Parameter1>Simulacra.Isolation.MarkedCode</_Parameter1>
+        <_Parameter2>%(_DoppelgangerIsolationCodeUnderTest.Identity)</_Parameter2>
+      </AssemblyAttribute>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>Simulacra.Isolation.ObservedCode</_Parameter1>
+        <_Parameter2>$(AssemblyName)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+
+</Project>

@@ -1,6 +1,6 @@
 using System.Collections;
 
-namespace Simulacra.Tests.Contracts;
+namespace Doppelganger.Tests.Contracts;
 
 public interface ICollections
 {

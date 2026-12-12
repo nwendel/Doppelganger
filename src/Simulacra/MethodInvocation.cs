@@ -20,18 +20,31 @@ public sealed class MethodInvocation : IMethodInvocation
     /// implementation: <paramref name="original"/> gets the target and the arguments and returns the result.
     /// </summary>
     public MethodInvocation(ISimulacrum target, MethodInfo method, object?[] arguments, Func<ISimulacrum, object?[], object?>? original)
+        : this(target, target, method, arguments, original)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="MethodInvocation"/> class for a call made on
+    /// <paramref name="instance"/>, which <paramref name="target"/> stands for in the pipeline: a method intercepted
+    /// through an attribute, called on an instance of its class, or on none for a static method.
+    /// </summary>
+    public MethodInvocation(ISimulacrum target, object? instance, MethodInfo method, object?[] arguments, Func<ISimulacrum, object?[], object?>? original)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(method);
         ArgumentNullException.ThrowIfNull(arguments);
 
         Target = target;
+        Instance = instance;
         Method = method;
         _arguments = arguments;
         _original = original;
     }
 
     public ISimulacrum Target { get; }
+
+    public object? Instance { get; }
 
     public MethodInfo Method { get; }
 

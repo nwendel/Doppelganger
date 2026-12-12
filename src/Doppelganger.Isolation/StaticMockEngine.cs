@@ -12,7 +12,7 @@ namespace Doppelganger;
 
 // Shared by StaticMock<T> and generated static class mocks. Active in the test that created it if the platform
 // identifies tests, otherwise in its async flow. It answers the calls the code under test makes (the test project's
-// project references, see Simulacra.Isolation's OwnCode) to the type's statics and static extension members: with a
+// project references, Simulacra.Isolation's marked code) to the type's statics and static extension members: with a
 // setup, or the default (strict: an exception), and records each. Calls from anything else, such as the test itself, the
 // test framework or .NET, run the real code; the test's own are counted, for Verify's message.
 internal sealed class StaticMockEngine : IDisposable
@@ -35,7 +35,7 @@ internal sealed class StaticMockEngine : IDisposable
     private readonly long _id = Interlocked.Increment(ref _created);
     private readonly string _name;
     private readonly StaticTarget _target;
-    private readonly InterceptionScope _scope;
+    private readonly TestScope _scope;
     private readonly Lock _lock = new();
     private readonly Dictionary<MethodInfo, IDisposable> _intercepted = [];
     private bool _disposed;
@@ -48,11 +48,12 @@ internal sealed class StaticMockEngine : IDisposable
             throw new MockException($"{name} can't intercept statics. {failure}");
         }
 
+        IsolationHooks.Install();
         Core = new MockCore(behavior);
         _target = new StaticTarget(Core);
 
         // Created in this synchronous constructor so it marks the caller's flow
-        _scope = new InterceptionScope();
+        _scope = new TestScope();
     }
 
     public MockCore Core { get; }
@@ -185,7 +186,7 @@ internal sealed class StaticMockEngine : IDisposable
 
         foreach (var method in methods.Where(CanIntercept))
         {
-            Interception.PrepareOwnCalls(method);
+            Interception.MarkCalls(method);
         }
     }
 
@@ -218,7 +219,7 @@ internal sealed class StaticMockEngine : IDisposable
     {
         var blocks = GetBlockMembers(type);
         Intercept(Interception.CalledStaticsOf(type).Where(m => CanIntercept(m) && !m.IsDefined(typeof(ExtensionAttribute), inherit: false) && !blocks.Any(b => IsImplementation(m, b))));
-        Intercept(StaticMockSupport.GetRegisteredExtensions(type).Where(static m => CanIntercept(m) && Interception.IsCalledByOwnCode(m)));
+        Intercept(StaticMockSupport.GetRegisteredExtensions(type).Where(static m => CanIntercept(m) && Interception.IsCalledFromMarkedCode(m)));
     }
 
     public void Intercept(IEnumerable<MethodInfo> methods)
@@ -236,7 +237,10 @@ internal sealed class StaticMockEngine : IDisposable
                 _active.AddOrUpdate(method, [this], (_, mocks) => mocks.Add(this));
                 try
                 {
-                    _intercepted.Add(method, Interception.Intercept(method, _scope, (called, arguments, next) => Handle(method, called, arguments, next), ownCodeOnly: true, testCall: () => OnTestCall(method)));
+                    _intercepted.Add(method, Interception.Intercept(
+                        method,
+                        (called, _, arguments, next) => Handle(method, called, arguments, next),
+                        new InterceptionOptions { IsActive = () => _scope.IsActive, MarkedCallsOnly = true, ObservedCall = _ => OnTestCall(method) }));
                 }
                 catch
                 {
@@ -298,7 +302,7 @@ internal sealed class StaticMockEngine : IDisposable
 
         if (_lambdas == 0 && !_handling)
         {
-            Core.AddTestCall(method);
+            IsolationHooks.AddTestCall(Core, method);
         }
 
         return false;

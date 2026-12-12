@@ -8,6 +8,9 @@ namespace Doppelganger.Analyzers.Tests;
 
 internal static class AnalyzerRunner
 {
+    // What Doppelganger.Isolation's build targets write into the test project's assembly: the isolated proxies opt-in
+    private const string _isolationOptIn = """[assembly: System.Reflection.AssemblyMetadata("Simulacra.Isolation.Proxies", "true")]""";
+
     private static readonly ImmutableArray<MetadataReference> _references =
     [
         .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
@@ -68,7 +71,7 @@ internal static class AnalyzerRunner
             .WithFeatures([new("InterceptorsNamespaces", "Doppelganger.Interceptors")]);
         var compilation = CSharpCompilation.Create(
             "Tests",
-            [CSharpSyntaxTree.ParseText(source, parseOptions)],
+            isolated ? [CSharpSyntaxTree.ParseText(source, parseOptions), CSharpSyntaxTree.ParseText(_isolationOptIn, parseOptions)] : [CSharpSyntaxTree.ParseText(source, parseOptions)],
             isolated ? _references.Add(MetadataReference.CreateFromFile(typeof(Simulacra.Isolation.SimulacrumHooks).Assembly.Location)) : _references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
 

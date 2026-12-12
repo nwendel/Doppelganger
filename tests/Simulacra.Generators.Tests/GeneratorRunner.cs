@@ -15,7 +15,7 @@ internal static class GeneratorRunner
     ];
 
     /// <summary>
-    /// Runs the generator over <paramref name="source"/> and compiles the result.
+    /// Runs the generators over <paramref name="source"/> and compiles the result.
     /// </summary>
     public static GeneratorResult Run(string source)
     {
@@ -25,7 +25,7 @@ internal static class GeneratorRunner
             _references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
 
-        CSharpGeneratorDriver.Create(new SimulacraGenerator())
+        CSharpGeneratorDriver.Create(new SimulacraGenerator(), new InterceptedMethodsGenerator())
             .WithUpdatedParseOptions(new CSharpParseOptions(LanguageVersion.Preview))
             .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var generatorDiagnostics);
 

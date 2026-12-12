@@ -36,7 +36,7 @@ public sealed class Mock<T>
     {
         _core = new MockCore(behavior);
         Instance = Create(() => Simulacrum.Create<T>([_core]));
-        Created?.Invoke(_core, Instance, typeof(T));
+        Hooks?.Created(_core, Instance, typeof(T));
     }
 
     /// <summary>
@@ -58,7 +58,7 @@ public sealed class Mock<T>
         }
 
         Instance = Create(() => Simulacrum.Create<T>(call.Constructor, [_core]));
-        Created?.Invoke(_core, Instance, typeof(T));
+        Hooks?.Created(_core, Instance, typeof(T));
     }
 
     /// <summary>
@@ -143,16 +143,5 @@ public sealed class Mock<T>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public override string ToString() => $"Mock<{typeof(T).Name}>";
 
-    // A class mock that needs Doppelganger.Isolation's profiler, when it isn't working
-    private static T Create(Func<T> create)
-    {
-        try
-        {
-            return create();
-        }
-        catch (IsolationException ex)
-        {
-            throw new MockException($"Mock<{typeof(T).Name}> can't be created. {ex.Message}", ex);
-        }
-    }
+    private static T Create(Func<T> create) => Hooks is { } hooks ? (T)hooks.Create(typeof(T), create) : create();
 }

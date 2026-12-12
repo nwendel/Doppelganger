@@ -230,7 +230,7 @@ public class StaticClassMockTests
             isolation: true);
         var driver = GeneratorRunner.CreateDriver().RunGenerators(compilation, TestContext.Current.CancellationToken);
 
-        var tree = compilation.SyntaxTrees.Single();
+        var tree = compilation.SyntaxTrees.First();
         var edited = compilation.ReplaceSyntaxTree(tree, GeneratorRunner.Parse(tree.ToString().Replace("=> 1;", "=> 2;", StringComparison.Ordinal)));
         var result = driver.RunGenerators(edited, TestContext.Current.CancellationToken).GetRunResult().Results.Single();
 

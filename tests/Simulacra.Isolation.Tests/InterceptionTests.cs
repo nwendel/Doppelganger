@@ -1,7 +1,6 @@
 using Doppelganger.Isolation.Target;
-using Simulacra.Isolation;
 
-namespace Doppelganger.Isolation.Tests;
+namespace Simulacra.Isolation.Tests;
 
 public class InterceptionTests
 {
@@ -64,7 +63,7 @@ public class InterceptionTests
         IEnumerable<int> other = [1, 2, 3];
         var any = Interception.GetMethod(new Func<IEnumerable<int>, bool>(Enumerable.Any));
 
-        using (Interception.InterceptFirstArgument(any, first => ReferenceEquals(first, intercepted), static (_, _) => false))
+        using (Interception.InterceptFirstArgument(any, first => ReferenceEquals(first, intercepted), static (_, _, _, _) => false))
         {
             Assert.False(intercepted.Any());
             Assert.True(other.Any());
@@ -80,7 +79,7 @@ public class InterceptionTests
         var first = Interception.GetMethod(new Func<IEnumerable<string>, string>(Enumerable.First));
         object?[]? arguments = null;
 
-        using (Interception.InterceptFirstArgument(first, f => ReferenceEquals(f, intercepted), (args, next) =>
+        using (Interception.InterceptFirstArgument(first, f => ReferenceEquals(f, intercepted), (_, _, args, next) =>
         {
             arguments = args;
             return "replaced " + next(args);

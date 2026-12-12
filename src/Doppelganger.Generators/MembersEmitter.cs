@@ -43,7 +43,7 @@ internal static class MembersEmitter
         }
 
         // With isolation, class mocks are created with new Mock<T>() without running a constructor, so no New members
-        var constructors = @interface.TypeKind != TypeKind.Class || SourceGeneration.Isolation.IsReferenced(compilation)
+        var constructors = @interface.TypeKind != TypeKind.Class || SourceGeneration.Isolation.IsEnabled(compilation)
             ? []
             : new EquatableList<ConstructorModel>(SourceGeneration.Constructors.GetCallable(@interface, within)
                 .Select(static c => new ConstructorModel(
@@ -121,7 +121,7 @@ internal static class MembersEmitter
 
         // Base class members included, since overriding is decided per class. With isolation, hooked members too.
         List<ISymbol> candidates = @interface.TypeKind == TypeKind.Class
-            ? [.. SourceGeneration.ClassMembers.Get(@interface, within, SourceGeneration.Isolation.IsReferenced(compilation)).Where(static m => m.Kind is SourceGeneration.ClassMemberKind.Mockable or SourceGeneration.ClassMemberKind.Hooked).Select(static m => m.Member)]
+            ? [.. SourceGeneration.ClassMembers.Get(@interface, within, SourceGeneration.Isolation.IsEnabled(compilation)).Where(static m => m.Kind is SourceGeneration.ClassMemberKind.Mockable or SourceGeneration.ClassMemberKind.Hooked).Select(static m => m.Member)]
             : [.. @interface.GetMembers().Where(static m => !m.IsStatic && m.IsAbstract)];
 
         var overloaded = candidates.OfType<IMethodSymbol>().GroupBy(static m => m.Name).Where(static g => g.Count() > 1).Select(static g => g.Key).ToImmutableHashSet();

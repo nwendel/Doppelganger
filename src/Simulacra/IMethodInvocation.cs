@@ -13,6 +13,12 @@ public interface IMethodInvocation
     ISimulacrum Target { get; }
 
     /// <summary>
+    /// The object the method was called on: the simulacrum itself, or for a method intercepted through an attribute
+    /// marked <see cref="SimulacrumGeneratorAttribute"/>, the instance it was called on, or null for a static method.
+    /// </summary>
+    object? Instance => Target;
+
+    /// <summary>
     /// The interface method that was called. Property and event accessors are reported as their accessor methods,
     /// and generic methods are reported closed over the type arguments of the call.
     /// </summary>

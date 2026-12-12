@@ -1,7 +1,6 @@
 using Doppelganger.Isolation.Target;
-using Simulacra.Isolation;
 
-namespace Doppelganger.Isolation.Tests;
+namespace Simulacra.Isolation.Tests;
 
 public class StaticAndConstructorTests
 {

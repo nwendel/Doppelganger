@@ -7,7 +7,7 @@
     <IsPackable>false</IsPackable>
     <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
     <!-- Users get these as packages, so their code is never the user's own -->
-    <SimulacraIsolationNotOwnCode>Doppelganger;Doppelganger.Isolation;Simulacra;Simulacra.Isolation</SimulacraIsolationNotOwnCode>
+    <DoppelgangerIsolationNotCodeUnderTest>Doppelganger;Doppelganger.Isolation;Simulacra;Simulacra.Isolation</DoppelgangerIsolationNotCodeUnderTest>
   </PropertyGroup>
 
   <ItemGroup>
@@ -38,5 +38,6 @@
        no environment variables -->
   <Import Project="..\..\src\Doppelganger\buildTransitive\Doppelganger.targets" />
   <Import Project="..\..\src\Simulacra.Isolation\buildTransitive\Simulacra.Isolation.targets" />
+  <Import Project="..\..\src\Doppelganger.Isolation\buildTransitive\Doppelganger.Isolation.targets" />
 
 </Project>

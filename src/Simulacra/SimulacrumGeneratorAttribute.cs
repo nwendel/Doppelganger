@@ -1,11 +1,14 @@
 namespace Simulacra;
 
 /// <summary>
-/// Marks a generic factory method, or a constructor of a generic type. The source generator emits a simulacrum for every
-/// set of interfaces, delegate type or class the method is called with, or the type is created with, using its type
-/// arguments.
+/// Marks what makes the source generator generate. On a generic factory method, or a constructor of a generic type: a
+/// simulacrum for every set of interfaces, delegate type or class the method is called with, or the type is created
+/// with, using its type arguments. On an attribute class that implements <see cref="ISimulacrumBehavior"/>: the
+/// interception of every method that carries the attribute, through the isolation package. From startup, each call of
+/// such a method runs through the method's own instance of the attribute, then any other such attributes on it in the
+/// order they are written, then the method itself, which <see cref="IMethodInvocation.CallOriginal"/> runs.
 /// </summary>
-[AttributeUsage(AttributeTargets.Method | AttributeTargets.Constructor)]
+[AttributeUsage(AttributeTargets.Method | AttributeTargets.Constructor | AttributeTargets.Class)]
 public sealed class SimulacrumGeneratorAttribute : Attribute
 {
     /// <summary>

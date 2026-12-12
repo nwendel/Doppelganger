@@ -158,7 +158,7 @@ project:
 ```
 
 The isolation package's build targets turn the diagnostics on when that package is referenced (set
-`SimulacraIsolationTestingPlatformDiagnostics` to `false` to opt out). No exporter or OpenTelemetry setup is needed:
+`DoppelgangerIsolationTestingPlatformDiagnostics` to `false` to opt out). No exporter or OpenTelemetry setup is needed:
 the isolation package listens to the platform's test spans itself and doesn't record them.
 Neither scope reaches work that doesn't flow the `ExecutionContext`, such as `ThreadPool.UnsafeQueueUserWorkItem`.
 
@@ -337,6 +337,11 @@ packages are never code under test, even ones you wrote, so a test project needs
 mocks statics for.
 
 No environment variables or runsettings are needed.
+
+The package's build targets also set the MSBuild property `SimulacraIsolatedProxies` to `true`, which is what turns
+class mocks into the kind described above. Code under test that uses Simulacra.Isolation itself, for example through a
+caching library built on it, brings that package along without the property, so a test project that only references
+Doppelganger keeps its class mocks as they are.
 
 It works the same with Hot Reload switched on for the run, as Rider does for Debug builds, and under a debugger with
 Edit and Continue. Actually applying an edit while the tests run is the exception: see Troubleshooting.

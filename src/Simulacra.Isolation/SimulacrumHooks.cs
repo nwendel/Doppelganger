@@ -29,14 +29,14 @@ public static class SimulacrumHooks
     [ThreadStatic]
     private static (object? Instance, int Id) _bypass;
 
-    // Set by the marker the profiler puts in front of a call in the user's own code (see OwnCode), right before the call
-    // of the hooked method with this id, or with the id negated in test code; consumed by its prologue
+    // Set by the marker the profiler puts in front of a call in marked code (see MarkedCode), right before the call of
+    // the hooked method with this id, or with the id negated in observed code; consumed by its prologue
     [ThreadStatic]
-    private static int _ownCall;
+    private static int _markedCall;
 
     // The id ShouldIntercept consumed a marker for, until Intercept runs for it
     [ThreadStatic]
-    private static int _interceptingOwnCall;
+    private static int _interceptingMarkedCall;
 
     // The arguments of the call Intercept just answered, until the prologue has assigned the last by-reference one
     [ThreadStatic]
@@ -143,6 +143,20 @@ public static class SimulacrumHooks
         }
     }
 
+    /// <summary>
+    /// Called by generated code in a module initializer, for a method that carries attributes marked
+    /// <see cref="SimulacrumGeneratorAttribute"/>: makes its calls, from then on, run through its instances of
+    /// <paramref name="attributeTypes"/>, in that order, then the method itself. Without the profiler the calls run the
+    /// method unchanged, and <see cref="Interception.Failure"/> says why.
+    /// </summary>
+    public static void Intercept(MethodInfo method, Type[] attributeTypes)
+    {
+        ArgumentNullException.ThrowIfNull(method);
+        ArgumentNullException.ThrowIfNull(attributeTypes);
+
+        InterceptedMethod.Intercept(method, attributeTypes);
+    }
+
     internal static HookedMethod GetOrRewrite(MethodBase method)
     {
         if (_byMethod.TryGetValue(method, out var hooked))
@@ -173,33 +187,33 @@ public static class SimulacrumHooks
         }
     }
 
-    // Called by the marker in front of a call in the user's own code, with the id negated in test code
-    internal static void MarkOwnCall(int id) => _ownCall = id;
+    // Called by the marker in front of a call in marked code, with the id negated in observed code
+    internal static void MarkCall(int id) => _markedCall = id;
 
     // Called on every call to every hooked method, so keep it cheap
     internal static bool ShouldIntercept(int id, object? instance)
     {
         // A marker for another id is left alone: that method's call is still to come (its static constructor may be
         // what is running now)
-        var own = _ownCall == id;
-        var test = _ownCall == -id;
-        if (own || test)
+        var marked = _markedCall == id;
+        var observed = _markedCall == -id;
+        if (marked || observed)
         {
-            _ownCall = 0;
+            _markedCall = 0;
         }
 
-        _interceptingOwnCall = own ? id : 0;
+        _interceptingMarkedCall = marked ? id : 0;
 
         if (!_byId.TryGetValue(id, out var method))
         {
             return false;
         }
 
-        // The replacement that would have answered it is told, and decides whether it counts as own after all
-        if (test && method.FindReplacement(instance, true)?.TestCall is { } testCall && testCall(instance))
+        // The replacement that would have handled it is told, and decides whether it counts as marked after all
+        if (observed && method.FindReplacement(instance, true)?.ObservedCall is { } observedCall && observedCall(instance))
         {
-            own = true;
-            _interceptingOwnCall = id;
+            marked = true;
+            _interceptingMarkedCall = id;
         }
 
         if (_bypass.Id == id && ReferenceEquals(_bypass.Instance, instance))
@@ -208,7 +222,7 @@ public static class SimulacrumHooks
             return false;
         }
 
-        return method.FindReplacement(instance, own) is not null
+        return method.FindReplacement(instance, marked) is not null
             || (method.ForSimulacra && !method.Method.IsStatic && instance is not null && FindSimulacrum(instance) is not null);
     }
 
@@ -236,9 +250,9 @@ public static class SimulacrumHooks
     // called is the hooked method, or for a generic definition the instantiation that was called
     private static object? Intercept(HookedMethod method, MethodBase called, object? instance, object?[] arguments)
     {
-        var own = _interceptingOwnCall == method.Id;
-        _interceptingOwnCall = 0;
-        var replacements = method.FindReplacements(instance, own);
+        var marked = _interceptingMarkedCall == method.Id;
+        _interceptingMarkedCall = 0;
+        var replacements = method.FindReplacements(instance, marked);
         var result = replacements.Count > 0
             ? Replace(method, called, instance, replacements, 0, arguments)
             : CallSimulacrum(method, called, instance, arguments);
@@ -394,13 +408,13 @@ public static class SimulacrumHooks
             return ((MethodInfo)Method).MakeGenericMethod(types);
         }
 
-        public Replacement? FindReplacement(object? instance, bool ownCall)
+        public Replacement? FindReplacement(object? instance, bool markedCall)
         {
             var replacements = _replacements;
 
             for (var i = replacements.Count - 1; i >= 0; i--)
             {
-                if (replacements[i].Matches(instance, ownCall))
+                if (replacements[i].Matches(instance, markedCall))
                 {
                     return replacements[i];
                 }
@@ -410,13 +424,13 @@ public static class SimulacrumHooks
         }
 
         // Latest first
-        public IReadOnlyList<Replacement> FindReplacements(object? instance, bool ownCall)
+        public IReadOnlyList<Replacement> FindReplacements(object? instance, bool markedCall)
         {
             var replacements = _replacements;
             List<Replacement>? matching = null;
             for (var i = replacements.Count - 1; i >= 0; i--)
             {
-                if (replacements[i].Matches(instance, ownCall))
+                if (replacements[i].Matches(instance, markedCall))
                 {
                     (matching ??= []).Add(replacements[i]);
                 }
@@ -430,30 +444,33 @@ public static class SimulacrumHooks
         public void Remove(Replacement replacement) => ImmutableInterlocked.Update(ref _replacements, static (list, item) => list.Remove(item), replacement);
     }
 
-    // Applies to one instance, one scope (test or async flow), or whatever Filter accepts. Invoke is given the instance,
-    // the method that was called (for a generic definition, the instantiation), the arguments, and what to pass the
-    // call on to.
-    internal sealed record Replacement(object? Instance, InterceptionScope? Scope, Func<object?, MethodBase, object?[], Func<object?[], object?>, object?> Invoke)
+    // Applies to one instance, to whatever Filter accepts, or to every call; and while IsActive returns true. Invoke is
+    // given the instance, the method that was called (for a generic definition, the instantiation), the arguments, and
+    // what to pass the call on to.
+    internal sealed record Replacement(object? Instance, Func<bool>? IsActive, Func<object?, MethodBase, object?[], Func<object?[], object?>, object?> Invoke)
     {
         public Func<object, bool>? Filter { get; init; }
 
-        // Only for calls made from the user's own code, which the profiler marks
-        public bool OwnCodeOnly { get; init; }
+        // Only for calls made from marked code, which the profiler marks
+        public bool MarkedCallsOnly { get; init; }
 
-        // For an OwnCodeOnly one, called with the instance for a call from the test project that it would have answered:
-        // true answers it like one from own code, false runs the real code
-        public Func<object?, bool>? TestCall { get; init; }
+        // For a MarkedCallsOnly one, called with the instance for a call from observed code that it would have handled:
+        // true handles it like one from marked code, false runs the real code
+        public Func<object?, bool>? ObservedCall { get; init; }
 
-        public bool Matches(object? instance, bool ownCall)
+        public bool Matches(object? instance, bool markedCall)
         {
-            if (OwnCodeOnly && !ownCall)
+            if (MarkedCallsOnly && !markedCall)
             {
                 return false;
             }
 
-            return Filter is not null
-                ? instance is not null && Filter(instance)
-                : Scope is not null ? Scope.IsActive : ReferenceEquals(Instance, instance);
+            if (Filter is not null ? instance is null || !Filter(instance) : Instance is not null && !ReferenceEquals(Instance, instance))
+            {
+                return false;
+            }
+
+            return IsActive?.Invoke() ?? true;
         }
     }
 

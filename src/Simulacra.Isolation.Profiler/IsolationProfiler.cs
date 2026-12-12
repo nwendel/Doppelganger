@@ -25,8 +25,8 @@ namespace Simulacra.Isolation.Profiler;
 // new RuntimeTypeHandle[] { typeof(T1).TypeHandle, ... } for its own type parameters, so the managed side knows the
 // instantiation that was called.
 //
-// It also rewrites the callers in the user's code that Simulacra.Isolation names: before each call of a hooked method
-// it inserts MarkOwnCall(id), or MarkOwnCall(-id) in the test project, so the prologue can tell those calls from the
+// It also rewrites the callers in marked code that Simulacra.Isolation names: before each call of a hooked method it
+// inserts MarkCall(id), or MarkCall(-id) in observed code, so the prologue can tell those calls from the
 // ones other code makes, and it replaces ldftn of a hooked method with the address of a wrapper that marks and then
 // calls it. Inlining is disabled in those callers, as an inlined method would skip its prologue.
 //
@@ -43,7 +43,7 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
 
     private readonly ConcurrentDictionary<(ModuleId Module, int Token), (int Id, long Outputs)> _methodIds = new();
 
-    // The call sites in the user's own code, by caller: the tokens its call and ldftn instructions use for a hooked method,
+    // The call sites in marked code, by caller: the tokens its call and ldftn instructions use for a hooked method,
     // with the method's id and the wrapper that marks a call of it (see MarkCalls)
     private readonly ConcurrentDictionary<(ModuleId Module, int Token), Dictionary<int, (int Id, long Wrapper)>> _callSites = new();
 
@@ -57,14 +57,14 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
     private nint _interceptHook;
     private nint _interceptGenericHook;
     private nint _getOutputHook;
-    private nint _markOwnCallHook;
+    private nint _markCallHook;
 
     public static IsolationProfiler? Instance { get; private set; }
 
     public string? LastError { get; private set; }
 
     // The first method the runtime refused to ReJIT, or whose rewrite failed, or null. Its calls then run unchanged, so
-    // the managed side reports it instead of letting a mock silently see nothing. Not returned by Rewrite and MarkCalls:
+    // the managed side reports it instead of letting an interception silently see nothing. Not returned by Rewrite and MarkCalls:
     // the runtime may report it later, and MarkCalls runs in module initializers, which must not throw.
     public string? RewriteFailure { get; private set; }
 
@@ -92,9 +92,9 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
         return ICorProfilerInfo.SetEventMask(COR_PRF_MONITOR.COR_PRF_ENABLE_REJIT | COR_PRF_MONITOR.COR_PRF_MONITOR_JIT_COMPILATION);
     }
 
-    public void SetHooks(nint shouldIntercept, nint intercept, nint interceptGeneric, nint getOutput, nint markOwnCall)
+    public void SetHooks(nint shouldIntercept, nint intercept, nint interceptGeneric, nint getOutput, nint markCall)
     {
-        _markOwnCallHook = markOwnCall;
+        _markCallHook = markCall;
         _shouldInterceptHook = shouldIntercept;
         _interceptHook = intercept;
         _interceptGenericHook = interceptGeneric;
@@ -123,7 +123,7 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
         return ICorProfilerInfo4.RequestReJIT([moduleId.Value], [new MdMethodDef(methodToken)]);
     }
 
-    // Marks the calls in caller, a method of the user's own code, whose operand is one of operandTokens, then ReJITs the
+    // Marks the calls in caller, a method of marked code, whose operand is one of operandTokens, then ReJITs the
     // caller. Adds to what was marked in it before. wrappers has, for each token, a function pointer that stands in for
     // the method where code takes its address (a method group), or 0.
     public HResult MarkCalls(string modulePath, int callerToken, int[] operandTokens, int[] ids, long[] wrappers)
@@ -213,7 +213,7 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
     {
         if ((int)hrStatus != _moduleIsEnc)
         {
-            RewriteFailure ??= $"The runtime refused to let the isolation profiler rewrite {DescribeMethod(moduleId, methodId)} (0x{(int)hrStatus:x8}), so its calls run unchanged and non-virtual members, sealed classes and statics can't be mocked reliably.";
+            RewriteFailure ??= $"The runtime refused to let the isolation profiler rewrite {DescribeMethod(moduleId, methodId)} (0x{(int)hrStatus:x8}), so its calls run unchanged and can't be intercepted reliably.";
             return HResult.S_OK;
         }
 
@@ -224,7 +224,7 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
             _editable.TryAdd(key, false);
             if (_compiled.Contains(key))
             {
-                RewriteFailure ??= $"The isolation profiler can't rewrite {DescribeMethod(moduleId, methodId)}: Hot Reload can edit that module (DOTNET_MODIFIABLE_ASSEMBLIES=debug on a Debug build, or a debugger), where a method can only be rewritten before its first call, and this one has already run. Its calls run unchanged, so non-virtual members, sealed classes and statics can't be mocked reliably. Run the tests without Hot Reload, or build them in Release.";
+                RewriteFailure ??= $"The isolation profiler can't rewrite {DescribeMethod(moduleId, methodId)}: Hot Reload can edit that module (DOTNET_MODIFIABLE_ASSEMBLIES=debug on a Debug build, or a debugger), where a method can only be rewritten before its first call, and this one has already run. Its calls run unchanged and can't be intercepted reliably. Run without Hot Reload, or build in Release.";
             }
         }
 
@@ -299,7 +299,7 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
     private void ReportFailure(ModuleId moduleId, MdMethodDef methodId, Exception exception)
     {
         LastError = $"Rewriting 0x{methodId.Value:x8} failed: {exception}";
-        RewriteFailure ??= $"The isolation profiler failed to rewrite {DescribeMethod(moduleId, methodId)}, so its calls run unchanged and non-virtual members, sealed classes and statics can't be mocked reliably: {exception.Message}";
+        RewriteFailure ??= $"The isolation profiler failed to rewrite {DescribeMethod(moduleId, methodId)}, so its calls run unchanged and can't be intercepted reliably: {exception.Message}";
     }
 
     // Module file name and token: the profiler has no cheap way to the method's name
@@ -310,8 +310,8 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
         return $"method 0x{methodId.Value:x8} of {module}";
     }
 
-    // A call of a hooked method gets MarkOwnCall(id) right in front of it, so its prologue knows the call comes from the
-    // user's own code. The arguments are already on the stack and stay there. The call instruction itself becomes the
+    // A call of a hooked method gets MarkCall(id) right in front of it, so its prologue knows the call comes from
+    // marked code. The arguments are already on the stack and stay there. The call instruction itself becomes the
     // first inserted one, so branches and exception handler boundaries that point at the call still run the marker. Taking
     // the method's address (ldftn, a method group) takes the wrapper's instead, which marks and then calls the method.
     private void MarkCalls(Method method, Dictionary<int, (int Id, long Wrapper)> sites)
@@ -352,7 +352,7 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
             var call = new Instruction(instruction.OpCode, instruction.Operand);
             instruction.OpCode = OpCodes.Ldc_I4;
             instruction.Operand = site.Id;
-            instructions.Insert(i + 1, Instruction.Create(OpCodes.Ldc_I8, (long)_markOwnCallHook));
+            instructions.Insert(i + 1, Instruction.Create(OpCodes.Ldc_I8, (long)_markCallHook));
             instructions.Insert(i + 2, OpCodes.Conv_I.ToInstruction());
             instructions.Insert(i + 3, Instruction.Create(OpCodes.Calli, markSig));
             instructions.Insert(i + 4, call);
@@ -387,8 +387,8 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
         var originalStart = method.Body.Instructions[0];
         var prologue = new List<Instruction>();
 
-        // 'this', or for a static whose first parameter is a reference type, the first argument, so a mocked extension
-        // method only applies to its own mock
+        // 'this', or for a static whose first parameter is a reference type, the first argument, so an extension method
+        // intercepted for one instance only applies to it
         void LoadThis()
         {
             prologue.Add(parameters.Count > arguments.Count

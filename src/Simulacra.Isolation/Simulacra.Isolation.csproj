@@ -1,14 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Routes calls of members a simulacrum can't override (non-virtual members, sealed classes) into its pipeline,
-       through a native profiler that attaches itself at startup. The package holds the assembly, the native profiler for
-       each runtime under runtimes/<rid>/native, and the build targets that register the startup hook in the test
-       project's runtimeconfig.json. Doppelganger.Isolation depends on it, so Doppelganger users get it transitively -->
+  <!-- Intercepts calls of any method, statics, non-virtual members and sealed classes included, through a native
+       profiler that attaches itself at startup, and routes calls of members a simulacrum can't override into its
+       pipeline. The package holds the assembly, the native profiler for each runtime under runtimes/<rid>/native, and the
+       build targets that register the startup hook in the app's runtimeconfig.json. Doppelganger.Isolation depends on
+       it, so Doppelganger users get it transitively -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <PackageId>Simulacra.Isolation</PackageId>
-    <Description>Simulacra.Isolation - simulate non-virtual members, sealed classes and statics with Simulacra, through a profiler that attaches itself to the test process</Description>
+    <Description>Simulacra.Isolation - intercept any method, statics, non-virtual members and sealed classes included, through a profiler that attaches itself to the process</Description>
     <!-- Its own readme on nuget.org, not the repository's Doppelganger one -->
     <PackageReadmePath>$(MSBuildThisFileDirectory)README.md</PackageReadmePath>
   </PropertyGroup>
@@ -22,10 +23,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Static and extension mocks are built on Interception -->
-    <InternalsVisibleTo Include="Doppelganger.Isolation" />
-    <!-- The tests use the internal constructor and instance replacement -->
-    <InternalsVisibleTo Include="Doppelganger.Isolation.Tests" />
+    <!-- The tests use instance replacement -->
+    <InternalsVisibleTo Include="Simulacra.Isolation.Tests" />
   </ItemGroup>
 
   <!-- The native profiler, published with NativeAOT for the machine building it. NativeAOT can't cross-compile between

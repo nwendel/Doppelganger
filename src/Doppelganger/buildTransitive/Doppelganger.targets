@@ -6,4 +6,13 @@
     <InterceptorsNamespaces>$(InterceptorsNamespaces);Doppelganger.Interceptors</InterceptorsNamespaces>
   </PropertyGroup>
 
+  <!-- The package the Simulacra generator's diagnostics name for mocking what only the isolation profiler hooks, such
+       as sealed classes -->
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>Simulacra.Isolation.Package</_Parameter1>
+      <_Parameter2>Doppelganger.Isolation</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
 </Project>

@@ -841,4 +841,15 @@ public class MockMembersGeneratorTests
                 public static void Use(Mock<IService> mock) { }
             }
             """));
+
+    [Fact]
+    public void Generate_DoppelgangerIsolation_RegistersClassMockSupport()
+    {
+        const string source = "public static class Usage { }";
+
+        Assert.DoesNotContain("DoppelgangerClassMocks.g.cs", GeneratorRunner.RunSources(source).Keys);
+        var registration = GeneratorRunner.RunIsolatedSources(source)["DoppelgangerClassMocks.g.cs"];
+        Assert.Contains("[global::System.Runtime.CompilerServices.ModuleInitializer]", registration, StringComparison.Ordinal);
+        Assert.Contains("global::Doppelganger.Generated.ClassMockSupport.Register();", registration, StringComparison.Ordinal);
+    }
 }

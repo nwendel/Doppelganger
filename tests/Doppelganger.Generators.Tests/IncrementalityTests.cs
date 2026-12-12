@@ -223,7 +223,7 @@ public class IncrementalityTests
 
     private static (GeneratorDriver Driver, GeneratorRunResult Result) Edit(GeneratorDriver driver, Compilation compilation, int file, string text, string edited)
     {
-        var tree = compilation.SyntaxTrees.ElementAt(file);
+        var tree = compilation.SyntaxTrees.Where(static t => t != GeneratorRunner.IsolationOptIn).ElementAt(file);
         var source = tree.ToString();
         Assert.Contains(text, source, StringComparison.Ordinal);
         var next = driver.RunGenerators(compilation.ReplaceSyntaxTree(tree, GeneratorRunner.Parse(source.Replace(text, edited, StringComparison.Ordinal))), TestContext.Current.CancellationToken);
