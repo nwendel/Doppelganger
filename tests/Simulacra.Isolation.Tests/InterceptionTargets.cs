@@ -19,6 +19,7 @@ internal static class InterceptionTargets
                 typeof(Calculator).GetMethod(nameof(Calculator.Add))!,
                 typeof(Calculator).GetMethod(nameof(Calculator.Describe))!,
                 typeof(Calculator).GetMethod(nameof(Calculator.Reset))!,
+                typeof(ItemCache<string>).GetMethod(nameof(ItemCache<string>.Get))!,
             ]);
         }
     }

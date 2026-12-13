@@ -807,6 +807,8 @@ The code layout is the same in both, so the split was only a packaging change.
    no hint that the package would make it work.
 4. **Constructor interception (`NextInstance`-style mocking of `new`).** A spike works, with one test, but there is no
    public API.
-5. **Members of generic classes under Isolation.** Non-virtual and sealed members of generic classes, and non-virtual
-   members inherited from generic bases, are skipped (the instantiations share one method definition); `StaticMock` of a
-   generic type is DOPPEL008. Generic interfaces, virtual members of generic classes and generic methods work.
+5. **Generic static classes under Isolation.** Members of generic classes, members inherited from generic bases and
+   `StaticMock` of a constructed generic type work: the prologue passes the type's type arguments, as it does a generic
+   method's, and a mock only answers its own instantiation. A generic static class (`static class Holder<T>`) still
+   gets no generated mock class, and mocks created in generic code (`Mock<Repo<T>>`, `StaticMock<Defaults<T>>`) get no
+   setup members.

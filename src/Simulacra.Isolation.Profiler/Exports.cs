@@ -20,7 +20,7 @@ internal static unsafe class Exports
     }
 
     [UnmanagedCallersOnly(EntryPoint = "simulacra_rewrite")]
-    public static int Rewrite(char* modulePath, int modulePathLength, int methodToken, int methodId, long outputs)
+    public static int Rewrite(char* modulePath, int modulePathLength, int methodToken, int methodId, long outputs, int typeArguments)
     {
         if (IsolationProfiler.Instance is not { } profiler)
         {
@@ -30,7 +30,7 @@ internal static unsafe class Exports
         var path = new string(modulePath, 0, modulePathLength);
 
         // Like Silhouette's sample: request ReJIT from a profiler thread, not the instrumented runtime's calling thread
-        return Task.Run(() => profiler.Rewrite(path, methodToken, methodId, outputs)).Result;
+        return Task.Run(() => profiler.Rewrite(path, methodToken, methodId, outputs, typeArguments)).Result;
     }
 
     [UnmanagedCallersOnly(EntryPoint = "simulacra_mark_calls")]

@@ -21,9 +21,9 @@ namespace Simulacra.Isolation.Profiler;
 // the hooks; the profiler only rewrites. A static method passes its first argument in place of this when that is
 // an object reference, and null otherwise. By-reference arguments are passed as the values they point to; the managed
 // side says which of them are assigned afterwards (ref and out, not in), and keeps their values for GetOutput, as the
-// prologue has no local to hold the array in. A generic method calls InterceptGeneric instead, which also takes
-// new RuntimeTypeHandle[] { typeof(T1).TypeHandle, ... } for its own type parameters, so the managed side knows the
-// instantiation that was called.
+// prologue has no local to hold the array in. A method of a generic type, or a generic method, calls InterceptGeneric
+// instead, which also takes new RuntimeTypeHandle[] { typeof(T1).TypeHandle, ... } for the type's type parameters, then
+// the method's own, so the managed side knows the instantiation that was called.
 //
 // It also rewrites the callers in marked code that Simulacra.Isolation names: before each call of a hooked method it
 // inserts MarkCall(id), or MarkCall(-id) in observed code, so the prologue can tell those calls from the
@@ -41,7 +41,7 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
     // CORPROF_E_MODULE_IS_ENC
     private const int _moduleIsEnc = unchecked((int)0x8013138A);
 
-    private readonly ConcurrentDictionary<(ModuleId Module, int Token), (int Id, long Outputs)> _methodIds = new();
+    private readonly ConcurrentDictionary<(ModuleId Module, int Token), (int Id, long Outputs, int TypeArguments)> _methodIds = new();
 
     // The call sites in marked code, by caller: the tokens its call and ldftn instructions use for a hooked method,
     // with the method's id and the wrapper that marks a call of it (see MarkCalls)
@@ -101,8 +101,9 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
         _getOutputHook = getOutput;
     }
 
-    // outputs has a bit for each argument, by position, that is assigned after the call
-    public HResult Rewrite(string modulePath, int methodToken, int methodId, long outputs)
+    // outputs has a bit for each argument, by position, that is assigned after the call. typeArguments is the number of
+    // type parameters of the method's type, those of the types it is nested in included.
+    public HResult Rewrite(string modulePath, int methodToken, int methodId, long outputs, int typeArguments)
     {
         var moduleId = FindModule(modulePath);
 
@@ -113,12 +114,12 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
         }
 
         // Asking again for what it already has would report a compiled method of an editable module once more
-        if (_methodIds.TryGetValue((moduleId.Value, methodToken), out var existing) && existing == (methodId, outputs))
+        if (_methodIds.TryGetValue((moduleId.Value, methodToken), out var existing) && existing == (methodId, outputs, typeArguments))
         {
             return HResult.S_OK;
         }
 
-        _methodIds[(moduleId.Value, methodToken)] = (methodId, outputs);
+        _methodIds[(moduleId.Value, methodToken)] = (methodId, outputs, typeArguments);
 
         return ICorProfilerInfo4.RequestReJIT([moduleId.Value], [new MdMethodDef(methodToken)]);
     }
@@ -290,7 +291,7 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
 
         if (_methodIds.TryGetValue((moduleId, methodId.Value), out var hooked))
         {
-            AddPrologue(method, methodId, hooked.Id, hooked.Outputs);
+            AddPrologue(method, methodId, hooked.Id, hooked.Outputs, hooked.TypeArguments);
         }
 
         return hasCallSites;
@@ -360,14 +361,15 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
         }
     }
 
-    private bool AddPrologue(Method method, MdMethodDef methodDef, int id, long outputs)
+    private bool AddPrologue(Method method, MdMethodDef methodDef, int id, long outputs, int classTypeArgumentCount)
     {
         var metadata = method.Metadata;
         var corLib = metadata.CorLibTypes;
         var signature = ((MethodDef)metadata.ResolveMethod(methodDef)).MethodSig;
         var parameters = metadata.ReadParameters(methodDef);
         var arguments = parameters.Where(p => !p.IsHiddenThisParameter).ToList();
-        var typeArgumentCount = signature.Generic ? (int)signature.GenParamCount : 0;
+        var methodTypeArgumentCount = signature.Generic ? (int)signature.GenParamCount : 0;
+        var typeArgumentCount = classTypeArgumentCount + methodTypeArgumentCount;
 
         // Value-type instance methods aren't checked here ('this' would be a managed pointer); the managed side only
         // accepts class methods
@@ -375,8 +377,8 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
         var shouldInterceptSig = MethodSig.CreateStatic(corLib.Boolean, corLib.Int32, corLib.Object);
         var interceptSig = MethodSig.CreateStatic(corLib.Object, corLib.Int32, corLib.Object, new SZArraySig(corLib.Object));
 
-        // A generic method also passes its type arguments, as the instantiation was called with them: ldtoken of a
-        // method type parameter gives the exact type even in code shared by reference types
+        // A generic method, or a method of a generic type, also passes the type arguments it was called with: ldtoken of
+        // a type parameter gives the exact type even in code shared by reference types
         ITypeDefOrRef? typeHandle = null;
         if (typeArgumentCount > 0)
         {
@@ -440,7 +442,8 @@ internal sealed unsafe class IsolationProfiler : CorProfilerCallback5Base
             {
                 prologue.Add(OpCodes.Dup.ToInstruction());
                 prologue.Add(Instruction.CreateLdcI4(i));
-                prologue.Add(Instruction.Create(OpCodes.Ldtoken, metadata.GetTypeSpec(new GenericMVar((uint)i))));
+                TypeSig parameter = i < classTypeArgumentCount ? new GenericVar((uint)i) : new GenericMVar((uint)(i - classTypeArgumentCount));
+                prologue.Add(Instruction.Create(OpCodes.Ldtoken, metadata.GetTypeSpec(parameter)));
                 prologue.Add(Instruction.Create(OpCodes.Stelem, typeHandle));
             }
         }

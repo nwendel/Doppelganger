@@ -42,4 +42,26 @@ public static class CodeUnderTest
     public static bool TryGetNonEnumeratedCount<T>(IEnumerable<T> source, out int count) => source.TryGetNonEnumeratedCount(out count);
 
     public static string Inspect(object value) => value.Inspect();
+
+    public static T Get<T>(ItemCache<T> cache, string key)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        return cache.Get(key);
+    }
+
+    public static string Describe(Repository<Template> repository, int id)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        return $"Template {repository.Find(id).Name}";
+    }
+
+    public static int DefaultNumber() => Defaults<int>.Value;
+
+    public static T DefaultOf<T>() => Defaults<T>.Value;
+
+    public static T Create<T>(string text) => Defaults<T>.Create(text);
+
+    public static bool TryCreate<T>(string text, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out T value) => Defaults<T>.TryCreate(text, out value);
+
+    public static TOther Convert<T, TOther>(T value) => Defaults<T>.Convert<TOther>(value);
 }

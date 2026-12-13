@@ -145,9 +145,9 @@ internal static class StaticMembersEmitter
     internal static ImmutableArray<ISymbol> GetSupportedMembers(INamedTypeSymbol type, Compilation compilation)
         => _supportedMembers.Get(type, compilation, static (t, c) => HasSupportedMembers(t) ? [.. t.GetMembers().Where(m => IsSupported(m, c) && !StaticClassMocks.IsExtension(m, t))] : []);
 
-    // Generic types, enums and delegates have none
+    // Enums and delegates have none. Generic types only as constructed ones, such as Cache<int>.
     internal static bool HasSupportedMembers(INamedTypeSymbol type)
-        => !type.IsGenericType && type.TypeKind is (TypeKind.Class or TypeKind.Struct or TypeKind.Interface);
+        => !type.IsUnboundGenericType && !MockMembersGenerator.ContainsTypeParameter(type) && type.TypeKind is (TypeKind.Class or TypeKind.Struct or TypeKind.Interface);
 
     internal static bool IsSupported(ISymbol member, Compilation compilation)
     {

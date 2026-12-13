@@ -405,6 +405,63 @@ public class ClassMockTests
     }
 
     [Fact]
+    public void Generate_NonVirtualMembersOfGenericClassesWithIsolation_AreHooked()
+    {
+        var result = RunIsolated(
+            """
+            using Doppelganger;
+
+            namespace Tests;
+
+            public sealed class Cache<T>
+            {
+                public T Get(string key) => default!;
+                public TResult Convert<TResult>(T value) => default!;
+            }
+
+            public class Repository<T>
+            {
+                public T Find(int id) => default!;
+            }
+
+            public class Customers : Repository<string>
+            {
+            }
+
+            public class Defaults<T>
+            {
+                public static T Value => default!;
+            }
+
+            public static class Usage
+            {
+                public static void Create()
+                {
+                    new Mock<Cache<int>>().Setup(b => b.Get("a").Returns(1));
+                    new Mock<Cache<int>>().Setup(b => b.Convert<string>(1).Returns("a"));
+                    new Mock<Customers>().Setup(b => b.Find(1).Returns("a"));
+                    using var defaults = new StaticMock<Defaults<int>>();
+                    defaults.Setup(s => s.Value.Returns(1));
+                }
+            }
+            """);
+
+        Assert.Empty(result.Diagnostics);
+        var cache = result.Output.SyntaxTrees.Single(static t => t.FilePath.EndsWith("Simulacrum.g.cs", StringComparison.Ordinal) && t.FilePath.Contains("Cache", StringComparison.Ordinal)).ToString();
+        var customers = result.Output.SyntaxTrees.Single(static t => t.FilePath.EndsWith("CustomersSimulacrum.g.cs", StringComparison.Ordinal)).ToString();
+
+        // Looked up on the instantiation; the profiler rewrites the definition they all share
+        Assert.Contains("typeof(global::Tests.Cache<int>)", cache, StringComparison.Ordinal);
+        Assert.Contains("\"Get\"", cache, StringComparison.Ordinal);
+        Assert.Contains("\"Convert\"", cache, StringComparison.Ordinal);
+        Assert.Contains("typeof(global::Tests.Repository<string>)", customers, StringComparison.Ordinal);
+        Assert.Contains("\"Find\"", customers, StringComparison.Ordinal);
+
+        var registration = result.Output.SyntaxTrees.Single(static t => t.FilePath.EndsWith("DoppelgangerStaticMocks.g.cs", StringComparison.Ordinal)).ToString();
+        Assert.Contains("StaticMockSupport.Register(typeof(global::Tests.Defaults<int>));", registration, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Generate_ClassesWithIsolation_GetNoNewMembers()
     {
         var result = RunIsolated(

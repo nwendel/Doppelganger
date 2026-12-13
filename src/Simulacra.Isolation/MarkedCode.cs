@@ -33,9 +33,20 @@ internal static class MarkedCode
     private static int _wrapperCount;
 
     // The statics of type, its accessors included, that marked or observed code calls or takes the address of. A generic method
-    // is given as its definition.
+    // is given as its definition. Calls of a generic type's statics are found on whichever instantiation they were made
+    // on, and given as type's.
     public static IEnumerable<MethodInfo> CalledStaticsOf(Type type)
-        => _callSites.Value.Keys.OfType<MethodInfo>().Where(m => m.IsStatic && m.DeclaringType == type);
+    {
+        if (!type.IsConstructedGenericType)
+        {
+            return _callSites.Value.Keys.OfType<MethodInfo>().Where(m => m.IsStatic && m.DeclaringType == type);
+        }
+
+        var definition = type.GetGenericTypeDefinition();
+        return _callSites.Value.Keys.OfType<MethodInfo>()
+            .Where(m => m.IsStatic && m.DeclaringType is { IsGenericType: true } declaring && declaring.GetGenericTypeDefinition() == definition)
+            .Select(m => (MethodInfo)MethodBase.GetMethodFromHandle(SimulacrumHooks.GetDefinition(m).MethodHandle, type.TypeHandle)!);
+    }
 
     // The method a wrapper calls, or method itself
     public static MethodInfo Unwrap(MethodInfo method) => _wrapped.TryGetValue(method.MethodHandle, out var target) ? target : method;

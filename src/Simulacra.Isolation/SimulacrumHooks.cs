@@ -34,7 +34,8 @@ public static class SimulacrumHooks
     [ThreadStatic]
     private static int _markedCall;
 
-    // The id ShouldIntercept consumed a marker for, until Intercept runs for it
+    // The id ShouldIntercept consumed a marker for, until Intercept runs for it. Negated for a call from observed code
+    // that only Intercept can decide on, as it knows which instantiation of a generic type was called.
     [ThreadStatic]
     private static int _interceptingMarkedCall;
 
@@ -157,18 +158,19 @@ public static class SimulacrumHooks
         InterceptedMethod.Intercept(method, attributeTypes);
     }
 
+    // A member of a generic type is given as the member of any of its instantiations, or of its definition
     internal static HookedMethod GetOrRewrite(MethodBase method)
     {
+        method = GetDefinition(method);
         if (_byMethod.TryGetValue(method, out var hooked))
         {
             return hooked;
         }
 
-        // A generic method definition is rewritten once for all its instantiations; their prologue passes the type
-        // arguments of the one that was called
-        var genericDefinition = method is MethodInfo { IsGenericMethodDefinition: true } && method.DeclaringType is { ContainsGenericParameters: false };
+        // A generic method definition, or a member of a generic type, is rewritten once for all its instantiations; their
+        // prologue passes the type arguments of the one that was called
         var parameters = method.GetParameters();
-        if (method.IsAbstract || (method.ContainsGenericParameters && !genericDefinition) || parameters.Skip(64).Any(static p => p.ParameterType.IsByRef) || parameters.Any(static p => !IsBoxable(p.ParameterType)))
+        if (method.IsAbstract || method is MethodInfo { IsGenericMethod: true, IsGenericMethodDefinition: false, ContainsGenericParameters: true } || parameters.Skip(64).Any(static p => p.ParameterType.IsByRef) || parameters.Any(static p => !IsBoxable(p.ParameterType)))
         {
             throw new ArgumentException($"{method.DeclaringType}.{method.Name} can't be hooked: only methods with a body can, whose arguments can be boxed, generic ones only as their definition.", nameof(method));
         }
@@ -178,7 +180,7 @@ public static class SimulacrumHooks
             if (!_byMethod.TryGetValue(method, out hooked))
             {
                 hooked = new HookedMethod(_byId.Count + 1, method);
-                ProfilerBridge.Rewrite(method, hooked.Id, hooked.Outputs);
+                ProfilerBridge.Rewrite(method, hooked.Id, hooked.Outputs, hooked.TypeArgumentCount);
                 _byId[hooked.Id] = hooked;
                 _byMethod[method] = hooked;
             }
@@ -186,6 +188,10 @@ public static class SimulacrumHooks
             return hooked;
         }
     }
+
+    // The member as declared on its generic type definition, which all instantiations share; otherwise method itself
+    internal static MethodBase GetDefinition(MethodBase method)
+        => method.DeclaringType is { IsConstructedGenericType: true } ? method.Module.ResolveMethod(method.MetadataToken)! : method;
 
     // Called by the marker in front of a call in marked code, with the id negated in observed code
     internal static void MarkCall(int id) => _markedCall = id;
@@ -209,11 +215,20 @@ public static class SimulacrumHooks
             return false;
         }
 
-        // The replacement that would have handled it is told, and decides whether it counts as marked after all
-        if (observed && method.FindReplacement(instance, true)?.ObservedCall is { } observedCall && observedCall(instance))
+        // The replacement that would have handled it is told, and decides whether it counts as marked after all. For a
+        // generic type, only Intercept knows which instantiation was called, and so which replacement that is.
+        var deferred = false;
+        if (observed && method.FindReplacement(instance, true, null) is { } observing)
         {
-            marked = true;
-            _interceptingMarkedCall = id;
+            if (method.TypeArgumentCount > 0)
+            {
+                deferred = true;
+            }
+            else if (observing.ObservedCall is { } observedCall && observedCall(instance))
+            {
+                marked = true;
+                _interceptingMarkedCall = id;
+            }
         }
 
         if (_bypass.Id == id && ReferenceEquals(_bypass.Instance, instance))
@@ -222,8 +237,14 @@ public static class SimulacrumHooks
             return false;
         }
 
-        return method.FindReplacement(instance, marked) is not null
-            || (method.ForSimulacra && !method.Method.IsStatic && instance is not null && FindSimulacrum(instance) is not null);
+        if (deferred)
+        {
+            _interceptingMarkedCall = -id;
+            return true;
+        }
+
+        // For a generic type this may be a replacement for another instantiation: Intercept then runs the real method
+        return method.FindReplacement(instance, marked, null) is not null || IsSimulacrum(method, instance);
     }
 
     // The profiler applies the same rule to the signature
@@ -239,8 +260,9 @@ public static class SimulacrumHooks
         return Intercept(method, method.Method, instance, arguments);
     }
 
-    // Called instead of Intercept by a generic method's prologue, with the type arguments of the instantiation that was
-    // called: exact ones, also where reference types share the method's code
+    // Called instead of Intercept by the prologue of a generic method or a method of a generic type, with the type
+    // arguments of the instantiation that was called, the type's first: exact ones, also where reference types share
+    // the method's code
     internal static object? InterceptGeneric(int id, object? instance, object?[] arguments, RuntimeTypeHandle[] typeArguments)
     {
         var method = _byId[id];
@@ -250,12 +272,15 @@ public static class SimulacrumHooks
     // called is the hooked method, or for a generic definition the instantiation that was called
     private static object? Intercept(HookedMethod method, MethodBase called, object? instance, object?[] arguments)
     {
-        var marked = _interceptingMarkedCall == method.Id;
+        var marked = _interceptingMarkedCall == method.Id
+            || (_interceptingMarkedCall == -method.Id && method.FindReplacement(instance, true, called)?.ObservedCall is { } observedCall && observedCall(instance));
         _interceptingMarkedCall = 0;
-        var replacements = method.FindReplacements(instance, marked);
+        var replacements = method.FindReplacements(instance, marked, called);
         var result = replacements.Count > 0
             ? Replace(method, called, instance, replacements, 0, arguments)
-            : CallSimulacrum(method, called, instance, arguments);
+            : IsSimulacrum(method, instance)
+                ? CallSimulacrum(method, called, instance, arguments)
+                : CallOriginal(instance, method, called, arguments);
 
         if (method.Outputs != 0)
         {
@@ -290,9 +315,12 @@ public static class SimulacrumHooks
     private static object? Replace(HookedMethod method, MethodBase called, object? instance, IReadOnlyList<Replacement> replacements, int index, object?[] arguments)
         => index < replacements.Count
             ? replacements[index].Invoke(instance, called, arguments, next => Replace(method, called, instance, replacements, index + 1, next))
-            : method.ForSimulacra && !method.Method.IsStatic && instance is not null && FindSimulacrum(instance) is not null
+            : IsSimulacrum(method, instance)
                 ? CallSimulacrum(method, called, instance, arguments)
                 : CallOriginal(instance, method, called, arguments);
+
+    private static bool IsSimulacrum(HookedMethod method, object? instance)
+        => method.ForSimulacra && !method.Method.IsStatic && instance is not null && FindSimulacrum(instance) is not null;
 
     // A generic method's invocation is of the instantiation that was called, so setups match by type argument
     private static object? CallSimulacrum(HookedMethod method, MethodBase called, object? instance, object?[] arguments)
@@ -356,6 +384,9 @@ public static class SimulacrumHooks
 
         public bool ForSimulacra { get; set; }
 
+        // Of the generic type definition the method is declared on, those of the types it is nested in included
+        public int TypeArgumentCount { get; } = method.DeclaringType is { IsGenericTypeDefinition: true } type ? type.GetGenericArguments().Length : 0;
+
         // A bit for each ref or out parameter, by position: those the prologue assigns after the call. Not in and
         // ref readonly ones, which the caller may have given a location that can't be written.
         public long Outputs { get; } = GetOutputs(method);
@@ -396,8 +427,9 @@ public static class SimulacrumHooks
             return outputs;
         }
 
-        // The instantiation of a generic definition that a call was made with
-        public MethodInfo Instantiate(RuntimeTypeHandle[] typeArguments)
+        // The instantiation of a generic definition that a call was made with: the type's type arguments first, then the
+        // method's
+        public MethodBase Instantiate(RuntimeTypeHandle[] typeArguments)
         {
             var types = new Type[typeArguments.Length];
             for (var i = 0; i < types.Length; i++)
@@ -405,16 +437,23 @@ public static class SimulacrumHooks
                 types[i] = Type.GetTypeFromHandle(typeArguments[i])!;
             }
 
-            return ((MethodInfo)Method).MakeGenericMethod(types);
+            var method = TypeArgumentCount == 0
+                ? Method
+                : MethodBase.GetMethodFromHandle(Method.MethodHandle, Method.DeclaringType!.MakeGenericType(types[..TypeArgumentCount]).TypeHandle)!;
+
+            return method is MethodInfo { IsGenericMethodDefinition: true } generic
+                ? generic.MakeGenericMethod(types[TypeArgumentCount..])
+                : method;
         }
 
-        public Replacement? FindReplacement(object? instance, bool markedCall)
+        // called is null while the instantiation of a generic type isn't known yet
+        public Replacement? FindReplacement(object? instance, bool markedCall, MethodBase? called)
         {
             var replacements = _replacements;
 
             for (var i = replacements.Count - 1; i >= 0; i--)
             {
-                if (replacements[i].Matches(instance, markedCall))
+                if (replacements[i].Matches(instance, markedCall, called))
                 {
                     return replacements[i];
                 }
@@ -424,13 +463,13 @@ public static class SimulacrumHooks
         }
 
         // Latest first
-        public IReadOnlyList<Replacement> FindReplacements(object? instance, bool markedCall)
+        public IReadOnlyList<Replacement> FindReplacements(object? instance, bool markedCall, MethodBase called)
         {
             var replacements = _replacements;
             List<Replacement>? matching = null;
             for (var i = replacements.Count - 1; i >= 0; i--)
             {
-                if (replacements[i].Matches(instance, markedCall))
+                if (replacements[i].Matches(instance, markedCall, called))
                 {
                     (matching ??= []).Add(replacements[i]);
                 }
@@ -451,6 +490,9 @@ public static class SimulacrumHooks
     {
         public Func<object, bool>? Filter { get; init; }
 
+        // For a member of a generic type: the one instantiation it applies to
+        public Type? DeclaringType { get; init; }
+
         // Only for calls made from marked code, which the profiler marks
         public bool MarkedCallsOnly { get; init; }
 
@@ -458,9 +500,9 @@ public static class SimulacrumHooks
         // true handles it like one from marked code, false runs the real code
         public Func<object?, bool>? ObservedCall { get; init; }
 
-        public bool Matches(object? instance, bool markedCall)
+        public bool Matches(object? instance, bool markedCall, MethodBase? called)
         {
-            if (MarkedCallsOnly && !markedCall)
+            if ((MarkedCallsOnly && !markedCall) || (DeclaringType is not null && called is not null && called.DeclaringType != DeclaringType))
             {
                 return false;
             }

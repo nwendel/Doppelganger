@@ -132,8 +132,8 @@ public class MockUsageAnalyzerTests
     [Theory]
     [InlineData("using var list = new StaticMock<System.Collections.Generic.List<int>>();")]
     [InlineData("StaticMock<System.Collections.Generic.Dictionary<string, int>>? map = null;")]
-    public async Task Analyze_StaticMockOfAGenericType_ReportsDoppel008(string body)
-        => Assert.Equal(["DOPPEL008"], await AnalyzerRunner.RunAsync(body));
+    public async Task Analyze_StaticMockOfAGenericType_ReportsNothing(string body)
+        => Assert.Empty(await AnalyzerRunner.RunAsync(body));
 
     [Theory]
     [InlineData("using var console = new System.ConsoleStaticMock(); console.Verify(s => s.CancelKeyPress, Times.Once);")]

@@ -37,8 +37,7 @@ repository.Verify(c => c.MarkSent(42), Times.Once);
 - `[SimulacrumGenerator]` helpers that call `new Mock<T>()` can create class mocks too.
 
 The members that still run the class's own code see those default fields. They are the ones listed under
-[Not supported](#not-supported) below, such as the members of generic classes, and `Equals`,
-`GetHashCode` and `ToString`, which keep their implementation so a mock works as a dictionary key. An override that
+[Not supported](#not-supported) below, such as `Equals`, `GetHashCode` and `ToString`, which keep their implementation so a mock works as a dictionary key. An override that
 reads a field, such as `GetHashCode() => _name.GetHashCode()`, throws a `NullReferenceException` on a mock.
 
 Without the package, no setup members are generated for non-virtual members, so setting one up doesn't compile.
@@ -295,13 +294,42 @@ rates.Setup(s => s
 - A call with a type argument that no setup matches, such as `Parse<string>` above, gets the default, as a static
   without a setup does.
 
+## Generic classes
+
+The non-virtual members of a generic class, those of a sealed generic class, the members a class inherits from a
+generic base, and the statics of a generic type are mocked like any others. A mock is of one instantiation, such as
+`Cache<int>`: calls on other instances, and of other instantiations, run the real code.
+
+```csharp
+// Cache<T> is sealed
+var cache = new Mock<Cache<int>>();
+cache.Setup(c => c
+    .Get("answer")
+    .Returns(42));
+
+// Customers derives from Repository<Customer>, whose Find isn't virtual
+var customers = new Mock<Customers>();
+customers.Setup(c => c
+    .Find(1)
+    .Returns(new Customer("Ada")));
+
+// Defaults<string>.Value still runs the real code
+using var defaults = new StaticMock<Defaults<int>>();
+defaults.Setup(s => s
+    .Value
+    .Returns(7));
+```
+
+- Instantiations with reference types share one compiled method, such as `Cache<string>` and `Cache<Template>`; each
+  mock still only answers its own.
+- A generic method of a generic class is set up per type argument, as [above](#generic-methods).
+- In generic code, such as `new StaticMock<Defaults<T>>()` in a generic helper, no setup members are generated.
+
 ## Not supported
 
 - Constructors (`new Mailer()`)
-- Static fields, static events ([DOPPEL009](diagnostics.md)), and the statics of generic types: `StaticMock<List<int>>`
-  doesn't compile ([DOPPEL008](diagnostics.md))
+- Static fields and static events ([DOPPEL009](diagnostics.md))
 - Private members
-- Members of generic classes
 - Generic extension blocks and generic static extension members
 - Indexers with `ref`, `out` or `in` parameters
 - `Equals`, `GetHashCode` and `ToString`

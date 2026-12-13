@@ -64,7 +64,7 @@ public sealed class StaticMock<T> : IDisposable
 
 | Member | Description |
 |---|---|
-| `StaticMock(MockBehavior behavior = Loose)` | Creates a mock, active in the test or async flow that creates it. A generic `T` doesn't compile (`DOPPEL008`). |
+| `StaticMock(MockBehavior behavior = Loose)` | Creates a mock, active in the test or async flow that creates it. A generic `T` is mocked as that one instantiation, such as `Defaults<int>`. |
 | `void Setup(Func<IMockedStatics<T>, ICompletedSetup> setup)` | Sets up one static. |
 | `void Verify(Func<IMockedStatics<T>, ICall> call, Times times)` | Checks how many times a static was called. |
 | `void SetupExtension(Func<IMockedStaticExtensions<T>, ICompletedSetup> setup)` | Sets up one static extension member declared for `T`. |

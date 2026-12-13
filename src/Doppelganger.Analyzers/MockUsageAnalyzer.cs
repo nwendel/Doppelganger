@@ -22,7 +22,7 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
     private const string _httpClientMockName = "Doppelganger.HttpClientMock";
     private const string _argumentsName = "Doppelganger.Arguments";
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [DoppelgangerDiagnostics.LambdaNotExpression, DoppelgangerDiagnostics.MatcherOutsideLambda, DoppelgangerDiagnostics.StaticClassAsTypeArgument, DoppelgangerDiagnostics.GenericStaticMock, DoppelgangerDiagnostics.StaticEvent];
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [DoppelgangerDiagnostics.LambdaNotExpression, DoppelgangerDiagnostics.MatcherOutsideLambda, DoppelgangerDiagnostics.StaticClassAsTypeArgument, DoppelgangerDiagnostics.StaticEvent];
 
     public override void Initialize(AnalysisContext context)
     {
@@ -70,8 +70,7 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    // StaticMock<File>: the compiler error doesn't say to use the generated mock class instead. StaticMock<List<int>>
-    // would throw when created
+    // StaticMock<File>: the compiler error doesn't say to use the generated mock class instead
     private static void AnalyzeStaticMockTypeArgument(SyntaxNodeAnalysisContext context)
     {
         var name = (GenericNameSyntax)context.Node;
@@ -83,7 +82,7 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
         var argument = name.TypeArgumentList.Arguments[0];
         var model = context.SemanticModel;
         if (model.GetSymbolInfo(argument, context.CancellationToken).Symbol is not INamedTypeSymbol type
-            || !(type is { IsStatic: true, TypeKind: TypeKind.Class } || type.IsGenericType))
+            || type is not { IsStatic: true, TypeKind: TypeKind.Class })
         {
             return;
         }
@@ -94,9 +93,7 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        context.ReportDiagnostic(type.IsStatic
-            ? Diagnostic.Create(DoppelgangerDiagnostics.StaticClassAsTypeArgument, argument.GetLocation(), type.Name)
-            : Diagnostic.Create(DoppelgangerDiagnostics.GenericStaticMock, argument.GetLocation(), type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
+        context.ReportDiagnostic(Diagnostic.Create(DoppelgangerDiagnostics.StaticClassAsTypeArgument, argument.GetLocation(), type.Name));
     }
 
     // s => s.Changed doesn't bind, as static events get no setup member

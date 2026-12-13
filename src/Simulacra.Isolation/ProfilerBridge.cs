@@ -72,8 +72,9 @@ internal static unsafe class ProfilerBridge
         }
     }
 
-    // outputs has a bit for each parameter, by position, that the prologue assigns after the call
-    public static void Rewrite(MethodBase method, int id, long outputs)
+    // outputs has a bit for each parameter, by position, that the prologue assigns after the call. typeArguments is the
+    // number of type parameters of a generic type definition the method is declared on.
+    public static void Rewrite(MethodBase method, int id, long outputs, int typeArguments)
     {
         if (AttachFailure is { } failure)
         {
@@ -84,7 +85,7 @@ internal static unsafe class ProfilerBridge
 
         fixed (char* path = modulePath)
         {
-            var result = ((delegate* unmanaged<char*, int, int, int, long, int>)_rewrite)(path, modulePath.Length, method.MetadataToken, id, outputs);
+            var result = ((delegate* unmanaged<char*, int, int, int, long, int, int>)_rewrite)(path, modulePath.Length, method.MetadataToken, id, outputs, typeArguments);
 
             if (result < 0)
             {

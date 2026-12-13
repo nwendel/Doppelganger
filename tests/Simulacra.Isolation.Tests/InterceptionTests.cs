@@ -1,3 +1,4 @@
+using System.Reflection;
 using Doppelganger.Isolation.Target;
 
 namespace Simulacra.Isolation.Tests;
@@ -126,6 +127,27 @@ public class InterceptionTests
 
         ExchangeRates.Round(ref amount);
         Assert.Equal(4.69m, amount);
+    }
+
+    [Fact]
+    public void Intercept_MemberOfGenericType_HandlesOnlyThatInstantiation()
+    {
+        var get = typeof(ItemCache<string>).GetMethod(nameof(ItemCache<string>.Get))!;
+        MethodInfo? called = null;
+
+        using (Interception.Intercept(get, (method, _, _, _) =>
+        {
+            called = method;
+            return "replaced";
+        }))
+        {
+            Assert.Equal("replaced", new ItemCache<string>("names").Get("a"));
+            Assert.Throws<InvalidOperationException>(() => new ItemCache<object>("objects").Get("a"));
+            Assert.Throws<InvalidOperationException>(() => new ItemCache<int>("numbers").Get("a"));
+        }
+
+        Assert.Equal(get, called);
+        Assert.Throws<InvalidOperationException>(() => new ItemCache<string>("names").Get("a"));
     }
 
     [Fact]

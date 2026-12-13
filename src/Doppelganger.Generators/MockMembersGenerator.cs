@@ -379,7 +379,7 @@ public sealed class MockMembersGenerator : IIncrementalGenerator
         _ => null,
     };
 
-    private static bool ContainsTypeParameter(ITypeSymbol type) => type switch
+    internal static bool ContainsTypeParameter(ITypeSymbol type) => type switch
     {
         ITypeParameterSymbol => true,
         IArrayTypeSymbol array => ContainsTypeParameter(array.ElementType),

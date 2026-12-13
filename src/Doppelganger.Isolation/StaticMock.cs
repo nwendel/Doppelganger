@@ -26,11 +26,6 @@ public sealed class StaticMock<T> : IDisposable
     /// </summary>
     public StaticMock(MockBehavior behavior = MockBehavior.Loose)
     {
-        if (typeof(T).IsGenericType)
-        {
-            throw new NotSupportedException($"The statics of the generic type {Formatting.TypeName(typeof(T))} can't be mocked yet.");
-        }
-
         _engine = new StaticMockEngine(behavior, ToString());
         try
         {
@@ -110,7 +105,7 @@ public sealed class StaticMock<T> : IDisposable
 
     /// <inheritdoc/>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public override string ToString() => $"StaticMock<{typeof(T).Name}>";
+    public override string ToString() => $"StaticMock<{Formatting.TypeName(typeof(T))}>";
 
     private StaticMembers<T> CreateMembers(string method)
     {

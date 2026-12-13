@@ -19,7 +19,9 @@ public static class Interception
 
     /// <summary>
     /// Runs <paramref name="handler"/> for calls of <paramref name="method"/>, on any instance, until the returned handle
-    /// is disposed. A generic method is given as its definition, and the handler gets the instantiation that was called.
+    /// is disposed. A generic method is given as its definition, and the handler gets the instantiation that was called. A
+    /// member of a generic type is given as the member of one instantiation, such as <c>Cache&lt;int&gt;.Get</c>, and only
+    /// calls of that instantiation are handled.
     /// </summary>
     public static IDisposable Intercept(MethodInfo method, InterceptionHandler handler, InterceptionOptions? options = null)
     {
@@ -65,7 +67,8 @@ public static class Interception
 
     /// <summary>
     /// The statics of <paramref name="type"/>, accessors included, that marked or observed code calls or takes the
-    /// address of. A generic method is given as its definition.
+    /// address of. A generic method is given as its definition. For an instantiation of a generic type, the statics that
+    /// code calls on any instantiation.
     /// </summary>
     public static IEnumerable<MethodInfo> CalledStaticsOf(Type type)
     {
@@ -148,9 +151,14 @@ public static class Interception
         return Add(method, new SimulacrumHooks.Replacement(null, () => flow.Value, (instance, _, arguments, _) => replacement(instance, arguments)));
     }
 
+    // All instantiations of a generic type share the rewritten method
     private static Handle Add(MethodBase method, SimulacrumHooks.Replacement replacement)
     {
         var hooked = SimulacrumHooks.GetOrRewrite(method);
+        if (method.DeclaringType is { IsConstructedGenericType: true } instantiation)
+        {
+            replacement = replacement with { DeclaringType = instantiation };
+        }
 
         // A rewrite the runtime refused leaves the calls running the real code, unnoticed
         if (Failure is { } failure)

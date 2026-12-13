@@ -49,19 +49,16 @@ suppress or reword. `DOPPEL003` appears beside it as a warning, so the build fai
 the warning says what to write instead.
 
 `DOPPEL004` is no longer used: it reported mock class declarations that couldn't be generated, and mock classes aren't
-declared any more.
+declared any more. Neither is `DOPPEL008`: it reported `StaticMock<T>` of a generic type, such as `List<int>`, which
+can be mocked now.
 
-Two kinds of statics can't be mocked yet:
+Static events can't be mocked yet:
 
 | Rule | Severity | Description |
 |---|---|---|
-| `DOPPEL008` | Error | `StaticMock<T>` names a generic type, such as `List<int>`. |
 | `DOPPEL009` | Warning | A static mock's `Setup` or `Verify` lambda names a static event. Static events get no setup member, so the lambda doesn't compile (`CS1061`); the warning says why. |
 
 ```csharp
-// DOPPEL008
-using var list = new StaticMock<List<int>>();
-
 // CS1061, and DOPPEL009
 console.Verify(s => s.CancelKeyPress, Times.Once);
 ```

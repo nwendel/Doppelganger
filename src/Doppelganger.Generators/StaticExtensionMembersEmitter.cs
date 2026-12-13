@@ -244,9 +244,9 @@ internal static class StaticExtensionMembersEmitter
             _ => null,
         };
 
-    // StaticMock<T> doesn't take generic types
+    // Generic types only as constructed ones, such as StaticMock<Cache<int>>
     private static bool IsSupported(INamedTypeSymbol type)
-        => type is { IsGenericType: false, IsStatic: false } && type.TypeKind != TypeKind.Error && (type.ContainingType is null || !type.ContainingType.IsGenericType);
+        => type is { IsStatic: false, IsUnboundGenericType: false } && type.TypeKind != TypeKind.Error && !MockMembersGenerator.ContainsTypeParameter(type);
 
     // A static class stands in as its mock class's Members
     private static string GetReceiverType(INamedTypeSymbol extended)
