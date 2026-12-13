@@ -15,4 +15,12 @@
     </AssemblyAttribute>
   </ItemGroup>
 
+  <!-- How the Simulacra generator's diagnostics show creating a class with a constructor ({0} is the class) -->
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>Simulacra.ConstructorExample</_Parameter1>
+      <_Parameter2>new Mock&lt;{0}&gt;(x =&gt; x.New(...))</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
 </Project>

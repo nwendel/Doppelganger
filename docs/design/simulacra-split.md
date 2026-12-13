@@ -46,6 +46,7 @@ rules. They are Simulacra's rules; Doppelganger only reads them:
 | `Parameters.cs` | How parameter defaults and nullability are written in generated signatures |
 | `Proxyability.cs`, `ProxyCheck.cs` | Which types can be proxied at all (interfaces, a delegate, a class that can be derived from, or sealed with isolation) |
 | `Isolation.cs` | Whether Simulacra.Isolation is referenced (the `Simulacra.Isolation.SimulacrumHooks` type), whether proxies are isolated (`SimulacraIsolatedProxies`, as assembly metadata), and the package diagnostics name (`Simulacra.Isolation.Package` metadata, which Doppelganger's build targets write) |
+| `AssemblyMetadata.cs` | Reading `[AssemblyMetadata]` settings that build targets write into the compilation |
 
 If the two generators disagreed on any of these, Doppelganger would generate setups for members that Simulacra never
 overrides, or miss ones it does. Generators can't easily share a DLL (see below), so both compile the same files in.
@@ -99,8 +100,10 @@ default, and "reference <package>" when the compilation's assembly carries
 writes it as an `AssemblyAttribute` item, so Doppelganger users keep "reference Doppelganger.Isolation to mock sealed
 classes" (`ClassMockTests.Generate_SealedClassWithoutIsolation_PointsToThePackage`). Assembly metadata rather than a
 `CompilerVisibleProperty` keeps every rule a function of the `Compilation`, as the isolated-proxies opt-in is too.
-SIMULACRA006's message still shows `new Mock<T>(x => x.New(...))` next to `Simulacrum.Create<T>(constructor, ...)`, the
-last Doppelganger wording in Simulacra's diagnostics.
+SIMULACRA006's example of naming a constructor works the same way (resolved 2026-12-13): `Simulacrum.Create<T>(constructor,
+...)` by default, and the compilation's `[AssemblyMetadata("Simulacra.ConstructorExample", "<example>")]`, with `{0}` for
+the class, when present. Doppelganger's build targets write `new Mock<{0}>(x => x.New(...))`, so its users keep their own
+API in the message. Simulacra's diagnostics no longer name Doppelganger anywhere.
 
 ## Doppelganger-only code
 
@@ -112,13 +115,12 @@ Doppelganger code, so the move is a plain cut.
 
 1. Create the Simulacra repo with the projects above, its tests, and the platform matrix and pack check from
    `build.yml`; add the `Simulacra.SourceGeneration.Sources` package.
-2. Drop the Doppelganger example from SIMULACRA006's message (or pass it the same way as the package name).
-3. Release Simulacra.
-4. In Doppelganger: replace the project references with package references (`Simulacra`, `Simulacra.Isolation`,
+2. Release Simulacra.
+3. In Doppelganger: replace the project references with package references (`Simulacra`, `Simulacra.Isolation`,
    `Simulacra.SourceGeneration.Sources`), with one shared version; drop the profiler build, the platform matrix's
    NativeAOT steps and the profiler check; point the test projects that reference `Simulacra.Generators` as an analyzer
    at the package instead.
-5. Move `tests/Simulacra.Isolation.Tests` to the Simulacra repo, with copies of the few classes it uses from
+4. Move `tests/Simulacra.Isolation.Tests` to the Simulacra repo, with copies of the few classes it uses from
    `Doppelganger.Isolation.Target` (`Calculator`, `InvoiceService`, `Mailer`, `ExchangeRates`).
 
 ## Done in preparation
@@ -128,6 +130,8 @@ Doppelganger code, so the move is a plain cut.
 - Isolated proxies are an MSBuild opt-in (`SimulacraIsolatedProxies`, set by Doppelganger.Isolation's build targets)
   instead of following from Simulacra.Isolation being referenced, and the package SIMULACRA003 names comes from
   Doppelganger's build targets (`Simulacra.Isolation.Package` assembly metadata) (2026-12-08).
+- SIMULACRA006's constructor example is Simulacra's own by default; Doppelganger's build targets pass theirs as
+  `Simulacra.ConstructorExample` assembly metadata (2026-12-13).
 
 - `Simulacra.Isolation` is its own package, and Doppelganger.Isolation builds on its public API only.
 - The Doppelganger-only files moved out of `src/Shared` (to `src/Doppelganger.Shared`, since removed with the

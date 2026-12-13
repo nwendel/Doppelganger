@@ -13,6 +13,8 @@ public sealed class SimulacraGenerator : IIncrementalGenerator
 {
     private const string _generatorAttributeName = "Simulacra.SimulacrumGeneratorAttribute";
 
+    private const string _constructorExampleKey = "Simulacra.ConstructorExample";
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var models = context.SyntaxProvider
@@ -207,11 +209,19 @@ public sealed class SimulacraGenerator : IIncrementalGenerator
         // Without isolation the constructor must always be named, parameterless included
         if (!passesConstructor && !isolated)
         {
-            return new DiagnosticInfo(SimulacraDiagnostics.NoConstructorArguments, location, new[] { @class.ToDisplayString(), context.Node.ToString(), @class.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat) }.ToEquatableArray());
+            var example = GetConstructorExample(compilation).Replace("{0}", @class.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat));
+            return new DiagnosticInfo(SimulacraDiagnostics.NoConstructorArguments, location, new[] { @class.ToDisplayString(), context.Node.ToString(), example }.ToEquatableArray());
         }
 
         return null;
     }
+
+    // How a class is created with a constructor, for SIMULACRA006: a library's build targets can show its own API
+    // instead, as [AssemblyMetadata("Simulacra.ConstructorExample", "...")] with {0} for the class
+    private static string GetConstructorExample(Compilation compilation)
+        => SourceGeneration.AssemblyMetadata.Get(compilation, _constructorExampleKey) is { Length: > 0 } example
+            ? example
+            : "Simulacrum.Create<{0}>(constructor, ...)";
 
     private static bool IsMarked(IMethodSymbol method)
         => !method.IsImplicitlyDeclared && method.OriginalDefinition.GetAttributes().Any(static a => a.AttributeClass?.ToDisplayString() == _generatorAttributeName);

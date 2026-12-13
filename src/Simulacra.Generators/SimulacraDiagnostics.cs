@@ -35,7 +35,7 @@ internal static class SimulacraDiagnostics
     public static readonly DiagnosticDescriptor NoConstructorArguments = new(
         id: "SIMULACRA006",
         title: "Class is created without naming a constructor",
-        messageFormat: "Cannot generate a simulacrum for '{0}' at '{1}': a class is created by choosing one of its constructors, its parameterless one included, as in new Mock<{2}>(x => x.New(...)) or Simulacrum.Create<{2}>(constructor, ...)",
+        messageFormat: "Cannot generate a simulacrum for '{0}' at '{1}': a class is created by choosing one of its constructors, its parameterless one included, as in {2}",
         category: _category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,

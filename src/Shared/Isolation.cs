@@ -21,18 +21,11 @@ internal static class Isolation
 
     // Whether simulacra hook the members they can't override
     public static bool IsEnabled(Compilation compilation)
-        => IsReferenced(compilation) && string.Equals(GetMetadata(compilation, ProxiesKey), "true", StringComparison.OrdinalIgnoreCase);
+        => IsReferenced(compilation) && string.Equals(AssemblyMetadata.Get(compilation, ProxiesKey), "true", StringComparison.OrdinalIgnoreCase);
 
     // What to do to proxy what only the profiler hooks, for diagnostics
     public static string GetHint(Compilation compilation)
-        => GetMetadata(compilation, PackageKey) is { Length: > 0 } package
+        => AssemblyMetadata.Get(compilation, PackageKey) is { Length: > 0 } package
             ? $"reference {package}"
             : "reference Simulacra.Isolation and set the MSBuild property SimulacraIsolatedProxies to true";
-
-    private static string? GetMetadata(Compilation compilation, string key)
-        => compilation.Assembly.GetAttributes()
-            .Where(static a => a.AttributeClass?.ToDisplayString() == "System.Reflection.AssemblyMetadataAttribute")
-            .Where(a => a.ConstructorArguments.Length == 2 && a.ConstructorArguments[0].Value is string k && k == key)
-            .Select(static a => a.ConstructorArguments[1].Value as string)
-            .LastOrDefault();
 }

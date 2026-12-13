@@ -682,9 +682,13 @@ public class ClassMockTests
         Assert.Contains("reference Doppelganger.Isolation to mock sealed classes", diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 
-    // What Doppelganger's build targets write into the test project's assembly: the package to point to
+    // What Doppelganger's build targets write into the test project's assembly: the package to point to, and how a
+    // class mock names its constructor
     private static SyntaxTree DoppelgangerTargets { get; } = CSharpSyntaxTree.ParseText(
-        """[assembly: System.Reflection.AssemblyMetadata("Simulacra.Isolation.Package", "Doppelganger.Isolation")]""",
+        """
+        [assembly: System.Reflection.AssemblyMetadata("Simulacra.Isolation.Package", "Doppelganger.Isolation")]
+        [assembly: System.Reflection.AssemblyMetadata("Simulacra.ConstructorExample", "new Mock<{0}>(x => x.New(...))")]
+        """,
         _parseOptions);
 
     // What Doppelganger.Isolation's build targets add: the isolated proxies opt-in

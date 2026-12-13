@@ -848,7 +848,7 @@ public class SimulacraGeneratorTests
     [InlineData("Simulacrum.Create<PrivateOnly>()", "SIMULACRA005", "use an interface it implements instead, such as 'Tests.IService'")]
     [InlineData("Simulacrum.Create<Named>(new SimulacrumConstructor(\"x\", []))", "SIMULACRA005", "give it a public or protected constructor")]
     [InlineData("Simulacrum.Create<Arguments>()", "SIMULACRA006", "'Tests.Arguments' at 'Simulacrum.Create<Arguments>()'")]
-    [InlineData("Simulacrum.Create<Parameterless>()", "SIMULACRA006", "a class is created by choosing one of its constructors, its parameterless one included")]
+    [InlineData("Simulacrum.Create<Parameterless>()", "SIMULACRA006", "a class is created by choosing one of its constructors, its parameterless one included, as in Simulacrum.Create<Parameterless>(constructor, ...)")]
     [InlineData("Factory.Make<Parameterless>()", "SIMULACRA006", "'Factory.Make<Parameterless>()'")]
     public void Generate_ClassWithoutAConstructorToCall_ReportsItAtTheCall(string call, string id, string message)
     {
