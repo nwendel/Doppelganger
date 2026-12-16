@@ -11,7 +11,8 @@ namespace Doppelganger.Analyzers;
 /// <c>VerifyExtension</c> (on mocks and static mocks), that could make more than one call on the mock's members, and
 /// matchers from <c>Arguments</c>
 /// used outside those lambdas, <c>StaticMock&lt;T&gt;</c> of a static class, which has a generated mock class instead, or of
-/// a generic type, and static events named in static mock lambdas. Everything else about a setup is checked by its types.
+/// a generic type, static events named in static mock lambdas, and dynamic arguments of setup members. Everything else
+/// about a setup is checked by its types.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
@@ -22,7 +23,7 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
     private const string _httpClientMockName = "Doppelganger.HttpClientMock";
     private const string _argumentsName = "Doppelganger.Arguments";
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [DoppelgangerDiagnostics.LambdaNotExpression, DoppelgangerDiagnostics.MatcherOutsideLambda, DoppelgangerDiagnostics.StaticClassAsTypeArgument, DoppelgangerDiagnostics.StaticEvent];
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [DoppelgangerDiagnostics.LambdaNotExpression, DoppelgangerDiagnostics.MatcherOutsideLambda, DoppelgangerDiagnostics.StaticClassAsTypeArgument, DoppelgangerDiagnostics.StaticEvent, DoppelgangerDiagnostics.DynamicArgument];
 
     public override void Initialize(AnalysisContext context)
     {
@@ -56,6 +57,8 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
         {
             AnalyzeStaticEvent(context, invocation);
         }
+
+        AnalyzeDynamicArguments(context, invocation);
 
         if (invocation.Expression is not MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Setup" or "Verify" or "SetupExtension" or "VerifyExtension" }
             || !IsSetupOrVerify(context, invocation, out var method))
@@ -112,6 +115,25 @@ public sealed class MockUsageAnalyzer : DiagnosticAnalyzer
                 && statics.GetMembers(access.Name.Identifier.ValueText).Any(static m => m is IEventSymbol { IsStatic: true }))
             {
                 context.ReportDiagnostic(Diagnostic.Create(DoppelgangerDiagnostics.StaticEvent, access.Name.GetLocation(), $"{statics.Name}.{access.Name.Identifier.ValueText}"));
+            }
+        }
+    }
+
+    // b => b.Add(value) with a dynamic value is bound at run time, which can't reach the extension member (CS1973)
+    private static void AnalyzeDynamicArguments(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation)
+    {
+        if (invocation.ArgumentList.Arguments.Count == 0
+            || invocation.Expression is not MemberAccessExpressionSyntax access
+            || !IsMemberReceiver(context.SemanticModel.GetTypeInfo(access.Expression, context.CancellationToken).Type))
+        {
+            return;
+        }
+
+        foreach (var argument in invocation.ArgumentList.Arguments)
+        {
+            if (context.SemanticModel.GetTypeInfo(argument.Expression, context.CancellationToken).Type is IDynamicTypeSymbol)
+            {
+                context.ReportDiagnostic(Diagnostic.Create(DoppelgangerDiagnostics.DynamicArgument, argument.Expression.GetLocation(), argument.Expression.ToString()));
             }
         }
     }

@@ -222,7 +222,7 @@ internal static class InterceptorEmitter
 
     // After the receiver
     private static string FormatDeclarations(ImmutableArray<IParameterSymbol> parameters)
-        => string.Concat(parameters.Select(static p => $", {(p.IsParams ? "params " : string.Empty)}{MembersEmitter.FormatRefKind(p.RefKind)}{p.Type.ToDisplayString(_format)} {Escape(p.Name)}"));
+        => string.Concat(parameters.Select(static p => $", {(p.IsParams ? "params " : string.Empty)}{MembersEmitter.FormatRefKind(p.RefKind)}{(p.Type is IDynamicTypeSymbol ? "object" : p.Type.ToDisplayString(_format))} {Escape(p.Name)}"));
 
     // ref readonly is passed like in
     private static string FormatArguments(ImmutableArray<IParameterSymbol> parameters)

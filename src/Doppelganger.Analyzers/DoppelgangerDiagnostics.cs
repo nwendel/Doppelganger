@@ -62,5 +62,16 @@ internal static class DoppelgangerDiagnostics
         isEnabledByDefault: true,
         description: "Static mocks set up and verify static methods and properties. Static events get no setup member, so a Setup or Verify lambda that names one doesn't compile.");
 
+    public static readonly DiagnosticDescriptor DynamicArgument = new(
+        id: "DOPPEL010",
+        title: "Dynamic argument in a Setup or Verify lambda",
+        messageFormat: "{0} is dynamic, and a dynamic argument can't call a setup member; cast it to object, or use Any<object>() instead of Any<dynamic>()",
+        category: _category,
+
+        // The lambda already doesn't compile (CS1973); this says what to write instead
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "Setup members are generated extension members, and a call with a dynamic argument is bound at run time, which C# doesn't allow for extension members. A parameter declared dynamic is fine; only the argument's type matters.");
+
     private const string _category = "Doppelganger";
 }

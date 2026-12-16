@@ -142,6 +142,22 @@ public class MockUsageAnalyzerTests
     public async Task Analyze_StaticEventInStaticMockLambda_ReportsDoppel009(string body)
         => Assert.Equal(["DOPPEL009"], await AnalyzerRunner.RunWithErrorsAsync(body, "public class Clock { public static event EventHandler? Ticked; public static DateTime Now => default; }"));
 
+    [Theory]
+    [InlineData("dynamic a = 1; mock.Setup(b => b.Add(a, 2).Returns(3));")]
+    [InlineData("dynamic a = 1; mock.Verify(c => c.Add(a, 2), Times.Once);")]
+    [InlineData("mock.Setup(b => b.Add(Any<dynamic>(), 2).Returns(3));")]
+    public async Task Analyze_DynamicArgumentOfSetupMember_ReportsDoppel010(string body)
+    {
+        Assert.Contains("CS1973", await AnalyzerRunner.CompileErrorsAsync(body));
+        Assert.Equal(["DOPPEL010"], await AnalyzerRunner.RunWithErrorsAsync(body));
+    }
+
+    [Theory]
+    [InlineData("dynamic a = 1; mock.Setup(b => b.Add((int)a, 2).Returns(3));")]
+    [InlineData("dynamic a = 1; calculator.Add(a, 2);")]
+    public async Task Analyze_DynamicArgumentCastOrOutsideLambda_ReportsNothing(string body)
+        => Assert.Empty(await AnalyzerRunner.RunAsync(body));
+
     [Fact]
     public async Task Analyze_StaticPropertyInStaticMockLambda_ReportsNothing()
         => Assert.Empty(await AnalyzerRunner.RunAsync("using var clock = new StaticMock<Clock>(); clock.Verify(s => s.Now, Times.Once);", declarations: "public class Clock { public static event EventHandler? Ticked; public static DateTime Now => default; }"));

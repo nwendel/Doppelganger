@@ -667,6 +667,45 @@ public class MockMembersGeneratorTests
             """));
 
     [Fact]
+    public void Generate_DynamicParameters_AreInterceptedAsObject()
+    {
+        var sources = GeneratorRunner.RunSources("""
+            using Doppelganger;
+            using static Doppelganger.Arguments;
+
+            namespace Tests;
+
+            public interface IService
+            {
+                dynamic Echo(dynamic value, int marker);
+                bool TryGet(int key, out dynamic value);
+                void Swap(ref dynamic value);
+                string Read(in dynamic value);
+            }
+
+            public static class Usage
+            {
+                public static void Create()
+                {
+                    var mock = new Mock<IService>();
+                    mock.Setup(b => b.Echo(1, Any<int>()).Returns(1));
+                    mock.Setup(b => b.TryGet(1, out Out<object>(2)).Returns(true));
+                    mock.Setup(b => b.Swap(ref Ref<object>(1)));
+                    mock.Setup(b => b.Read(1).Returns("a"));
+                }
+            }
+            """);
+
+        // A dynamic argument would bind the forwarding call at run time, which can't reach the setup member (CS1973)
+        var interceptors = sources["DoppelgangerInterceptors.g.cs"];
+        Assert.Contains("__members, object value, int marker)", interceptors, StringComparison.Ordinal);
+        Assert.Contains("__members, int key, out object value)", interceptors, StringComparison.Ordinal);
+        Assert.Contains("__members, ref object value)", interceptors, StringComparison.Ordinal);
+        Assert.Contains("__members, in object value)", interceptors, StringComparison.Ordinal);
+        Assert.DoesNotContain("dynamic value", interceptors, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public Task Generate_ExperimentalAndObsoleteMembers_CompileWithoutWarnings()
         => Verify(GeneratorRunner.Run("""
             using System;

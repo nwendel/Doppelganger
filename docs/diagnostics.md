@@ -27,6 +27,26 @@ mock.Setup(b => b
 calculator.Add(Any<int>(), 1);
 ```
 
+Setup members are extension members, and C# can't call an extension member with a `dynamic` argument. A member whose
+parameter is declared `dynamic` sets up like any other; only the type of the argument passed in the lambda matters.
+
+| Rule | Severity | Description |
+|---|---|---|
+| `DOPPEL010` | Warning | An argument in a `Setup`, `Verify`, `SetupExtension` or `VerifyExtension` lambda is `dynamic`, so the call doesn't compile (`CS1973`); the warning says to cast it to `object` or use `Any<object>()` instead of `Any<dynamic>()`. |
+
+```csharp
+// CS1973, and DOPPEL010
+dynamic value = 5;
+mock.Setup(b => b
+    .Describe(value)
+    .Returns("five"));
+
+// fine
+mock.Setup(b => b
+    .Describe((object)value)
+    .Returns("five"));
+```
+
 ## Static mocks
 
 A static class can't be a type argument, so Doppelganger.Isolation generates a mock class for it instead, such as
