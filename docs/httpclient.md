@@ -65,6 +65,9 @@ such as `Any<CreateUser>(u => ...)` gets the body deserialized to its type. JSON
 | `Throws(Exception exception)`, `Throws<TException>()`, `ThrowsUsing(...)` | Returns a faulted task. |
 | `Callback(...)` | Runs before the response, which must follow. |
 
+The responses also take a count as a last argument, such as `Returns(HttpStatusCode.ServiceUnavailable, t => t.Once)`;
+see [Counted responses](#counted-responses).
+
 `ReturnsUsing`, `ThrowsUsing` and `Callback` take either the request's parameters or the `HttpRequestMessage`:
 
 ```csharp
@@ -78,3 +81,41 @@ http.Setup(r => r
     .ReturnsUsing((HttpRequestMessage request) =>
         new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("a,b") }));
 ```
+
+## Counted responses
+
+Give a response a count to answer only that many requests. `Then` responses answer the requests after it, and a
+response without a count answers every request from then on.
+
+```csharp
+// 503 twice, then the user
+http.Setup(r => r
+    .Get("users/1")
+    .Returns(HttpStatusCode.ServiceUnavailable, t => t.Exactly(2))
+    .ThenReturns(HttpStatusCode.OK, new User(1, "Ada")));
+
+// fails once, 201 once, then falls through
+http.Setup(r => r
+    .Post("users", Any<CreateUser>())
+    .Throws<HttpRequestException>(t => t.Once)
+    .ThenReturns(HttpStatusCode.Created, t => t.Once));
+```
+
+`Returns`, `ReturnsUsing`, `Throws` and `ThrowsUsing` take a count, and so do their `Then` forms. A count is
+`t => t.Once` or `t => t.Exactly(n)`. `ThenReturns` and the other `Then` responses only follow a counted response.
+
+Once the last counted response is used up, the setup no longer applies. The request falls through to an earlier setup
+that matches, or else to the mock's default: a loose mock returns `404 Not Found` and a strict mock throws.
+
+```csharp
+http.Setup(r => r
+    .Get("users")
+    .Returns(HttpStatusCode.OK));
+
+// 429 once, then 200 from the setup above
+http.Setup(r => r
+    .Get("users")
+    .Returns(HttpStatusCode.TooManyRequests, t => t.Once));
+```
+
+A `Callback` before the first response runs on every request the setup answers.

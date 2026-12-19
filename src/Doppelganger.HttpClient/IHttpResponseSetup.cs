@@ -5,7 +5,10 @@ namespace Doppelganger;
 
 /// <summary>
 /// The responses of a request setup; see <see cref="IHttpSetup{TFunction, TAction, TThrowFunction}"/>. Exceptions are
-/// returned as faulted tasks, as from a real <see cref="HttpClient"/>.
+/// returned as faulted tasks, as from a real <see cref="HttpClient"/>. A response without a count answers every matching
+/// request. A counted one, such as <c>Returns(HttpStatusCode.ServiceUnavailable, t =&gt; t.Exactly(3))</c>, answers that
+/// many requests and is followed by <c>ThenReturns</c> or <c>ThenThrows</c>; once all its responses are used up, the
+/// setup no longer applies and requests fall through to an earlier setup or the mock's default.
 /// </summary>
 /// <typeparam name="TFunction">A delegate with the request member's parameters that returns the response.</typeparam>
 /// <typeparam name="TThrowFunction">A delegate with the request member's parameters that returns an exception.</typeparam>
@@ -63,4 +66,59 @@ public interface IHttpResponseSetup<TFunction, TThrowFunction> : ICall
     /// </summary>
     [OverloadResolutionPriority(1)]
     ICompletedSetup ThrowsUsing(Func<Exception> exceptionFunction);
+
+    /// <summary>
+    /// Responds to the next <paramref name="times"/> matching requests with <paramref name="statusCode"/> and an empty body.
+    /// </summary>
+    ICountedHttpSetup<TFunction, TThrowFunction> Returns(HttpStatusCode statusCode, Func<ISetupTimes, Times> times);
+
+    /// <summary>
+    /// Responds to the next <paramref name="times"/> matching requests with <paramref name="statusCode"/> and
+    /// <paramref name="content"/> as a JSON body.
+    /// </summary>
+    ICountedHttpSetup<TFunction, TThrowFunction> Returns<TContent>(HttpStatusCode statusCode, TContent content, Func<ISetupTimes, Times> times);
+
+    /// <summary>
+    /// Responds with the result of <paramref name="responseFunction"/>, called with the request member's parameters for
+    /// the next <paramref name="times"/> matching requests.
+    /// </summary>
+    [OverloadResolutionPriority(1)]
+    ICountedHttpSetup<TFunction, TThrowFunction> ReturnsUsing(TFunction responseFunction, Func<ISetupTimes, Times> times);
+
+    /// <summary>
+    /// Responds with the result of <paramref name="responseFunction"/>, called with the next <paramref name="times"/>
+    /// matching requests.
+    /// </summary>
+    ICountedHttpSetup<TFunction, TThrowFunction> ReturnsUsing(Func<HttpRequestMessage, HttpResponseMessage> responseFunction, Func<ISetupTimes, Times> times);
+
+    /// <summary>
+    /// Throws <paramref name="exception"/> for the next <paramref name="times"/> matching requests.
+    /// </summary>
+    ICountedHttpSetup<TFunction, TThrowFunction> Throws(Exception exception, Func<ISetupTimes, Times> times);
+
+    /// <summary>
+    /// Throws a new <typeparamref name="TException"/> for the next <paramref name="times"/> matching requests.
+    /// </summary>
+    ICountedHttpSetup<TFunction, TThrowFunction> Throws<TException>(Func<ISetupTimes, Times> times)
+        where TException : Exception, new();
+
+    /// <summary>
+    /// Throws the exception <paramref name="exceptionFunction"/> makes from the request member's parameters for the next
+    /// <paramref name="times"/> matching requests.
+    /// </summary>
+    [OverloadResolutionPriority(1)]
+    ICountedHttpSetup<TFunction, TThrowFunction> ThrowsUsing(TThrowFunction exceptionFunction, Func<ISetupTimes, Times> times);
+
+    /// <summary>
+    /// Throws the exception <paramref name="exceptionFunction"/> makes from the next <paramref name="times"/> matching
+    /// requests.
+    /// </summary>
+    ICountedHttpSetup<TFunction, TThrowFunction> ThrowsUsing(Func<HttpRequestMessage, Exception> exceptionFunction, Func<ISetupTimes, Times> times);
+
+    /// <summary>
+    /// Throws the exception <paramref name="exceptionFunction"/> makes for the next <paramref name="times"/> matching
+    /// requests.
+    /// </summary>
+    [OverloadResolutionPriority(1)]
+    ICountedHttpSetup<TFunction, TThrowFunction> ThrowsUsing(Func<Exception> exceptionFunction, Func<ISetupTimes, Times> times);
 }

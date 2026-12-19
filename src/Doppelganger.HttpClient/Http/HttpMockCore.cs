@@ -35,17 +35,24 @@ internal sealed class HttpMockCore(MockBehavior behavior)
             setups = [.. _setups];
         }
 
+        var usedUp = false;
         for (var i = setups.Length - 1; i >= 0; i--)
         {
             if (setups[i].Matcher.Matches(call))
             {
-                return setups[i].Respond(call);
+                if (setups[i].TryRespond(call) is { } response)
+                {
+                    return response;
+                }
+
+                usedUp = true;
             }
         }
 
         if (behavior == MockBehavior.Strict)
         {
-            throw new MockException($"{call} was sent to a strict HttpClient mock, but has no setup.{DescribeSetups(setups)}");
+            var reason = usedUp ? "its counted setups are used up" : "has no setup";
+            throw new MockException($"{call} was sent to a strict HttpClient mock, but {reason}.{DescribeSetups(setups)}");
         }
 
         return new HttpResponseMessage(HttpStatusCode.NotFound) { RequestMessage = request };

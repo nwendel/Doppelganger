@@ -183,5 +183,12 @@ var http = new HttpClientMock();
 http.Setup(r => r
     .Get("users/1")
     .Returns(HttpStatusCode.OK, new User(1, "Ada")));
+
+// 503 once, then 200
+http.Setup(r => r
+    .Get("health")
+    .Returns(HttpStatusCode.ServiceUnavailable, t => t.Once)
+    .ThenReturns(HttpStatusCode.OK));
+
 http.Verify(r => r.Post("users", Any<CreateUser>()), t => t.Once);
 ```

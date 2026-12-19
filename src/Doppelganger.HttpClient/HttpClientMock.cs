@@ -40,7 +40,8 @@ public sealed class HttpClientMock
     /// <summary>
     /// Sets up the response to one request, such as
     /// <c>Setup(r => r.Get("users/1").Returns(HttpStatusCode.OK, user))</c>. Every request needs a response:
-    /// <c>Returns</c>, <c>ReturnsUsing</c>, <c>Throws</c> or <c>ThrowsUsing</c>. The latest setup that matches a request wins.
+    /// <c>Returns</c>, <c>ReturnsUsing</c>, <c>Throws</c> or <c>ThrowsUsing</c>. The latest setup that matches a request wins,
+    /// until its counted responses, such as <c>Returns(HttpStatusCode.ServiceUnavailable, t =&gt; t.Once)</c>, are used up.
     /// </summary>
     public void Setup(Func<IMockedRequests, ICompletedSetup> setup)
     {

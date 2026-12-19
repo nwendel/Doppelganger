@@ -210,5 +210,4 @@ store.Instance.Save(new CustomTemplate());
 
 ## Not supported
 
-- Sequences of return values: use `ReturnsUsing` with your own counter.
 - Recursive mocks: return another mock's `Instance`.
