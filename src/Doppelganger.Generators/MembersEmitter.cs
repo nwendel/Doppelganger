@@ -256,7 +256,7 @@ internal static class MembersEmitter
             };
 
             var declaration = $"{(p.IsParams ? "params " : string.Empty)}{FormatRefKind(p.RefKind)}{type} {name}{(defaults[ordinal] is { } value ? " = " + value : string.Empty)}";
-            return new ParameterModel(type, name, GetPass(p.RefKind), ordinal, FormatRefKind(p.RefKind), declaration, slot);
+            return new ParameterModel(type, p.Type is IDynamicTypeSymbol ? "object" : type, name, GetPass(p.RefKind), ordinal, FormatRefKind(p.RefKind), declaration, slot);
         }));
     }
 

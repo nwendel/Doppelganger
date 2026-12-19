@@ -28,7 +28,7 @@ func has_out(parameters)
 end
 # A placeholder argument typed like the parameter, so the call picks the right one of overloads with the same arity
 func placeholder(p)
-    ret "default(" + p.type + ")!"
+    ret "default(" + p.call_type + ")!"
 end
 
 # The call on the mocked interface: ref, in and ref readonly arguments need a variable to pass, and out arguments a
@@ -38,11 +38,11 @@ func call(member)
     arguments = ""
     for p in member.parameters
         if p.pass == "ref" || p.pass == "in"
-            locals = locals + p.type + " __" + p.ordinal + " = default!; "
+            locals = locals + p.call_type + " __" + p.ordinal + " = default!; "
         end
         arguments = arguments + (for.first ? "" : ", ")
         if p.pass == "out"
-            arguments = arguments + "out " + p.type + " _"
+            arguments = arguments + "out " + p.call_type + " _"
         else if p.pass == "value"
             arguments = arguments + placeholder(p)
         else

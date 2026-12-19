@@ -66,6 +66,71 @@ public class StaticClassMockTests
     }
 
     [Fact]
+    public void Generate_StaticDynamicParameter_RecordsWithObjectDefault()
+    {
+        var library = GeneratorRunner.CompileLibrary("""
+            namespace Library;
+
+            public static class Format
+            {
+                public static string Describe(dynamic value) => "";
+                public static bool TryGet(int key, out dynamic value) { value = key; return true; }
+                public static void Swap(ref dynamic value) { }
+                public static string Read(in dynamic value) => "";
+            }
+            """);
+
+        var sources = GeneratorRunner.RunIsolatedSources(
+            """
+            namespace Tests;
+
+            public class Usage
+            {
+                public void Run()
+                {
+                    using var format = new Library.FormatStaticMock();
+                    format.Setup(s => s.Describe(1).Returns("a"));
+                }
+            }
+            """,
+            library);
+
+        // A dynamic argument would bind the recorded call at run time, which runs the real static
+        var members = sources["Library.FormatStaticMock.Members.g.cs"];
+        Assert.Contains("Format.Describe(default(object)!)", members, StringComparison.Ordinal);
+        Assert.Contains("Format.TryGet(default(int)!, out object _)", members, StringComparison.Ordinal);
+        Assert.Contains("object __0 = default!; global::Library.Format.Swap(ref __0)", members, StringComparison.Ordinal);
+        Assert.Contains("object __0 = default!; global::Library.Format.Read(in __0)", members, StringComparison.Ordinal);
+        Assert.DoesNotContain("default(dynamic)", members, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Generate_InstanceDynamicParameter_RecordsWithObjectDefault()
+    {
+        var sources = GeneratorRunner.RunSources("""
+            using Doppelganger;
+
+            namespace Tests;
+
+            public interface IService
+            {
+                string Describe(dynamic value);
+                string this[dynamic key] { get; set; }
+            }
+
+            public class Usage
+            {
+                private readonly Mock<IService> _service = new();
+            }
+            """);
+
+        var members = sources["Tests_IServiceMockMembers.g.cs"];
+        Assert.Contains("x.Describe(default(object)!)", members, StringComparison.Ordinal);
+        Assert.Contains("x[default(object)!]", members, StringComparison.Ordinal);
+        Assert.DoesNotContain("default(dynamic)", members, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Generate_ProjectsOwnStaticClasses_GetNoMockClass()
     {
         // A test data helper isn't code under test

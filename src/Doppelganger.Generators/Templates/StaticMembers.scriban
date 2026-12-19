@@ -35,13 +35,13 @@ func call(member)
     arguments = ""
     for p in member.parameters
         if p.pass == "ref" || p.pass == "in"
-            locals = locals + p.type + " __" + p.ordinal + " = default!; "
+            locals = locals + p.call_type + " __" + p.ordinal + " = default!; "
         end
         arguments = arguments + (for.first ? "" : ", ")
         if p.pass == "out"
-            arguments = arguments + "out " + p.type + " _"
+            arguments = arguments + "out " + p.call_type + " _"
         else if p.pass == "value"
-            arguments = arguments + "default(" + p.type + ")!"
+            arguments = arguments + "default(" + p.call_type + ")!"
         else
             arguments = arguments + p.pass + " __" + p.ordinal
         end
