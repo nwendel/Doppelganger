@@ -20,8 +20,8 @@ public class MatcherPositionTests
 
         Assert.Equal(1, calculator.Add(0, 7));
         Assert.Equal(0, calculator.Add(7, 7));
-        mock.Verify(c => c.Add(formId, Any<int>()), Times.Once);
-        mock.Verify(c => c.Add(Any<int>(), 7), Times.Exactly(2));
+        mock.Verify(c => c.Add(formId, Any<int>()), t => t.Once);
+        mock.Verify(c => c.Add(Any<int>(), 7), t => t.Exactly(2));
     }
 
     [Fact]
@@ -116,7 +116,7 @@ public class MatcherPositionTests
         Assert.Equal(1, mock.Instance.Add("key", 0, 7));
         Assert.Equal(0, mock.Instance.Add("key", 7, 7));
         Assert.Equal(0, mock.Instance.Add("other", 0, 7));
-        mock.Verify(c => c.Add("key", 0, Any<int>()), Times.Once);
+        mock.Verify(c => c.Add("key", 0, Any<int>()), t => t.Once);
     }
 
     [Fact]
@@ -144,7 +144,7 @@ public class MatcherPositionTests
     private static void SetupInGenericCode<TKey>(Mock<IKeyedCalculator<TKey>> mock, TKey key)
     {
         mock.Setup(b => b.Add(key, 0, Any<int>()).Returns(1));
-        mock.Verify(c => c.Add(key, 0, Any<int>()), Times.Never);
+        mock.Verify(c => c.Add(key, 0, Any<int>()), t => t.Never);
     }
 
     private static void SetupPickInGenericCode<TKey>(Mock<IKeyedCalculator<TKey>> mock, TKey key)

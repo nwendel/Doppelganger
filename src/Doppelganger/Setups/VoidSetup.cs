@@ -6,45 +6,96 @@ using Simulacra;
 namespace Doppelganger.Setups;
 
 internal sealed class VoidSetup<TAction, TThrowFunction>(Func<CallMatcher> record, object? root, ResultKind kind)
-    : CallSetup(record, root, kind), IVoidSetup<TAction, TThrowFunction>
+    : CallSetup(record, root, kind), IVoidSetup<TAction, TThrowFunction>, ICountedVoidSetup<TAction, TThrowFunction>
     where TAction : Delegate
     where TThrowFunction : Delegate
 {
-    protected override Response? DefaultResponse => (invocation, arguments) => invocation.CreateValueReturn(Complete(), arguments);
+    protected override Response DefaultResponse => (invocation, arguments) => invocation.CreateValueReturn(Complete(), arguments);
 
-    public ICompletedSetup Callback(TAction callback)
-    {
-        ArgumentNullException.ThrowIfNull(callback);
-        SetResponse((invocation, arguments) => Respond(invocation, arguments, () => Invoke(callback, arguments)));
-        return this;
-    }
+    public ICountedVoidSetup<TAction, TThrowFunction> Times(Func<ISetupTimes, Times> times) => AddResponse(DefaultResponse, times);
 
-    public ICompletedSetup Throws(Exception exception)
-    {
-        ArgumentNullException.ThrowIfNull(exception);
-        SetResponse((invocation, arguments) => Respond(invocation, arguments, () => throw exception));
-        return this;
-    }
+    public ICompletedSetup Callback(TAction callback) => AddResponse(CallbackResponse(callback), null);
+
+    public ICountedVoidSetup<TAction, TThrowFunction> Callback(TAction callback, Func<ISetupTimes, Times> times) => AddResponse(CallbackResponse(callback), times);
+
+    public ICompletedSetup Throws(Exception exception) => AddResponse(ExceptionResponse(exception), null);
+
+    public ICountedVoidSetup<TAction, TThrowFunction> Throws(Exception exception, Func<ISetupTimes, Times> times) => AddResponse(ExceptionResponse(exception), times);
 
     public ICompletedSetup Throws<TException>()
         where TException : Exception, new()
+        => AddResponse(ExceptionResponse<TException>(), null);
+
+    public ICountedVoidSetup<TAction, TThrowFunction> Throws<TException>(Func<ISetupTimes, Times> times)
+        where TException : Exception, new()
+        => AddResponse(ExceptionResponse<TException>(), times);
+
+    public ICompletedSetup ThrowsUsing(TThrowFunction exceptionFunction) => AddResponse(ExceptionResponse(exceptionFunction), null);
+
+    public ICountedVoidSetup<TAction, TThrowFunction> ThrowsUsing(TThrowFunction exceptionFunction, Func<ISetupTimes, Times> times) => AddResponse(ExceptionResponse(exceptionFunction), times);
+
+    public ICompletedSetup ThrowsUsing(Func<Exception> exceptionFunction) => AddResponse(ExceptionResponse(exceptionFunction), null);
+
+    public ICountedVoidSetup<TAction, TThrowFunction> ThrowsUsing(Func<Exception> exceptionFunction, Func<ISetupTimes, Times> times) => AddResponse(ExceptionResponse(exceptionFunction), times);
+
+    public ICountedVoidSetup<TAction, TThrowFunction> ThenTimes(Func<ISetupTimes, Times> times) => Times(times);
+
+    public ICompletedSetup ThenCallback(TAction callback) => Callback(callback);
+
+    public ICountedVoidSetup<TAction, TThrowFunction> ThenCallback(TAction callback, Func<ISetupTimes, Times> times) => Callback(callback, times);
+
+    public ICompletedSetup ThenThrows(Exception exception) => Throws(exception);
+
+    public ICountedVoidSetup<TAction, TThrowFunction> ThenThrows(Exception exception, Func<ISetupTimes, Times> times) => Throws(exception, times);
+
+    public ICompletedSetup ThenThrows<TException>()
+        where TException : Exception, new()
+        => Throws<TException>();
+
+    public ICountedVoidSetup<TAction, TThrowFunction> ThenThrows<TException>(Func<ISetupTimes, Times> times)
+        where TException : Exception, new()
+        => Throws<TException>(times);
+
+    public ICompletedSetup ThenThrowsUsing(TThrowFunction exceptionFunction) => ThrowsUsing(exceptionFunction);
+
+    public ICountedVoidSetup<TAction, TThrowFunction> ThenThrowsUsing(TThrowFunction exceptionFunction, Func<ISetupTimes, Times> times) => ThrowsUsing(exceptionFunction, times);
+
+    public ICompletedSetup ThenThrowsUsing(Func<Exception> exceptionFunction) => ThrowsUsing(exceptionFunction);
+
+    public ICountedVoidSetup<TAction, TThrowFunction> ThenThrowsUsing(Func<Exception> exceptionFunction, Func<ISetupTimes, Times> times) => ThrowsUsing(exceptionFunction, times);
+
+    private VoidSetup<TAction, TThrowFunction> AddResponse(Response response, Func<ISetupTimes, Times>? times)
     {
-        SetResponse((invocation, arguments) => Respond(invocation, arguments, static () => throw new TException()));
+        AddStep(response, times);
         return this;
     }
 
-    public ICompletedSetup ThrowsUsing(TThrowFunction exceptionFunction)
+    private Response CallbackResponse(TAction callback)
     {
-        ArgumentNullException.ThrowIfNull(exceptionFunction);
-        SetResponse((invocation, arguments) => Respond(invocation, arguments, () => throw (Exception)Invoke(exceptionFunction, arguments)!));
-        return this;
+        ArgumentNullException.ThrowIfNull(callback);
+        return (invocation, arguments) => Respond(invocation, arguments, () => Invoke(callback, arguments));
     }
 
-    public ICompletedSetup ThrowsUsing(Func<Exception> exceptionFunction)
+    private Response ExceptionResponse(Exception exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        return (invocation, arguments) => Respond(invocation, arguments, () => throw exception);
+    }
+
+    private Response ExceptionResponse<TException>()
+        where TException : Exception, new()
+        => (invocation, arguments) => Respond(invocation, arguments, static () => throw new TException());
+
+    private Response ExceptionResponse(TThrowFunction exceptionFunction)
     {
         ArgumentNullException.ThrowIfNull(exceptionFunction);
-        SetResponse((invocation, arguments) => Respond(invocation, arguments, () => throw exceptionFunction()));
-        return this;
+        return (invocation, arguments) => Respond(invocation, arguments, () => throw (Exception)Invoke(exceptionFunction, arguments)!);
+    }
+
+    private Response ExceptionResponse(Func<Exception> exceptionFunction)
+    {
+        ArgumentNullException.ThrowIfNull(exceptionFunction);
+        return (invocation, arguments) => Respond(invocation, arguments, () => throw exceptionFunction());
     }
 
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Any exception from the setup's delegates must be surfaced as the configured result")]

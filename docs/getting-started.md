@@ -30,7 +30,7 @@ var shop = new ChocolateShop(dispenser.Instance);
 bool sold = shop.Sell("Dark", 4);
 
 // Verify
-dispenser.Verify(c => c.Dispense("Dark", 4), Times.Once);
+dispenser.Verify(c => c.Dispense("Dark", 4), t => t.Once);
 ```
 
 ## Three rules
@@ -58,11 +58,11 @@ dispenser.Setup(b => b
     .Returns(true));
 ```
 
-**Verifications state a count.** `Verify` always takes a `Times`.
+**Verifications state a count.** `Verify` always takes a count, such as `t => t.Once`.
 
 ```csharp
-dispenser.Verify(c => c.Dispense("Dark", 4), Times.Once);
-dispenser.Verify(c => c.Dispense("Milk", Any<int>()), Times.Never);
+dispenser.Verify(c => c.Dispense("Dark", 4), t => t.Once);
+dispenser.Verify(c => c.Dispense("Milk", Any<int>()), t => t.Never);
 ```
 
 ## Next

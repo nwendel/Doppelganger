@@ -50,12 +50,11 @@ public sealed class HttpClientMock
 
     /// <summary>
     /// Verifies that a request was sent the expected number of times, such as
-    /// <c>Verify(r => r.Post("users", Any&lt;CreateUser&gt;()), Times.Once)</c>.
+    /// <c>Verify(r => r.Post("users", Any&lt;CreateUser&gt;()), t => t.Once)</c>.
     /// </summary>
-    public void Verify(Func<IMockedRequests, ICall> call, Times times)
+    public void Verify(Func<IMockedRequests, ICall> call, Func<IVerifyTimes, Times> times)
     {
         ArgumentNullException.ThrowIfNull(call);
-        ArgumentNullException.ThrowIfNull(times);
         _core.Verify(Run(call, nameof(Verify)).Matcher, times);
     }
 

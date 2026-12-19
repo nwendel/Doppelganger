@@ -246,7 +246,7 @@ public class SetupTests
 
         Assert.True(calculator.TryParse("1", out var value));
         Assert.Equal(0, value);
-        mock.Verify(c => c.TryParse("1", out _), Times.Once);
+        mock.Verify(c => c.TryParse("1", out _), t => t.Once);
     }
 
     [Fact]

@@ -97,8 +97,8 @@ public class GenericTypeArgumentTests
         consents.Save(new CustomConsentTemplate("a"));
         consents.Save(new ConsentTemplate("b"));
 
-        mock.Verify(c => c.Save(Any<ConsentTemplate>()), Times.Exactly(2));
-        mock.Verify(c => c.Save(Any<CustomConsentTemplate>()), Times.Once);
+        mock.Verify(c => c.Save(Any<ConsentTemplate>()), t => t.Exactly(2));
+        mock.Verify(c => c.Save(Any<CustomConsentTemplate>()), t => t.Once);
     }
 
     [Fact]

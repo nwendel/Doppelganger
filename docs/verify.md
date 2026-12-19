@@ -1,9 +1,9 @@
 # Verify interactions
 
-Use `mock.Verify(c => c.Method(...), times)` to check how many times a call was made.
+Use `mock.Verify(c => c.Method(...), t => ...)` to check how many times a call was made.
 
 ```csharp
-dispenser.Verify(c => c.Dispense("Dark", 4), Times.Once);
+dispenser.Verify(c => c.Dispense("Dark", 4), t => t.Once);
 ```
 
 The lambda is written as in a setup, without a response. Arguments are [values or matchers](parameter-matching.md).
@@ -12,23 +12,23 @@ The lambda is written as in a setup, without a response. Arguments are [values o
 
 | | Expects |
 |---|---|
-| `Times.Never` | No calls |
-| `Times.Once` | Exactly one call |
-| `Times.Exactly(n)` | Exactly `n` calls |
-| `Times.AtLeast(n)` | `n` calls or more |
-| `Times.AtMost(n)` | `n` calls or fewer |
+| `t => t.Never` | No calls |
+| `t => t.Once` | Exactly one call |
+| `t => t.Exactly(n)` | Exactly `n` calls |
+| `t => t.AtLeast(n)` | `n` calls or more |
+| `t => t.AtMost(n)` | `n` calls or fewer |
 
 ## Properties and indexers
 
 ```csharp
 // getter
-calculator.Verify(c => c.Name, Times.Once);
+calculator.Verify(c => c.Name, t => t.Once);
 
 // setter
-calculator.Verify(c => c.Name.Set("total"), Times.Once);
+calculator.Verify(c => c.Name.Set("total"), t => t.Once);
 
-calculator.Verify(c => c.Indexer(0), Times.Never);
-calculator.Verify(c => c.Indexer(0).Set(Any<int>()), Times.Once);
+calculator.Verify(c => c.Indexer(0), t => t.Never);
+calculator.Verify(c => c.Indexer(0).Set(Any<int>()), t => t.Once);
 ```
 
 ## No other calls
@@ -36,7 +36,7 @@ calculator.Verify(c => c.Indexer(0).Set(Any<int>()), Times.Once);
 Use `VerifyNoOtherCalls()` to check that every call was matched by an earlier `Verify`.
 
 ```csharp
-dispenser.Verify(c => c.Dispense("Dark", Any<int>()), Times.Exactly(2));
+dispenser.Verify(c => c.Dispense("Dark", Any<int>()), t => t.Exactly(2));
 dispenser.VerifyNoOtherCalls();
 ```
 

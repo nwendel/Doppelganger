@@ -21,7 +21,7 @@ http.Setup(r => r
 var sut = new UserService(http.Instance);
 await sut.Rename(1, "Ada L");
 
-http.Verify(r => r.Put("users/1", Any<UpdateUser>()), Times.Once);
+http.Verify(r => r.Put("users/1", Any<UpdateUser>()), t => t.Once);
 http.VerifyNoOtherCalls();
 ```
 
@@ -32,7 +32,7 @@ http.VerifyNoOtherCalls();
 | `HttpClientMock(MockBehavior behavior = Loose)` | Creates a mock. |
 | `HttpClient Instance` | The client to pass to the code under test. Its base address is `http://localhost/`. |
 | `void Setup(Func<IMockedRequests, ICompletedSetup> setup)` | Sets up the response to one request. |
-| `void Verify(Func<IMockedRequests, ICall> call, Times times)` | Checks how many times a request was sent. |
+| `void Verify(Func<IMockedRequests, ICall> call, Func<IVerifyTimes, Times> times)` | Checks how many times a request was sent. |
 | `void VerifyNoOtherCalls()` | Checks that every request was matched by an earlier `Verify`. |
 
 A loose mock answers requests without a setup with `404 Not Found`. A strict mock throws a `MockException`.

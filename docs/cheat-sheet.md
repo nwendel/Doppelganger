@@ -57,6 +57,12 @@ mock.Setup(b => b
     .Callback((x, y) => log.Add(x))
     .Returns(2));
 
+// 0 twice, then 3
+mock.Setup(b => b
+    .Add(1, 2)
+    .Returns(0, t => t.Exactly(2))
+    .ThenReturns(3));
+
 // void: just allow it
 mock.Setup(b => b
     .Clear());
@@ -125,9 +131,9 @@ mock.Setup(b => b
 ## [Verify](verify.md)
 
 ```csharp
-mock.Verify(c => c.Add(1, 2), Times.Once);
-mock.Verify(c => c.Add(Any<int>(), Any<int>()), Times.AtLeast(2));
-mock.Verify(c => c.Name.Set("total"), Times.Once);
+mock.Verify(c => c.Add(1, 2), t => t.Once);
+mock.Verify(c => c.Add(Any<int>(), Any<int>()), t => t.AtLeast(2));
+mock.Verify(c => c.Name.Set("total"), t => t.Once);
 mock.VerifyNoOtherCalls();
 ```
 
@@ -160,14 +166,14 @@ isolated.Setup(b => b
 clock.SetupExtension(e => e
     .Tomorrow
     .Returns(new DateTime(2026, 11, 16)));
-file.VerifyExtension(e => e.ReadAllJson("a.json"), Times.Once);
+file.VerifyExtension(e => e.ReadAllJson("a.json"), t => t.Once);
 
 // extension methods called on Instance
 var numbers = new Mock<IEnumerable<int>>();
 numbers.SetupExtension(e => e
     .Any()
     .Returns(true));
-numbers.VerifyExtension(e => e.Any(), Times.Once);
+numbers.VerifyExtension(e => e.Any(), t => t.Once);
 ```
 
 ## [HttpClient](httpclient.md)
@@ -177,5 +183,5 @@ var http = new HttpClientMock();
 http.Setup(r => r
     .Get("users/1")
     .Returns(HttpStatusCode.OK, new User(1, "Ada")));
-http.Verify(r => r.Post("users", Any<CreateUser>()), Times.Once);
+http.Verify(r => r.Post("users", Any<CreateUser>()), t => t.Once);
 ```

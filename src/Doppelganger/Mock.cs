@@ -82,10 +82,10 @@ public sealed class Mock<T>
 
     /// <summary>
     /// Verifies that a call was made the expected number of times, such as
-    /// <c>Verify(c => c.Add(1, Any&lt;int&gt;()), Times.Once)</c>. Setters are verified with
+    /// <c>Verify(c => c.Add(1, Any&lt;int&gt;()), t => t.Once)</c>. Setters are verified with
     /// <c>c => c.Name.Set("a")</c>.
     /// </summary>
-    public void Verify(Func<IMockedMembers<T>, ICall> call, Times times)
+    public void Verify(Func<IMockedMembers<T>, ICall> call, Func<IVerifyTimes, Times> times)
     {
         ArgumentNullException.ThrowIfNull(call);
         var members = new MockedMembers<T>(_core, Instance);

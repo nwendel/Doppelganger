@@ -50,7 +50,7 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
     {
         lock (_lock)
         {
-            return _setups.Exists(s => s.Applies(invocation));
+            return _setups.Exists(s => s.Applies(invocation) && !s.IsUsedUp);
         }
     }
 
@@ -80,11 +80,17 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
             setups = [.. _setups];
         }
 
+        var usedUp = false;
         for (var i = setups.Length - 1; i >= 0; i--)
         {
             if (setups[i].Applies(invocation))
             {
-                return setups[i].Respond(invocation);
+                if (setups[i].TryRespond(invocation) is { } result)
+                {
+                    return result;
+                }
+
+                usedUp = true;
             }
         }
 
@@ -95,7 +101,8 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
 
         if (Behavior == MockBehavior.Strict)
         {
-            return invocation.CreateExceptionReturn(new MockException($"{CallMatcher.Describe(invocation)} was called on a strict mock, but has no setup."));
+            var reason = usedUp ? "its counted setups are used up" : "has no setup";
+            return invocation.CreateExceptionReturn(new MockException($"{CallMatcher.Describe(invocation)} was called on a strict mock, but {reason}."));
         }
 
         if (Accessors.FindProperty(invocation.Method) is { } property && property.GetIndexParameters().Length == 0)
@@ -196,10 +203,9 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
         }
     }
 
-    public void Verify(CallMatcher matcher, Times times)
+    public void Verify(CallMatcher matcher, Func<IVerifyTimes, Times> expected)
     {
-        ArgumentNullException.ThrowIfNull(times);
-
+        var times = Times.From(expected);
         int count;
         lock (_lock)
         {

@@ -52,7 +52,7 @@ resolve.Setup(x => x
 // a Func<string, int>
 var parser = new Parser(resolve.Instance);
 
-resolve.Verify(x => x.Invoke(Any<string>()), Times.Once);
+resolve.Verify(x => x.Invoke(Any<string>()), t => t.Once);
 ```
 
 ## Classes

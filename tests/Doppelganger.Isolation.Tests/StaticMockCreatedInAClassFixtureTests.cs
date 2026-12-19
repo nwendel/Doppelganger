@@ -12,7 +12,7 @@ public sealed class StaticMockCreatedInAClassFixtureTests(ClockFixture fixture) 
     {
         await Task.Yield();
         Assert.Equal(LifetimeClock.FixedNow, LifetimeClock.Stamp());
-        fixture.Clock.Verify(s => s.Now, Times.AtLeast(1));
+        fixture.Clock.Verify(s => s.Now, t => t.AtLeast(1));
     }
 
     [Fact]

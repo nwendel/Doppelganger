@@ -9,7 +9,8 @@ namespace Doppelganger.Setups;
 
 // Async results are wrapped in tasks and exceptions become faulted tasks
 internal class ValueSetup<TResult, TFunction, TAction, TThrowFunction>(Func<CallMatcher> record, object? root, ResultKind kind)
-    : CallSetup(record, root, kind), ISetup<TResult, TFunction, TAction, TThrowFunction>, ICallbackSetup<TResult, TFunction, TThrowFunction>
+    : CallSetup(record, root, kind), ISetup<TResult, TFunction, TAction, TThrowFunction>, ICallbackSetup<TResult, TFunction, TThrowFunction>,
+    ICountedSetup<TResult, TFunction, TThrowFunction>
     where TFunction : Delegate
     where TAction : Delegate
     where TThrowFunction : Delegate
@@ -34,48 +35,61 @@ internal class ValueSetup<TResult, TFunction, TAction, TThrowFunction>(Func<Call
         return this;
     }
 
-    public ICompletedSetup Returns(TResult value)
-    {
-        SetResponse((invocation, arguments) => Respond(invocation, arguments, () => value));
-        _fitsResult = type => value is null || type.IsInstanceOfType(value);
-        return this;
-    }
+    public ICompletedSetup Returns(TResult value) => AddResponse(ValueResponse(value), null);
 
-    public ICompletedSetup ReturnsUsing(TFunction valueFunction)
-    {
-        ArgumentNullException.ThrowIfNull(valueFunction);
-        _fitsResult = static _ => false;
-        SetResponse((invocation, arguments) => Respond(invocation, arguments, () => Invoke(valueFunction, arguments)));
-        return this;
-    }
+    public ICountedSetup<TResult, TFunction, TThrowFunction> Returns(TResult value, Func<ISetupTimes, Times> times) => AddResponse(ValueResponse(value), times);
 
-    public ICompletedSetup Throws(Exception exception)
-    {
-        ArgumentNullException.ThrowIfNull(exception);
-        SetResponse((invocation, arguments) => Respond(invocation, arguments, () => throw exception));
-        return this;
-    }
+    public ICompletedSetup ReturnsUsing(TFunction valueFunction) => AddResponse(FunctionResponse(valueFunction), null);
+
+    public ICountedSetup<TResult, TFunction, TThrowFunction> ReturnsUsing(TFunction valueFunction, Func<ISetupTimes, Times> times) => AddResponse(FunctionResponse(valueFunction), times);
+
+    public ICompletedSetup Throws(Exception exception) => AddResponse(ExceptionResponse(exception), null);
+
+    public ICountedSetup<TResult, TFunction, TThrowFunction> Throws(Exception exception, Func<ISetupTimes, Times> times) => AddResponse(ExceptionResponse(exception), times);
 
     public ICompletedSetup Throws<TException>()
         where TException : Exception, new()
-    {
-        SetResponse((invocation, arguments) => Respond(invocation, arguments, static () => throw new TException()));
-        return this;
-    }
+        => AddResponse(ExceptionResponse<TException>(), null);
 
-    public ICompletedSetup ThrowsUsing(TThrowFunction exceptionFunction)
-    {
-        ArgumentNullException.ThrowIfNull(exceptionFunction);
-        SetResponse((invocation, arguments) => Respond(invocation, arguments, () => throw (Exception)Invoke(exceptionFunction, arguments)!));
-        return this;
-    }
+    public ICountedSetup<TResult, TFunction, TThrowFunction> Throws<TException>(Func<ISetupTimes, Times> times)
+        where TException : Exception, new()
+        => AddResponse(ExceptionResponse<TException>(), times);
 
-    public ICompletedSetup ThrowsUsing(Func<Exception> exceptionFunction)
-    {
-        ArgumentNullException.ThrowIfNull(exceptionFunction);
-        SetResponse((invocation, arguments) => Respond(invocation, arguments, () => throw exceptionFunction()));
-        return this;
-    }
+    public ICompletedSetup ThrowsUsing(TThrowFunction exceptionFunction) => AddResponse(ExceptionResponse(exceptionFunction), null);
+
+    public ICountedSetup<TResult, TFunction, TThrowFunction> ThrowsUsing(TThrowFunction exceptionFunction, Func<ISetupTimes, Times> times) => AddResponse(ExceptionResponse(exceptionFunction), times);
+
+    public ICompletedSetup ThrowsUsing(Func<Exception> exceptionFunction) => AddResponse(ExceptionResponse(exceptionFunction), null);
+
+    public ICountedSetup<TResult, TFunction, TThrowFunction> ThrowsUsing(Func<Exception> exceptionFunction, Func<ISetupTimes, Times> times) => AddResponse(ExceptionResponse(exceptionFunction), times);
+
+    public ICompletedSetup ThenReturns(TResult value) => Returns(value);
+
+    public ICountedSetup<TResult, TFunction, TThrowFunction> ThenReturns(TResult value, Func<ISetupTimes, Times> times) => Returns(value, times);
+
+    public ICompletedSetup ThenReturnsUsing(TFunction valueFunction) => ReturnsUsing(valueFunction);
+
+    public ICountedSetup<TResult, TFunction, TThrowFunction> ThenReturnsUsing(TFunction valueFunction, Func<ISetupTimes, Times> times) => ReturnsUsing(valueFunction, times);
+
+    public ICompletedSetup ThenThrows(Exception exception) => Throws(exception);
+
+    public ICountedSetup<TResult, TFunction, TThrowFunction> ThenThrows(Exception exception, Func<ISetupTimes, Times> times) => Throws(exception, times);
+
+    public ICompletedSetup ThenThrows<TException>()
+        where TException : Exception, new()
+        => Throws<TException>();
+
+    public ICountedSetup<TResult, TFunction, TThrowFunction> ThenThrows<TException>(Func<ISetupTimes, Times> times)
+        where TException : Exception, new()
+        => Throws<TException>(times);
+
+    public ICompletedSetup ThenThrowsUsing(TThrowFunction exceptionFunction) => ThrowsUsing(exceptionFunction);
+
+    public ICountedSetup<TResult, TFunction, TThrowFunction> ThenThrowsUsing(TThrowFunction exceptionFunction, Func<ISetupTimes, Times> times) => ThrowsUsing(exceptionFunction, times);
+
+    public ICompletedSetup ThenThrowsUsing(Func<Exception> exceptionFunction) => ThrowsUsing(exceptionFunction);
+
+    public ICountedSetup<TResult, TFunction, TThrowFunction> ThenThrowsUsing(Func<Exception> exceptionFunction, Func<ISetupTimes, Times> times) => ThrowsUsing(exceptionFunction, times);
 
     // A fixed value must fit the derived result. A function's result isn't known up front, so it only applies to the
     // setup's own types.
@@ -88,6 +102,48 @@ internal class ValueSetup<TResult, TFunction, TAction, TThrowFunction>(Func<Call
 
         var result = Kind == ResultKind.Value ? method.ReturnType : method.ReturnType.GetGenericArguments()[0];
         return _fitsResult(result);
+    }
+
+    private ValueSetup<TResult, TFunction, TAction, TThrowFunction> AddResponse(Response response, Func<ISetupTimes, Times>? times)
+    {
+        AddStep(response, times);
+        return this;
+    }
+
+    private Response ValueResponse(TResult value)
+    {
+        var fits = _fitsResult;
+        _fitsResult = type => fits(type) && (value is null || type.IsInstanceOfType(value));
+        return (invocation, arguments) => Respond(invocation, arguments, () => value);
+    }
+
+    private Response FunctionResponse(TFunction valueFunction)
+    {
+        ArgumentNullException.ThrowIfNull(valueFunction);
+        _fitsResult = static _ => false;
+        return (invocation, arguments) => Respond(invocation, arguments, () => Invoke(valueFunction, arguments));
+    }
+
+    private Response ExceptionResponse(Exception exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        return (invocation, arguments) => Respond(invocation, arguments, () => throw exception);
+    }
+
+    private Response ExceptionResponse<TException>()
+        where TException : Exception, new()
+        => (invocation, arguments) => Respond(invocation, arguments, static () => throw new TException());
+
+    private Response ExceptionResponse(TThrowFunction exceptionFunction)
+    {
+        ArgumentNullException.ThrowIfNull(exceptionFunction);
+        return (invocation, arguments) => Respond(invocation, arguments, () => throw (Exception)Invoke(exceptionFunction, arguments)!);
+    }
+
+    private Response ExceptionResponse(Func<Exception> exceptionFunction)
+    {
+        ArgumentNullException.ThrowIfNull(exceptionFunction);
+        return (invocation, arguments) => Respond(invocation, arguments, () => throw exceptionFunction());
     }
 
     private static Type ResultType(IMethodInvocation invocation) => invocation.Method.ReturnType.GetGenericArguments()[0];

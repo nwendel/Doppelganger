@@ -19,11 +19,11 @@ public sealed class Mock<T> where T : class
 | `Mock(Func<IMockConstructors<T>, IConstructorCall<T>> constructor, MockBehavior behavior = Loose)` | Creates a mock of a class, running the constructor the lambda names: `x => x.New(...)`. Not with Isolation. |
 | `T Instance` | The mocked object to pass to the code under test. |
 | `void Setup(Func<IMockedMembers<T>, ICompletedSetup> setup)` | Sets up one call. |
-| `void Verify(Func<IMockedMembers<T>, ICall> call, Times times)` | Checks how many times a call was made. |
+| `void Verify(Func<IMockedMembers<T>, ICall> call, Func<IVerifyTimes, Times> times)` | Checks how many times a call was made. |
 | `void VerifyNoOtherCalls()` | Checks that every call was matched by an earlier `Verify`. |
 | `void Raise(Action<T> subscription, params object?[] arguments)` | Raises an event: `Raise(x => x.Changed += null, args)`. |
 | `void SetupExtension(Func<IMockedExtensions<T>, ICompletedSetup> setup)` | With Isolation: sets up one extension method called on `Instance`. |
-| `void VerifyExtension(Func<IMockedExtensions<T>, ICall> call, Times times)` | With Isolation: checks how many times an extension method was called on `Instance`. |
+| `void VerifyExtension(Func<IMockedExtensions<T>, ICall> call, Func<IVerifyTimes, Times> times)` | With Isolation: checks how many times an extension method was called on `Instance`. |
 
 `SetupExtension` and `VerifyExtension` are C# 14 extension members of `Mock<T>`, in Doppelganger.Isolation's
 `MockExtensions`.
@@ -66,9 +66,9 @@ public sealed class StaticMock<T> : IDisposable
 |---|---|
 | `StaticMock(MockBehavior behavior = Loose)` | Creates a mock, active in the test or async flow that creates it. A generic `T` is mocked as that one instantiation, such as `Defaults<int>`. |
 | `void Setup(Func<IMockedStatics<T>, ICompletedSetup> setup)` | Sets up one static. |
-| `void Verify(Func<IMockedStatics<T>, ICall> call, Times times)` | Checks how many times a static was called. |
+| `void Verify(Func<IMockedStatics<T>, ICall> call, Func<IVerifyTimes, Times> times)` | Checks how many times a static was called. |
 | `void SetupExtension(Func<IMockedStaticExtensions<T>, ICompletedSetup> setup)` | Sets up one static extension member declared for `T`. |
-| `void VerifyExtension(Func<IMockedStaticExtensions<T>, ICall> call, Times times)` | Checks how many times a static extension member declared for `T` was called. |
+| `void VerifyExtension(Func<IMockedStaticExtensions<T>, ICall> call, Func<IVerifyTimes, Times> times)` | Checks how many times a static extension member declared for `T` was called. |
 | `void VerifyNoOtherCalls()` | Checks that every call the code under test made to a static or static extension member of the type was matched by an earlier `Verify` or `VerifyExtension`. |
 | `void Dispose()` | Ends the mock: the statics run their real code again. |
 
@@ -118,6 +118,11 @@ member's parameters, so lambda parameter types are inferred.
 | `ThrowsUsing(Func<Exception> function)` | Throws what `function` creates. |
 | `Callback(TAction callback)` | Runs `callback` with the call's arguments, before the response. Can be followed by one of the methods above; on its own, the call returns the default. |
 
+`Returns`, `ReturnsUsing`, `Throws` and `ThrowsUsing` also take a count as a last argument, such as
+`Returns(503, t => t.Exactly(3))`, and then answer only that many calls. They return an `ICountedSetup`, which has
+`ThenReturns`, `ThenReturnsUsing`, `ThenThrows` and `ThenThrowsUsing`, with or without a count. Once every counted
+response is used up, calls fall through to an earlier setup or the mock's default.
+
 ## IVoidSetup&lt;TAction, TThrowFunction&gt;
 
 The setup of a member that returns `void`, `Task` or `ValueTask`, or of a setter. It's complete without a response.
@@ -129,8 +134,13 @@ The setup of a member that returns `void`, `Task` or `ValueTask`, or of a setter
 | `Throws<TException>()` | Throws a new `TException` every call. |
 | `ThrowsUsing(TThrowFunction function)` | Throws what `function` creates from the call's arguments. |
 | `ThrowsUsing(Func<Exception> function)` | Throws what `function` creates. |
+| `Times(Func<ISetupTimes, Times> times)` | Lets the next `times` calls run. |
 
 On async members, all `Throws` methods return a faulted task.
+
+`Callback`, `Throws` and `ThrowsUsing` also take a count as a last argument, such as `Throws<IOException>(t => t.Once)`.
+Counted steps and `Times` return an `ICountedVoidSetup`, which has `ThenCallback`, `ThenThrows`, `ThenThrowsUsing` and
+`ThenTimes`.
 
 ## IPropertySetup&lt;TValue&gt;
 
@@ -156,13 +166,16 @@ An indexer with its keys: an `ISetup` for the getter, plus `Set(TValue value)` f
 
 ## Times
 
+`Verify` takes a `Func<IVerifyTimes, Times>` and counted responses a `Func<ISetupTimes, Times>`. A setup count is only
+`Once` or `Exactly`.
+
 | Member | |
 |---|---|
-| `Times.Never` | 0 times |
-| `Times.Once` | Exactly once |
-| `Times.Exactly(int count)` | Exactly `count` times |
-| `Times.AtLeast(int count)` | `count` times or more |
-| `Times.AtMost(int count)` | `count` times or fewer |
+| `t => t.Never` | 0 times |
+| `t => t.Once` | Exactly once |
+| `t => t.Exactly(int count)` | Exactly `count` times |
+| `t => t.AtLeast(int count)` | `count` times or more |
+| `t => t.AtMost(int count)` | `count` times or fewer |
 
 ## MockException
 

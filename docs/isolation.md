@@ -21,7 +21,7 @@ taxes.Setup(b => b
 
 new BillingService(repository.Instance, taxes.Instance).Bill(42);
 
-repository.Verify(c => c.MarkSent(42), Times.Once);
+repository.Verify(c => c.MarkSent(42), t => t.Once);
 ```
 
 ## Behavior
@@ -115,7 +115,7 @@ file.SetupExtension(e => e
 
 new Report(folder).Print();
 
-file.VerifyExtension(e => e.ReadAllJson("a.json"), Times.Once);
+file.VerifyExtension(e => e.ReadAllJson("a.json"), t => t.Once);
 file.VerifyNoOtherCalls();
 ```
 
@@ -180,7 +180,7 @@ numbers.SetupExtension(e => e
 
 new Report(numbers.Instance).Print();
 
-numbers.VerifyExtension(e => e.Any(), Times.Once);
+numbers.VerifyExtension(e => e.Any(), t => t.Once);
 numbers.VerifyNoOtherCalls();
 ```
 

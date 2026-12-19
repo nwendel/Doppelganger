@@ -26,7 +26,7 @@ public class StaticClassMockTests
                 {
                     using var file = new System.IO.FileStaticMock();
                     file.Setup(s => s.ReadAllText(Any<string>()).Returns("text"));
-                    file.Verify(s => s.Exists("a.txt"), Times.Once);
+                    file.Verify(s => s.Exists("a.txt"), t => t.Once);
                 }
             }
             """);

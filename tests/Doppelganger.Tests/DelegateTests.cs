@@ -15,8 +15,8 @@ public class DelegateTests
 
         Assert.Same(pdf, resolve(ArtifactType.Pdf));
         Assert.Throws<NotSupportedException>(() => resolve(ArtifactType.Word));
-        mock.Verify(x => x.Invoke(ArtifactType.Pdf), Times.Once);
-        mock.Verify(x => x.Invoke(Any<ArtifactType>()), Times.Exactly(2));
+        mock.Verify(x => x.Invoke(ArtifactType.Pdf), t => t.Once);
+        mock.Verify(x => x.Invoke(Any<ArtifactType>()), t => t.Exactly(2));
     }
 
     [Fact]
@@ -27,7 +27,7 @@ public class DelegateTests
 
         Assert.Null(resolve(ArtifactType.Pdf));
         Assert.Null(resolve.Invoke(ArtifactType.Word));
-        mock.Verify(x => x.Invoke(Any<ArtifactType>()), Times.Exactly(2));
+        mock.Verify(x => x.Invoke(Any<ArtifactType>()), t => t.Exactly(2));
     }
 
     [Fact]

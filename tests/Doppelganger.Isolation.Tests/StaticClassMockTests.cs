@@ -20,7 +20,7 @@ public class StaticClassMockTests
             file.Setup(s => s.ReadAllText(Any<string>()).Returns("Invoice {id}"));
 
             Assert.Equal("Invoice {id}", service.Load("invoice.tpl"));
-            file.Verify(s => s.ReadAllText(InFolder("invoice.tpl")), Times.Once);
+            file.Verify(s => s.ReadAllText(InFolder("invoice.tpl")), t => t.Once);
         }
 
         Assert.Throws<DirectoryNotFoundException>(() => service.Load("invoice.tpl"));
@@ -39,8 +39,8 @@ public class StaticClassMockTests
         new TemplateService(_folder).Archive(42, "Invoice 42");
 
         Assert.Equal([InFolder("42.txt")], archived);
-        file.Verify(s => s.WriteAllText(InFolder("42.txt"), "Invoice 42"), Times.Once);
-        settings.Verify(s => s.LastInvoiceId.Set(42), Times.Once);
+        file.Verify(s => s.WriteAllText(InFolder("42.txt"), "Invoice 42"), t => t.Once);
+        settings.Verify(s => s.LastInvoiceId.Set(42), t => t.Once);
         Assert.NotEqual(42, AppSettings.LastInvoiceId);
     }
 
@@ -98,7 +98,7 @@ public class StaticClassMockTests
 
         Assert.False(new TemplateService(_folder).Exists("missing.txt"));
 
-        file.Verify(s => s.Exists(InFolder("missing.txt")), Times.Once);
+        file.Verify(s => s.Exists(InFolder("missing.txt")), t => t.Once);
     }
 
     [Fact]
@@ -119,12 +119,12 @@ public class StaticClassMockTests
 
         new TemplateService(_folder).Load("a.txt");
         new TemplateService(_folder).Exists("a.txt");
-        file.Verify(s => s.ReadAllText(Any<string>()), Times.Once);
+        file.Verify(s => s.ReadAllText(Any<string>()), t => t.Once);
 
         var exception = Assert.Throws<MockException>(file.VerifyNoOtherCalls);
         Assert.Contains("File.Exists", exception.Message, StringComparison.Ordinal);
 
-        file.Verify(s => s.Exists(Any<string>()), Times.Once);
+        file.Verify(s => s.Exists(Any<string>()), t => t.Once);
         file.VerifyNoOtherCalls();
     }
 }

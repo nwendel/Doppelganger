@@ -103,7 +103,7 @@ public class ValueCallbackTests
 
         calculator.Add(1, 2);
 
-        mock.Verify(c => c.Add(1, 2), Times.Once);
+        mock.Verify(c => c.Add(1, 2), t => t.Once);
     }
 
     [Fact]

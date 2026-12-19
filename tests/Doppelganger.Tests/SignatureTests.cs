@@ -27,8 +27,8 @@ public class SignatureTests
 
         Assert.True(service.Authenticate("a", "b"));
         Assert.False(service.Authenticate("a"));
-        mock.Verify(c => c.Authenticate(_names), Times.Once);
-        mock.Verify(c => c.Authenticate(Any<string[]>(n => n.Length == 1)), Times.Once);
+        mock.Verify(c => c.Authenticate(_names), t => t.Once);
+        mock.Verify(c => c.Authenticate(Any<string[]>(n => n.Length == 1)), t => t.Once);
     }
 
     [Fact]
@@ -53,10 +53,10 @@ public class SignatureTests
         Assert.True(service.Authenticate("x", "c"));
         Assert.False(service.Authenticate("a"));
         Assert.False(service.Authenticate("a", "b", "c"));
-        mock.Verify(c => c.Authenticate("a", "b"), Times.Once);
-        mock.Verify(c => c.Authenticate(Any<string>(), Any<string>()), Times.Exactly(2));
-        mock.Verify(c => c.Authenticate("a"), Times.Once);
-        mock.Verify(c => c.Authenticate(Any<string>(), Any<string>(), Any<string>()), Times.Once);
+        mock.Verify(c => c.Authenticate("a", "b"), t => t.Once);
+        mock.Verify(c => c.Authenticate(Any<string>(), Any<string>()), t => t.Exactly(2));
+        mock.Verify(c => c.Authenticate("a"), t => t.Once);
+        mock.Verify(c => c.Authenticate(Any<string>(), Any<string>(), Any<string>()), t => t.Once);
     }
 
     [Fact]
@@ -68,7 +68,7 @@ public class SignatureTests
 
         Assert.True(service.Authenticate());
         Assert.False(service.Authenticate("a"));
-        mock.Verify(c => c.Authenticate(), Times.Once);
+        mock.Verify(c => c.Authenticate(), t => t.Once);
     }
 
     [Fact]
@@ -93,7 +93,7 @@ public class SignatureTests
         Assert.Equal(3, service.DeleteByForm("form", 1, 10, 11, 101));
         Assert.Equal(0, service.DeleteByForm("form", 1, 10, 11, 12));
         Assert.Equal(-1, service.DeleteByForm("empty"));
-        mock.Verify(c => c.DeleteByForm("form", 1, 10, 11, Any<int>()), Times.Exactly(2));
+        mock.Verify(c => c.DeleteByForm("form", 1, 10, 11, Any<int>()), t => t.Exactly(2));
     }
 
     [Fact]
@@ -107,7 +107,7 @@ public class SignatureTests
         Assert.Equal(2, service.Count("a", "b"));
         Assert.Equal(0, service.Count("a"));
         Assert.Equal("two", service.Format("{0} {1}", "x", 2));
-        mock.Verify(c => c.Count(Any<IEnumerable<string>>()), Times.Exactly(2));
+        mock.Verify(c => c.Count(Any<IEnumerable<string>>()), t => t.Exactly(2));
     }
 
     [Fact]
@@ -126,8 +126,8 @@ public class SignatureTests
         Assert.Equal(1, service.Page("q", 10, null));
         Assert.Equal(2, service.Page("q", 20));
         Assert.Equal(0, service.Page("q", 10, "name"));
-        mock.Verify(c => c.Page("q"), Times.Exactly(2));
-        mock.Verify(c => c.Page("q", sort: "name"), Times.Once);
+        mock.Verify(c => c.Page("q"), t => t.Exactly(2));
+        mock.Verify(c => c.Page("q", sort: "name"), t => t.Once);
     }
 
     [Fact]
@@ -155,8 +155,8 @@ public class SignatureTests
         Assert.Same(action, repository.Get(1));
         Assert.Single(repository.Find(static _ => true));
         Assert.Equal(1, repository.Count());
-        mock.Verify(c => c.Add(action), Times.Once);
-        mock.Verify(c => c.Get(Any<int>()), Times.Once);
+        mock.Verify(c => c.Add(action), t => t.Once);
+        mock.Verify(c => c.Get(Any<int>()), t => t.Once);
     }
 
     [Fact]
@@ -170,7 +170,7 @@ public class SignatureTests
         Assert.True(((IHandler<int>)handlers).Handle(1));
         Assert.True(((IHandler<string>)handlers).Handle("a"));
         Assert.False(((IHandler<int>)handlers).Handle(2));
-        mock.Verify(c => c.Handle(1), Times.Once);
-        mock.Verify(c => c.Handle(Any<string>()), Times.Once);
+        mock.Verify(c => c.Handle(1), t => t.Once);
+        mock.Verify(c => c.Handle(Any<string>()), t => t.Once);
     }
 }

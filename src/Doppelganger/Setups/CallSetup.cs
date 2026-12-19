@@ -9,8 +9,8 @@ namespace Doppelganger.Setups;
 // Recorded only once the lambda returns, so the setup is complete when it's registered
 internal abstract class CallSetup(Func<CallMatcher> record, object? root, ResultKind kind) : ICall
 {
+    private readonly List<Step> _steps = [];
     private CallMatcher? _matcher;
-    private Response? _response;
 
     // Itself, or the property or indexer it sets
     public object Root => root ?? this;
@@ -23,18 +23,23 @@ internal abstract class CallSetup(Func<CallMatcher> record, object? root, Result
     protected abstract Response? DefaultResponse { get; }
 
     public Setup CreateSetup()
-        => new(Matcher, _response ?? DefaultResponse ?? throw new MockException($"The setup of {Matcher} has no Returns or Throws."), CanRespondTo);
+    {
+        IReadOnlyList<Step> steps = _steps.Count > 0
+            ? [.. _steps]
+            : [new Step(DefaultResponse ?? throw new MockException($"The setup of {Matcher} has no Returns or Throws."), null)];
+        return new(Matcher, steps, CanRespondTo);
+    }
 
     protected virtual bool CanRespondTo(MethodInfo method) => true;
 
-    protected void SetResponse(Response response)
+    protected void AddStep(Response response, Func<ISetupTimes, Times>? times = null)
     {
-        if (_response is not null)
+        if (_steps.Count > 0 && _steps[^1].Count is null)
         {
-            throw new MockException("A setup has one response.");
+            throw new MockException("A response without a count answers every call, so nothing can follow it.");
         }
 
-        _response = response;
+        _steps.Add(new Step(response, times is null ? null : Times.Count(times)));
     }
 
     // Extension calls on the mock leave out the receiver, as the delegate has the setup member's parameters. What the

@@ -24,7 +24,7 @@ calculator.Setup(b => b
 var sut = new Accountant(calculator.Instance);
 sut.Work();
 
-calculator.Verify(c => c.Add(1, 2), Times.Once);
+calculator.Verify(c => c.Add(1, 2), t => t.Once);
 calculator.VerifyNoOtherCalls();
 ```
 

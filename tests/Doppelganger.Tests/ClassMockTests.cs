@@ -31,7 +31,7 @@ public class ClassMockTests
         _shape.Setup(b => b.Area().Returns(2));
 
         Assert.Equal("square: 2", _shape.Instance.Summary());
-        _shape.Verify(c => c.Area(), Times.Once);
+        _shape.Verify(c => c.Area(), t => t.Once);
     }
 
     [Fact]
@@ -93,10 +93,10 @@ public class ClassMockTests
         counter.Instance.Next(1);
         counter.Instance.Reset();
 
-        counter.Verify(c => c.Next(1), Times.Once);
-        counter.Verify(c => c.Next(2), Times.Never);
+        counter.Verify(c => c.Next(1), t => t.Once);
+        counter.Verify(c => c.Next(2), t => t.Never);
         Assert.Throws<MockException>(() => counter.VerifyNoOtherCalls());
-        counter.Verify(c => c.Reset(), Times.Once);
+        counter.Verify(c => c.Reset(), t => t.Once);
         counter.VerifyNoOtherCalls();
     }
 
@@ -117,7 +117,7 @@ public class ClassMockTests
 
         counter.Instance.Label = "remembered";
         Assert.Equal("remembered", counter.Instance.Label);
-        counter.Verify(c => c.Label.Set("remembered"), Times.Once);
+        counter.Verify(c => c.Label.Set("remembered"), t => t.Once);
 
         counter.Setup(b => b.Label.Returns("set up"));
         counter.Setup(b => b.Indexer(2).Returns(20));
@@ -154,7 +154,7 @@ public class ClassMockTests
         var loose = new Mock<Greeter>(x => x.New("Ada"));
 
         Assert.Null(loose.Instance.Greeting);
-        loose.Verify(c => c.Hello("Ada"), Times.Once);
+        loose.Verify(c => c.Hello("Ada"), t => t.Once);
 
         var exception = Assert.Throws<MockException>(() => new Mock<Greeter>(x => x.New("Ada"), MockBehavior.Strict));
         Assert.Equal("Greeter.Hello(\"Ada\") was called on a strict mock, but has no setup.", exception.Message);

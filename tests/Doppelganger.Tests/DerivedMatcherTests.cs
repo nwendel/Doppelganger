@@ -18,10 +18,10 @@ public class DerivedMatcherTests
         bus.Execute(new BusinessCommand());
 
         Assert.Equal(["saved"], executed);
-        mock.Verify(c => c.Execute(Any<LogBusinessEventCommand>(e => e.EventName == "saved")), Times.Once);
-        mock.Verify(c => c.Execute(Any<LogBusinessEventCommand>()), Times.Exactly(2));
-        mock.Verify(c => c.Execute(Any<OtherCommand>()), Times.Once);
-        mock.Verify(c => c.Execute(Any<BusinessCommand?>()), Times.Exactly(4));
+        mock.Verify(c => c.Execute(Any<LogBusinessEventCommand>(e => e.EventName == "saved")), t => t.Once);
+        mock.Verify(c => c.Execute(Any<LogBusinessEventCommand>()), t => t.Exactly(2));
+        mock.Verify(c => c.Execute(Any<OtherCommand>()), t => t.Once);
+        mock.Verify(c => c.Execute(Any<BusinessCommand?>()), t => t.Exactly(4));
     }
 
     [Fact]
@@ -38,7 +38,7 @@ public class DerivedMatcherTests
         Assert.True(bus.Send(new LogBusinessEventCommand("x"), "audit"));
 
         bus.Execute(null);
-        mock.Verify(c => c.Execute(null), Times.Once);
+        mock.Verify(c => c.Execute(null), t => t.Once);
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public class DerivedMatcherTests
         Assert.Equal(5, bus.Query(new CountQuery("orders")));
         Assert.Equal(0, bus.Query(new CountQuery("other")));
         Assert.Equal("name 3", bus.Query(new NameQuery(3)));
-        mock.Verify(c => c.Query(Any<CountQuery>()), Times.Exactly(2));
-        mock.Verify(c => c.Query<int>(Any<IQuery<int>>()), Times.Exactly(2));
+        mock.Verify(c => c.Query(Any<CountQuery>()), t => t.Exactly(2));
+        mock.Verify(c => c.Query<int>(Any<IQuery<int>>()), t => t.Exactly(2));
     }
 }

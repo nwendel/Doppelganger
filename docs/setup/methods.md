@@ -95,6 +95,61 @@ calculator.Setup(b => b
     .Throws<InvalidOperationException>());
 ```
 
+## Counted responses
+
+Give a response a count to answer only that many calls. `Then` responses answer the calls after it, and a response
+without a count answers every call from then on.
+
+```csharp
+// 0 twice, then 3
+calculator.Setup(b => b
+    .Add(1, 2)
+    .Returns(0, t => t.Exactly(2))
+    .ThenReturns(3));
+
+// throws once, returns 3 once, then falls through
+calculator.Setup(b => b
+    .Add(1, 2)
+    .Throws<TimeoutException>(t => t.Once)
+    .ThenReturns(3, t => t.Once));
+```
+
+`Returns`, `ReturnsUsing`, `Throws` and `ThrowsUsing` take a count, and so do their `Then` forms. A count is
+`t => t.Once` or `t => t.Exactly(n)`. `ThenReturns` and the other `Then` responses only follow a counted response.
+
+Once the last counted response is used up, the setup no longer applies. The call falls through to an earlier setup
+that matches, or else to the mock's default: a loose mock returns the default value and a strict mock throws.
+
+```csharp
+calculator.Setup(b => b
+    .Add(1, 2)
+    .Returns(3));
+
+// 0 once, then 3 from the setup above
+calculator.Setup(b => b
+    .Add(1, 2)
+    .Returns(0, t => t.Once));
+```
+
+A `Callback` before the first response runs on every call the setup answers.
+
+On void methods, `Callback`, `Throws` and `ThrowsUsing` take a count, and `Times` counts calls that just run.
+`ThenCallback`, `ThenThrows`, `ThenThrowsUsing` and `ThenTimes` follow a counted step.
+
+```csharp
+// runs once, throws once, runs twice, then falls through
+calculator.Setup(b => b
+    .Clear()
+    .Times(t => t.Once)
+    .ThenThrows<InvalidOperationException>(t => t.Once)
+    .ThenTimes(t => t.Exactly(2)));
+
+// throws twice, then runs
+calculator.Setup(b => b
+    .Clear()
+    .Throws<IOException>(t => t.Exactly(2)));
+```
+
 ## Async methods
 
 Set up `Task<T>` and `ValueTask<T>` methods with the result. `Throws` returns a faulted task.

@@ -17,7 +17,7 @@ public class DynamicParameterTests
 
         Assert.Equal("five", service.Echo(5));
         Assert.Null(service.Echo("a"));
-        store.Verify(c => c.Echo(Any<object>(), 1), Times.Exactly(2));
+        store.Verify(c => c.Echo(Any<object>(), 1), t => t.Exactly(2));
     }
 
     [Fact]
@@ -42,7 +42,7 @@ public class DynamicParameterTests
 
             Assert.Equal("five", service.Describe(5));
             Assert.Null(service.Describe(6));
-            store.Verify(s => s.Describe(Any<object>()), Times.Exactly(2));
+            store.Verify(s => s.Describe(Any<object>()), t => t.Exactly(2));
         }
 
         Assert.Throws<InvalidOperationException>(() => service.Describe(5));
@@ -57,7 +57,7 @@ public class DynamicParameterTests
 
         Assert.Equal("a number", service.Format(5));
         Assert.Null(service.Format("a"));
-        format.Verify(s => s.Format("a"), Times.Once);
+        format.Verify(s => s.Format("a"), t => t.Once);
     }
 
     [Fact]
@@ -72,8 +72,8 @@ public class DynamicParameterTests
         Assert.Equal("two", service.Tagged(shape.Instance, 2));
         Assert.Equal("square 1", service.Tag(new Square(), 1));
         Assert.Equal("tagged square 2", service.Tagged(new Square(), 2));
-        shape.VerifyExtension(e => e.Tag(Any<object>()), Times.Once);
-        shape.VerifyExtension(e => e.Tagged(2), Times.Once);
+        shape.VerifyExtension(e => e.Tag(Any<object>()), t => t.Once);
+        shape.VerifyExtension(e => e.Tagged(2), t => t.Once);
     }
 
     [Fact]
@@ -84,7 +84,7 @@ public class DynamicParameterTests
         var service = new PayloadService(new Mock<PayloadStore>().Instance);
 
         Assert.Equal("five", service.Summarize(5));
-        store.VerifyExtension(e => e.Summarize(Any<object>()), Times.Once);
+        store.VerifyExtension(e => e.Summarize(Any<object>()), t => t.Once);
     }
 
     private sealed class Square : IShape
