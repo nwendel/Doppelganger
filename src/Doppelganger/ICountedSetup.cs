@@ -18,7 +18,7 @@ public interface ICountedSetup<TResult, TFunction, TThrowFunction> : ICompletedS
     /// <summary>
     /// Returns <paramref name="value"/> from the next <paramref name="times"/> matching calls.
     /// </summary>
-    ICountedSetup<TResult, TFunction, TThrowFunction> ThenReturns(TResult value, Func<ISetupTimes, Times> times);
+    ICountedSetup<TResult, TFunction, TThrowFunction> ThenReturns(TResult value, ExactTimes times);
 
     /// <summary>
     /// Returns the result of <paramref name="valueFunction"/>, called with the arguments of every later matching call.
@@ -28,7 +28,7 @@ public interface ICountedSetup<TResult, TFunction, TThrowFunction> : ICompletedS
     /// <summary>
     /// Returns the result of <paramref name="valueFunction"/> for the next <paramref name="times"/> matching calls.
     /// </summary>
-    ICountedSetup<TResult, TFunction, TThrowFunction> ThenReturnsUsing(TFunction valueFunction, Func<ISetupTimes, Times> times);
+    ICountedSetup<TResult, TFunction, TThrowFunction> ThenReturnsUsing(TFunction valueFunction, ExactTimes times);
 
     /// <summary>
     /// Throws <paramref name="exception"/> on every later matching call.
@@ -38,7 +38,7 @@ public interface ICountedSetup<TResult, TFunction, TThrowFunction> : ICompletedS
     /// <summary>
     /// Throws <paramref name="exception"/> on the next <paramref name="times"/> matching calls.
     /// </summary>
-    ICountedSetup<TResult, TFunction, TThrowFunction> ThenThrows(Exception exception, Func<ISetupTimes, Times> times);
+    ICountedSetup<TResult, TFunction, TThrowFunction> ThenThrows(Exception exception, ExactTimes times);
 
     /// <summary>
     /// Throws a new <typeparamref name="TException"/> on every later matching call.
@@ -49,7 +49,7 @@ public interface ICountedSetup<TResult, TFunction, TThrowFunction> : ICompletedS
     /// <summary>
     /// Throws a new <typeparamref name="TException"/> on the next <paramref name="times"/> matching calls.
     /// </summary>
-    ICountedSetup<TResult, TFunction, TThrowFunction> ThenThrows<TException>(Func<ISetupTimes, Times> times)
+    ICountedSetup<TResult, TFunction, TThrowFunction> ThenThrows<TException>(ExactTimes times)
         where TException : Exception, new();
 
     /// <summary>
@@ -67,11 +67,11 @@ public interface ICountedSetup<TResult, TFunction, TThrowFunction> : ICompletedS
     /// Throws the exception <paramref name="exceptionFunction"/> makes from the arguments of the next
     /// <paramref name="times"/> matching calls.
     /// </summary>
-    ICountedSetup<TResult, TFunction, TThrowFunction> ThenThrowsUsing(TThrowFunction exceptionFunction, Func<ISetupTimes, Times> times);
+    ICountedSetup<TResult, TFunction, TThrowFunction> ThenThrowsUsing(TThrowFunction exceptionFunction, ExactTimes times);
 
     /// <summary>
     /// Throws the exception <paramref name="exceptionFunction"/> makes for the next <paramref name="times"/> matching calls.
     /// </summary>
     [OverloadResolutionPriority(1)]
-    ICountedSetup<TResult, TFunction, TThrowFunction> ThenThrowsUsing(Func<Exception> exceptionFunction, Func<ISetupTimes, Times> times);
+    ICountedSetup<TResult, TFunction, TThrowFunction> ThenThrowsUsing(Func<Exception> exceptionFunction, ExactTimes times);
 }

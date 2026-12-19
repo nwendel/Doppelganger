@@ -24,8 +24,8 @@ public class ByReferenceTests
 
         Assert.Equal(125m, service.TryBill(42));
         Assert.Null(service.TryBill(1));
-        repository.Verify(c => c.TryLoad(Any<int>(), out _), t => t.Exactly(2));
-        taxes.Verify(c => c.TryRate("standard", out _), t => t.Once);
+        repository.Verify(c => c.TryLoad(Any<int>(), out _), Times.Exactly(2));
+        taxes.Verify(c => c.TryRate("standard", out _), Times.Once);
     }
 
     [Fact]
@@ -62,8 +62,8 @@ public class ByReferenceTests
 
         Assert.Equal(1042, service.Renumber(42));
         Assert.Equal(500, service.Renumber(500));
-        repository.Verify(c => c.Renumber(ref Ref(42)), t => t.Once);
-        repository.Verify(c => c.Renumber(ref Ref(Any<int>())), t => t.Exactly(2));
+        repository.Verify(c => c.Renumber(ref Ref(42)), Times.Once);
+        repository.Verify(c => c.Renumber(ref Ref(Any<int>())), Times.Exactly(2));
     }
 
     [Fact]
@@ -75,7 +75,7 @@ public class ByReferenceTests
 
         Assert.Equal(90m, service.Discounted(100m));
         Assert.Equal(50m, service.Discounted(50m));
-        repository.Verify(c => c.Discount(in Ref(Any<decimal>())), t => t.Exactly(2));
+        repository.Verify(c => c.Discount(in Ref(Any<decimal>())), Times.Exactly(2));
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public class ByReferenceTests
 
             Assert.Equal(22m, service.TryConvert(2m, "SEK"));
             Assert.Null(service.TryConvert(2m, "NOK"));
-            rates.Verify(s => s.TryRate(Any<string>(), out _), t => t.Exactly(2));
+            rates.Verify(s => s.TryRate(Any<string>(), out _), Times.Exactly(2));
         }
 
         Assert.Throws<InvalidOperationException>(() => service.TryConvert(2m, "SEK"));
@@ -115,7 +115,7 @@ public class ByReferenceTests
         rates.Setup(s => s.Round(ref Ref(Any<decimal>())).Callback((ref decimal amount) => amount = 1m));
 
         Assert.Equal(1m, new PriceService().Rounded(2.346m));
-        rates.Verify(s => s.Round(ref Ref(2.346m)), t => t.Once);
+        rates.Verify(s => s.Round(ref Ref(2.346m)), Times.Once);
     }
 
     [Fact]
@@ -137,7 +137,7 @@ public class ByReferenceTests
 
         Assert.Equal(101m, service.WithFee(100m));
         Assert.Equal(50m, service.WithFee(50m));
-        rates.Verify(s => s.Fee(in Ref(Any<decimal>())), t => t.Exactly(2));
+        rates.Verify(s => s.Fee(in Ref(Any<decimal>())), Times.Exactly(2));
     }
 
     [Fact]
@@ -149,7 +149,7 @@ public class ByReferenceTests
 
         Assert.Equal("dark", service.Setting("theme"));
         Assert.Equal("(none)", service.Setting("font"));
-        settings.Verify(s => s.TryRead("theme", out _), t => t.Once);
+        settings.Verify(s => s.TryRead("theme", out _), Times.Once);
     }
 
     [Fact]
@@ -161,7 +161,7 @@ public class ByReferenceTests
 
         Assert.True(CodeUnderTest.TryParseVersion("latest", out var version));
         Assert.Same(latest, version);
-        versions.Verify(s => s.TryParse("latest", out _), t => t.Once);
+        versions.Verify(s => s.TryParse("latest", out _), Times.Once);
     }
 
     [Fact]
@@ -196,7 +196,7 @@ public class ByReferenceTests
         Assert.Equal("a big one", report.TryDescribe(shape.Instance, "big"));
         Assert.Null(report.TryDescribe(shape.Instance, "small"));
         Assert.Equal("big square", report.TryDescribe(new Square(), "big"));
-        shape.VerifyExtension(e => e.TryDescribe(Any<string>(), out _), t => t.Exactly(2));
+        shape.VerifyExtension(e => e.TryDescribe(Any<string>(), out _), Times.Exactly(2));
     }
 
     [Fact]
@@ -208,7 +208,7 @@ public class ByReferenceTests
 
         Assert.Equal(99, report.Grow(shape.Instance, 2));
         Assert.Equal(8, report.Grow(new Square(), 2));
-        shape.VerifyExtension(e => e.Grow(ref Ref(2d)), t => t.Once);
+        shape.VerifyExtension(e => e.Grow(ref Ref(2d)), Times.Once);
     }
 
     [Fact]
@@ -232,7 +232,7 @@ public class ByReferenceTests
 
         Assert.Equal(0.1m, planner.TryInverse("SEK"));
         Assert.Null(planner.TryInverse("NOK"));
-        rates.VerifyExtension(e => e.TryInverse(Any<string>(), out _), t => t.Exactly(2));
+        rates.VerifyExtension(e => e.TryInverse(Any<string>(), out _), Times.Exactly(2));
     }
 
     [Fact]

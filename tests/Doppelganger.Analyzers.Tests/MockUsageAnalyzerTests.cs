@@ -33,21 +33,21 @@ public class MockUsageAnalyzerTests
     [InlineData("mock.Setup(b => b.Indexer(1).Set(2).Callback((key, value) => { }));")]
     [InlineData("mock.Setup(b => b.Accumulate(ref Ref(5), 1).Returns(true));")]
     [InlineData("mock.Setup(b => b.Indexer(1).Set(Any<int>()));")]
-    [InlineData("mock.Verify(c => c.Indexer(Any<int>()).Set(Any<int>(v => v > 0)), t => t.Once);")]
+    [InlineData("mock.Verify(c => c.Indexer(Any<int>()).Set(Any<int>(v => v > 0)), Times.Once);")]
     [InlineData("mock.Setup(b => b.Indexer(Any<int>()).Callback(i => { }).Returns(1));")]
     [InlineData("mock.Setup(b => b.Name.Set(Any<string>(n => n.Length > 0)).ThrowsUsing(n => new Exception(n)));")]
     [InlineData("mock.Setup(b => b.Add(Any<int>(), 1).Callback((a, b) => { }).ThrowsUsing((a, b) => new Exception()));")]
     [InlineData("mock.Setup(b => b.Clear());")]
-    [InlineData("mock.Verify(c => c.Add(1, Any<int>()), t => t.Once);")]
-    [InlineData("mock.Verify(c => c.Name.Set(\"a\"), t => t.Once);")]
-    [InlineData("mock.Verify(c => c.Name, t => t.Once);")]
+    [InlineData("mock.Verify(c => c.Add(1, Any<int>()), Times.Once);")]
+    [InlineData("mock.Verify(c => c.Name.Set(\"a\"), Times.Once);")]
+    [InlineData("mock.Verify(c => c.Name, Times.Once);")]
     [InlineData("mock.Raise(x => x.Changed += null);")]
     [InlineData("mock.VerifyNoOtherCalls();")]
     [InlineData("http.Setup(r => r.Post(Any<string>(), Any<int>(v => v > 1)).Returns(System.Net.HttpStatusCode.OK));")]
     [InlineData("http.Setup(r => r.Send(Any<System.Net.Http.HttpRequestMessage>()).Returns(System.Net.HttpStatusCode.OK));")]
-    [InlineData("http.Verify(r => r.Get(Any<string>()), t => t.Once);")]
+    [InlineData("http.Verify(r => r.Get(Any<string>()), Times.Once);")]
     [InlineData("var numbers = new Mock<System.Collections.Generic.IEnumerable<int>>(); numbers.SetupExtension(e => e.Contains(Any<int>()).Returns(true));")]
-    [InlineData("var numbers = new Mock<System.Collections.Generic.IEnumerable<int>>(); numbers.VerifyExtension(e => e.Any(Any<Func<int, bool>>()), t => t.Once);")]
+    [InlineData("var numbers = new Mock<System.Collections.Generic.IEnumerable<int>>(); numbers.VerifyExtension(e => e.Any(Any<Func<int, bool>>()), Times.Once);")]
     public async Task Analyze_ValidUsage_ReportsNothing(string body)
         => Assert.Empty(await AnalyzerRunner.RunAsync(body));
 
@@ -55,10 +55,10 @@ public class MockUsageAnalyzerTests
     [InlineData("mock.Setup(b => { b.Clear(); return b.Add(1, 2).Returns(3); });")]
     [InlineData("mock.Setup(b => { return b.Clear(); });")]
     [InlineData("Func<IMockedMembers<ICalculator>, ICompletedSetup> setup = b => b.Clear(); mock.Setup(setup);")]
-    [InlineData("mock.Verify(c => { c.Clear(); return c.Add(1, 2); }, t => t.Once);")]
+    [InlineData("mock.Verify(c => { c.Clear(); return c.Add(1, 2); }, Times.Once);")]
     [InlineData("http.Setup(r => { return r.Get(\"a\").Returns(System.Net.HttpStatusCode.OK); });")]
     [InlineData("var numbers = new Mock<System.Collections.Generic.IEnumerable<int>>(); numbers.SetupExtension(e => { return e.Any().Returns(true); });")]
-    [InlineData("var numbers = new Mock<System.Collections.Generic.IEnumerable<int>>(); numbers.VerifyExtension(e => { return e.Any(); }, t => t.Once);")]
+    [InlineData("var numbers = new Mock<System.Collections.Generic.IEnumerable<int>>(); numbers.VerifyExtension(e => { return e.Any(); }, Times.Once);")]
     public async Task Analyze_LambdaNotAnExpression_ReportsDoppel001(string body)
         => Assert.Equal(["DOPPEL001"], await AnalyzerRunner.RunAsync(body));
 
@@ -69,7 +69,7 @@ public class MockUsageAnalyzerTests
     [InlineData("mock.Setup(b => b.Add(1, \"2\").Returns(3));", "CS1503")]
     [InlineData("mock.Setup(b => b.Add(1, 2).ReturnsUsing((int a) => a));", "CS1593")]
     [InlineData("mock.Setup(b => b.Add(1, 2).Returns(\"3\"));", "CS1503")]
-    [InlineData("mock.Verify(c => c.Add(1, 2).Returns(3), t => t.Once);", "CS0266")]
+    [InlineData("mock.Verify(c => c.Add(1, 2).Returns(3), Times.Once);", "CS0266")]
     [InlineData("mock.Setup(b => b.TryParse(Any<string>(), 5).Returns(true));", "CS1620")]
     [InlineData("mock.Setup(b => b.TryParse(Any<string>(), Any<int>()).Returns(true));", "CS1620")]
     [InlineData("mock.Setup(b => b.TryParse(Any<string>(), ref Ref(5)).Returns(true));", "CS1620")]
@@ -78,7 +78,7 @@ public class MockUsageAnalyzerTests
     [InlineData("mock.Setup(b => b.Add(1, 2).Returns((_, _) => 3));", "CS1660")]
     [InlineData("http.Setup(r => r.Get(\"a\"));", "CS0266")]
     [InlineData("http.Setup(r => r.Post(\"a\").Returns(System.Net.HttpStatusCode.OK));", "CS7036")]
-    [InlineData("http.Verify(r => r.Get(\"a\").Returns(System.Net.HttpStatusCode.OK), t => t.Once);", "CS0266")]
+    [InlineData("http.Verify(r => r.Get(\"a\").Returns(System.Net.HttpStatusCode.OK), Times.Once);", "CS0266")]
     public async Task Analyze_Misuse_DoesNotCompile(string body, string error)
         => Assert.Contains(error, await AnalyzerRunner.CompileErrorsAsync(body));
 
@@ -99,22 +99,22 @@ public class MockUsageAnalyzerTests
     [InlineData("using var file = new System.IO.FileStaticMock(); file.Setup(s => s.ReadAllText(Any<string>()).Returns(\"t\"));")]
     [InlineData("using var file = new System.IO.FileStaticMock(); file.Setup(s => s.WriteAllText(Any<string>(), \"a\").Callback((path, text) => { }));")]
     [InlineData("using var file = new System.IO.FileStaticMock(); file.Setup(s => s.ReadAllTextAsync(Any<string>(), default).ReturnsUsing((path, token) => path));")]
-    [InlineData("using var file = new System.IO.FileStaticMock(); file.Verify(s => s.Delete(System.IO.Path.Combine(\"a\", \"b\")), t => t.Once);")]
+    [InlineData("using var file = new System.IO.FileStaticMock(); file.Verify(s => s.Delete(System.IO.Path.Combine(\"a\", \"b\")), Times.Once);")]
     [InlineData("using var environment = new EnvironmentStaticMock(); environment.Setup(s => s.ExitCode.Set(Any<int>()));")]
     public async Task Analyze_GeneratedStaticClassMocks_ReportNothing(string body)
         => Assert.Empty(await AnalyzerRunner.RunAsync(body));
 
     [Theory]
     [InlineData("using var clock = new StaticMock<DateTime>(); clock.SetupExtension(e => e.InDays(Any<int>()).Returns(default));")]
-    [InlineData("using var clock = new StaticMock<DateTime>(); clock.VerifyExtension(e => e.InDays(1), t => t.Once);")]
+    [InlineData("using var clock = new StaticMock<DateTime>(); clock.VerifyExtension(e => e.InDays(1), Times.Once);")]
     [InlineData("using var file = new System.IO.FileStaticMock(); file.SetupExtension(e => e.Touch(Any<string>()).Callback(path => { }));")]
-    [InlineData("using var file = new System.IO.FileStaticMock(); file.VerifyExtension(e => e.Touch(Any<string>(p => p.Length > 0)), t => t.Once);")]
+    [InlineData("using var file = new System.IO.FileStaticMock(); file.VerifyExtension(e => e.Touch(Any<string>(p => p.Length > 0)), Times.Once);")]
     public async Task Analyze_StaticMockExtensions_ReportNothing(string body)
         => Assert.Empty(await AnalyzerRunner.RunAsync(body, declarations: _staticExtensions));
 
     [Theory]
     [InlineData("using var clock = new StaticMock<DateTime>(); clock.SetupExtension(e => { return e.InDays(1).Returns(default); });", "DOPPEL001")]
-    [InlineData("using var file = new System.IO.FileStaticMock(); file.VerifyExtension(e => { return e.Touch(\"a\"); }, t => t.Once);", "DOPPEL001")]
+    [InlineData("using var file = new System.IO.FileStaticMock(); file.VerifyExtension(e => { return e.Touch(\"a\"); }, Times.Once);", "DOPPEL001")]
     [InlineData("using var clock = new StaticMock<DateTime>(); clock.SetupExtension(e => e.InDays(1).Returns(Any<DateTime>()));", "DOPPEL002")]
     [InlineData("using var file = new System.IO.FileStaticMock(); file.SetupExtension(e => e.Touch(System.IO.Path.Combine(Any<string>(), \"a\")));", "DOPPEL002")]
     public async Task Analyze_StaticMockExtensionsMisused_AreReported(string body, string id)
@@ -136,15 +136,15 @@ public class MockUsageAnalyzerTests
         => Assert.Empty(await AnalyzerRunner.RunAsync(body));
 
     [Theory]
-    [InlineData("using var console = new System.ConsoleStaticMock(); console.Verify(s => s.CancelKeyPress, t => t.Once);")]
-    [InlineData("using var clock = new StaticMock<Clock>(); clock.Verify(s => s.Ticked, t => t.Once);")]
+    [InlineData("using var console = new System.ConsoleStaticMock(); console.Verify(s => s.CancelKeyPress, Times.Once);")]
+    [InlineData("using var clock = new StaticMock<Clock>(); clock.Verify(s => s.Ticked, Times.Once);")]
     [InlineData("using var clock = new StaticMock<Clock>(); clock.Setup(s => s.Ticked.Returns(null));")]
     public async Task Analyze_StaticEventInStaticMockLambda_ReportsDoppel009(string body)
         => Assert.Equal(["DOPPEL009"], await AnalyzerRunner.RunWithErrorsAsync(body, "public class Clock { public static event EventHandler? Ticked; public static DateTime Now => default; }"));
 
     [Theory]
     [InlineData("dynamic a = 1; mock.Setup(b => b.Add(a, 2).Returns(3));")]
-    [InlineData("dynamic a = 1; mock.Verify(c => c.Add(a, 2), t => t.Once);")]
+    [InlineData("dynamic a = 1; mock.Verify(c => c.Add(a, 2), Times.Once);")]
     [InlineData("mock.Setup(b => b.Add(Any<dynamic>(), 2).Returns(3));")]
     public async Task Analyze_DynamicArgumentOfSetupMember_ReportsDoppel010(string body)
     {
@@ -160,7 +160,7 @@ public class MockUsageAnalyzerTests
 
     [Fact]
     public async Task Analyze_StaticPropertyInStaticMockLambda_ReportsNothing()
-        => Assert.Empty(await AnalyzerRunner.RunAsync("using var clock = new StaticMock<Clock>(); clock.Verify(s => s.Now, t => t.Once);", declarations: "public class Clock { public static event EventHandler? Ticked; public static DateTime Now => default; }"));
+        => Assert.Empty(await AnalyzerRunner.RunAsync("using var clock = new StaticMock<Clock>(); clock.Verify(s => s.Now, Times.Once);", declarations: "public class Clock { public static event EventHandler? Ticked; public static DateTime Now => default; }"));
 
     [Fact]
     public async Task Analyze_StaticMockOfAValidTypeArgument_ReportsNothing()
@@ -173,7 +173,7 @@ public class MockUsageAnalyzerTests
     [Theory]
     [InlineData("mock.Setup(b => b.Add(Any<int>(), Any<int>()));")]
     [InlineData("mock.Setup(b => b.Add(Any<int>(), Any<int>()).Returns(\"3\"));")]
-    [InlineData("mock.Verify(c => c.Add(Any<int>(), Any<int>(v => v > 1)).Returns(3), t => t.Once);")]
+    [InlineData("mock.Verify(c => c.Add(Any<int>(), Any<int>(v => v > 1)).Returns(3), Times.Once);")]
     public async Task Analyze_MatchersInSetupThatDoesNotCompile_ReportNothing(string body)
         => Assert.Empty(await AnalyzerRunner.RunWithErrorsAsync(body));
 }

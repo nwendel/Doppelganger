@@ -153,7 +153,7 @@ public class ExtensionMethodTests
                         var shape = new Mock<IShape>();
                         shape.SetupExtension(e => e.Label.Returns("label"));
                         shape.Setup(b => b.Describe(1).Returns("own"));
-                        shape.VerifyExtension(e => e.Scaled(Any<double>()), t => t.Once);
+                        shape.VerifyExtension(e => e.Scaled(Any<double>()), Times.Once);
                     }
                 }
             }
@@ -297,7 +297,7 @@ public class ExtensionMethodTests
             {
                 public static void Run<T>(Mock<ISequence<T>> sequence)
                 {
-                    sequence.VerifyExtension(e => e.IsEmpty(), t => t.Once);
+                    sequence.VerifyExtension(e => e.IsEmpty(), Times.Once);
                 }
             }
             """,

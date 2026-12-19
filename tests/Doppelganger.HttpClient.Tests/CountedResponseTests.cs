@@ -11,7 +11,7 @@ public class CountedResponseTests
         var http = new HttpClientMock();
         http.Setup(r => r
             .Get("users")
-            .Returns(HttpStatusCode.ServiceUnavailable, t => t.Exactly(2))
+            .Returns(HttpStatusCode.ServiceUnavailable, Times.Exactly(2))
             .ThenReturns(HttpStatusCode.OK));
 
         Assert.Equal(
@@ -25,9 +25,9 @@ public class CountedResponseTests
         var http = new HttpClientMock();
         http.Setup(r => r
             .Get(Any<string>())
-            .Throws<HttpRequestException>(t => t.Once)
-            .ThenReturns(HttpStatusCode.OK, new User(1, "Ada"), t => t.Once)
-            .ThenReturnsUsing(url => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(url) }, t => t.Once)
+            .Throws<HttpRequestException>(Times.Once)
+            .ThenReturns(HttpStatusCode.OK, new User(1, "Ada"), Times.Once)
+            .ThenReturnsUsing(url => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(url) }, Times.Once)
             .ThenThrowsUsing((HttpRequestMessage request) => new TimeoutException(request.RequestUri!.ToString())));
 
         await Assert.ThrowsAsync<HttpRequestException>(() => GetStatus(http, "users/1"));
@@ -47,7 +47,7 @@ public class CountedResponseTests
             .Returns(HttpStatusCode.OK));
         http.Setup(r => r
             .Get("users")
-            .Returns(HttpStatusCode.TooManyRequests, t => t.Once));
+            .Returns(HttpStatusCode.TooManyRequests, Times.Once));
 
         Assert.Equal(HttpStatusCode.TooManyRequests, await GetStatus(http, "users"));
         Assert.Equal(HttpStatusCode.OK, await GetStatus(http, "users"));
@@ -60,7 +60,7 @@ public class CountedResponseTests
         var http = new HttpClientMock();
         http.Setup(r => r
             .Get("users")
-            .Returns(HttpStatusCode.OK, t => t.Exactly(2)));
+            .Returns(HttpStatusCode.OK, Times.Exactly(2)));
 
         Assert.Equal(HttpStatusCode.OK, await GetStatus(http, "users"));
         Assert.Equal(HttpStatusCode.OK, await GetStatus(http, "users"));
@@ -73,7 +73,7 @@ public class CountedResponseTests
         var http = new HttpClientMock(MockBehavior.Strict);
         http.Setup(r => r
             .Get("users")
-            .Returns(HttpStatusCode.OK, t => t.Once));
+            .Returns(HttpStatusCode.OK, Times.Once));
 
         Assert.Equal(HttpStatusCode.OK, await GetStatus(http, "users"));
         var exception = await Assert.ThrowsAsync<MockException>(() => GetStatus(http, "users"));
@@ -87,7 +87,7 @@ public class CountedResponseTests
 
         var exception = Assert.Throws<MockException>(() => http.Setup(r => r
             .Get("users")
-            .Returns(HttpStatusCode.OK, t => t.Exactly(0))));
+            .Returns(HttpStatusCode.OK, Times.Exactly(0))));
         Assert.Equal("A setup step is counted once or an exact number of times, at least one, not exactly 0 times.", exception.Message);
     }
 
@@ -99,8 +99,8 @@ public class CountedResponseTests
         http.Setup(r => r
             .Post("users", Any<CreateUser>())
             .Callback((_, _) => calls++)
-            .Returns(HttpStatusCode.Created, t => t.Once)
-            .ThenReturns(HttpStatusCode.Conflict, t => t.Once));
+            .Returns(HttpStatusCode.Created, Times.Once)
+            .ThenReturns(HttpStatusCode.Conflict, Times.Once));
 
         for (var i = 0; i < 3; i++)
         {
@@ -116,7 +116,7 @@ public class CountedResponseTests
         var http = new HttpClientMock();
         http.Setup(r => r
             .Send(Any<HttpRequestMessage>())
-            .ThrowsUsing((HttpRequestMessage request) => new HttpRequestException(request.Method.Method), t => t.Exactly(2))
+            .ThrowsUsing((HttpRequestMessage request) => new HttpRequestException(request.Method.Method), Times.Exactly(2))
             .ThenReturnsUsing((HttpRequestMessage _) => new HttpResponseMessage(HttpStatusCode.Accepted)));
 
         var first = await Assert.ThrowsAsync<HttpRequestException>(() => GetStatus(http, "jobs"));

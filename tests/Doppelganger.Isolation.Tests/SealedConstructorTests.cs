@@ -28,7 +28,7 @@ public class SealedConstructorTests
         Assert.Equal(21.5m, thermostat.Instance.Read());
 
         // Only the test's own call is recorded: no constructor called Read
-        thermostat.Verify(c => c.Read(), t => t.Once);
+        thermostat.Verify(c => c.Read(), Times.Once);
     }
 
     [Fact]

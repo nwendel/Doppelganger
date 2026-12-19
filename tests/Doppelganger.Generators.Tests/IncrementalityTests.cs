@@ -26,11 +26,11 @@ public class IncrementalityTests
                 var shape = new Mock<IShape>();
                 shape.SetupExtension(e => e.Describe().Returns("shape"));
                 var sequence = new Mock<ISequence<int>>();
-                sequence.VerifyExtension(e => e.IsEmpty(), t => t.Once);
+                sequence.VerifyExtension(e => e.IsEmpty(), Times.Once);
                 using var rates = new StaticMock<Rates>();
                 using var file = new FileStaticMock();
                 using var other = new FileStaticMock();
-                file.VerifyExtension(e => e.Root, t => t.Once);
+                file.VerifyExtension(e => e.Root, Times.Once);
                 using var clock = new StaticMock<System.DateTime>();
                 clock.SetupExtension(e => e.Tomorrow.Returns(default));
                 var count = 1;

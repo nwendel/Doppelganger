@@ -410,7 +410,7 @@ Your own classes, non-virtual members included: no new API.
 ```csharp
 var repo = new Mock<InvoiceRepository>(c => c.New(connectionString));
 repo.Setup(b => b.Load(42).Returns(invoice));    // Load is non-virtual
-repo.Verify(c => c.MarkSent(42), t => t.Once);
+repo.Verify(c => c.MarkSent(42), Times.Once);
 ```
 
 ### Static mocking (decided 2026-11-08)
@@ -430,7 +430,7 @@ clock.Setup(s => s.Now.Returns(new DateTime(2026, 11, 7)));
 using var file = new FileStaticMock();                           // System.IO.FileStaticMock
 file.Setup(s => s.ReadAllText(Any<string>()).ReturnsUsing(path => "template"));
 file.Setup(s => s.Delete("a.txt"));                              // void: does nothing
-file.Verify(s => s.ReadAllText("invoice.txt"), t => t.Once);
+file.Verify(s => s.ReadAllText("invoice.txt"), Times.Once);
 ```
 
 Both are source-generated and typed like `Mock<T>`: completion on the statics, a missing `Returns` is a compile error,
@@ -492,7 +492,7 @@ extension members in Doppelganger.Isolation (they need the profiler):
 ```csharp
 var numbers = new Mock<IEnumerable<int>>();
 numbers.SetupExtension(e => e.Any().Returns(true));
-numbers.VerifyExtension(e => e.Any(), t => t.Once);
+numbers.VerifyExtension(e => e.Any(), Times.Once);
 numbers.VerifyNoOtherCalls();          // one method for the mock's own members and its extension calls
 ```
 
@@ -575,7 +575,7 @@ clock.SetupExtension(e => e.Tomorrow.Returns(new DateTime(2026, 1, 2)));
 
 using var file = new FileStaticMock();
 file.SetupExtension(e => e.ReadAllJson(Any<string>()).Returns("{}"));
-file.VerifyExtension(e => e.ReadAllJson("a.json"), t => t.Once);
+file.VerifyExtension(e => e.ReadAllJson("a.json"), Times.Once);
 file.VerifyNoOtherCalls();             // own statics and static extension members together
 ```
 
@@ -705,7 +705,7 @@ public class InvoiceRepository
 var repository = new Mock<InvoiceRepository>(x => x.New(connectionString));
 repository.Setup(b => b.Load(42).Returns(invoice));   // hooked by the profiler
 repository.Setup(b => b.Name.Returns("main"));        // hooked by the profiler
-repository.Verify(c => c.MarkSent(42), t => t.Once);   // overridden by the simulacrum, as today
+repository.Verify(c => c.MarkSent(42), Times.Once);   // overridden by the simulacrum, as today
 ```
 
 Decided:

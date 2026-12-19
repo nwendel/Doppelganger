@@ -13,7 +13,7 @@ public sealed class StaticMockWithoutSetupsInAClassFixtureTests(DefaultClockFixt
         Assert.Equal(default, CodeUnderTest.UtcNow());
 
         // The fixture's mock is shared by the class's tests, so it also counts their calls
-        fixture.Clock.Verify(s => s.UtcNow, t => t.AtLeast(2));
+        fixture.Clock.Verify(s => s.UtcNow, Times.AtLeast(2));
     }
 
     [Fact]

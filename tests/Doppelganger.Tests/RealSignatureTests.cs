@@ -14,7 +14,7 @@ public class RealSignatureTests
         mock.Setup(b => b.GetValue(_validMinutes).Returns(5));
 
         Assert.Equal(5, world.GetValue(_validMinutes));
-        mock.Verify(c => c.GetValue(_validMinutes), t => t.Once);
+        mock.Verify(c => c.GetValue(_validMinutes), Times.Once);
     }
 
     [Fact]
@@ -29,8 +29,8 @@ public class RealSignatureTests
 
         Assert.Equal("staff", world.Save(staff));
         Assert.Equal("user", world.Save(user));
-        mock.Verify(c => c.Save(staff), t => t.Once);
-        mock.Verify(c => c.Save(user), t => t.Once);
+        mock.Verify(c => c.Save(staff), Times.Once);
+        mock.Verify(c => c.Save(user), Times.Once);
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public class RealSignatureTests
         Assert.True(world.Assign(new Journal("daily"), staff));
         Assert.False(world.Assign(new Document("daily"), staff));
         Assert.False(world.Assign(new Journal("daily"), new StaffUser("other")));
-        mock.Verify(c => c.Assign(Any<Journal>(), staff), t => t.Once);
+        mock.Verify(c => c.Assign(Any<Journal>(), staff), Times.Once);
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public class RealSignatureTests
 
         Assert.True(world.Accept(resource));
         Assert.False(world.Accept(new MemoryStream()));
-        mock.Verify(c => c.Accept(resource), t => t.Once);
+        mock.Verify(c => c.Accept(resource), Times.Once);
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public class RealSignatureTests
         Assert.Null(discarded);
         Assert.True(world.TryGet("computed", out var computed));
         Assert.Equal("COMPUTED", computed);
-        mock.Verify(c => c.TryGet(Any<string>(), out _), t => t.Exactly(3));
+        mock.Verify(c => c.TryGet(Any<string>(), out _), Times.Exactly(3));
     }
 
     [Fact]
@@ -148,7 +148,7 @@ public class RealSignatureTests
 
         Assert.Equal(["local", "helper"], calls);
         Assert.Equal(-1, counter);
-        mock.Verify(c => c.Update(ref Ref(Any<int>()), Any<int>()), t => t.Exactly(3));
+        mock.Verify(c => c.Update(ref Ref(Any<int>()), Any<int>()), Times.Exactly(3));
     }
 
     [Fact]

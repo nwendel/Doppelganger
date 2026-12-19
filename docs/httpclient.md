@@ -21,7 +21,7 @@ http.Setup(r => r
 var sut = new UserService(http.Instance);
 await sut.Rename(1, "Ada L");
 
-http.Verify(r => r.Put("users/1", Any<UpdateUser>()), t => t.Once);
+http.Verify(r => r.Put("users/1", Any<UpdateUser>()), Times.Once);
 http.VerifyNoOtherCalls();
 ```
 
@@ -32,7 +32,7 @@ http.VerifyNoOtherCalls();
 | `HttpClientMock(MockBehavior behavior = Loose)` | Creates a mock. |
 | `HttpClient Instance` | The client to pass to the code under test. Its base address is `http://localhost/`. |
 | `void Setup(Func<IMockedRequests, ICompletedSetup> setup)` | Sets up the response to one request. |
-| `void Verify(Func<IMockedRequests, ICall> call, Func<IVerifyTimes, Times> times)` | Checks how many times a request was sent. |
+| `void Verify(Func<IMockedRequests, ICall> call, Times times)` | Checks how many times a request was sent. |
 | `void VerifyNoOtherCalls()` | Checks that every request was matched by an earlier `Verify`. |
 
 A loose mock answers requests without a setup with `404 Not Found`. A strict mock throws a `MockException`.
@@ -65,7 +65,7 @@ such as `Any<CreateUser>(u => ...)` gets the body deserialized to its type. JSON
 | `Throws(Exception exception)`, `Throws<TException>()`, `ThrowsUsing(...)` | Returns a faulted task. |
 | `Callback(...)` | Runs before the response, which must follow. |
 
-The responses also take a count as a last argument, such as `Returns(HttpStatusCode.ServiceUnavailable, t => t.Once)`;
+The responses also take a count as a last argument, such as `Returns(HttpStatusCode.ServiceUnavailable, Times.Once)`;
 see [Counted responses](#counted-responses).
 
 `ReturnsUsing`, `ThrowsUsing` and `Callback` take either the request's parameters or the `HttpRequestMessage`:
@@ -91,18 +91,18 @@ response without a count answers every request from then on.
 // 503 twice, then the user
 http.Setup(r => r
     .Get("users/1")
-    .Returns(HttpStatusCode.ServiceUnavailable, t => t.Exactly(2))
+    .Returns(HttpStatusCode.ServiceUnavailable, Times.Exactly(2))
     .ThenReturns(HttpStatusCode.OK, new User(1, "Ada")));
 
 // fails once, 201 once, then falls through
 http.Setup(r => r
     .Post("users", Any<CreateUser>())
-    .Throws<HttpRequestException>(t => t.Once)
-    .ThenReturns(HttpStatusCode.Created, t => t.Once));
+    .Throws<HttpRequestException>(Times.Once)
+    .ThenReturns(HttpStatusCode.Created, Times.Once));
 ```
 
 `Returns`, `ReturnsUsing`, `Throws` and `ThrowsUsing` take a count, and so do their `Then` forms. A count is
-`t => t.Once` or `t => t.Exactly(n)`. `ThenReturns` and the other `Then` responses only follow a counted response.
+`Times.Once` or `Times.Exactly(n)`. `ThenReturns` and the other `Then` responses only follow a counted response.
 
 Once the last counted response is used up, the setup no longer applies. The request falls through to an earlier setup
 that matches, or else to the mock's default: a loose mock returns `404 Not Found` and a strict mock throws.
@@ -115,7 +115,7 @@ http.Setup(r => r
 // 429 once, then 200 from the setup above
 http.Setup(r => r
     .Get("users")
-    .Returns(HttpStatusCode.TooManyRequests, t => t.Once));
+    .Returns(HttpStatusCode.TooManyRequests, Times.Once));
 ```
 
 A `Callback` before the first response runs on every request the setup answers.

@@ -22,9 +22,9 @@ public class NonVirtualMockTests
         var total = new BillingService(repository.Instance, taxes.Instance).Bill(42);
 
         Assert.Equal(125m, total);
-        repository.Verify(c => c.Load(42), t => t.Once);
-        repository.Verify(c => c.MarkSent(42), t => t.Once);
-        taxes.Verify(c => c.Rate(Any<string>()), t => t.Once);
+        repository.Verify(c => c.Load(42), Times.Once);
+        repository.Verify(c => c.MarkSent(42), Times.Once);
+        taxes.Verify(c => c.Rate(Any<string>()), Times.Once);
         repository.VerifyNoOtherCalls();
     }
 
@@ -57,7 +57,7 @@ public class NonVirtualMockTests
 
         repository.Instance.Name = "invoices";
         Assert.Equal("invoices", repository.Instance.Name);
-        repository.Verify(c => c.Name.Set("invoices"), t => t.Once);
+        repository.Verify(c => c.Name.Set("invoices"), Times.Once);
 
         repository.Setup(b => b.Name.Returns("set up"));
         Assert.Equal("set up: 3 pending", new BillingService(repository.Instance, new Mock<TaxTable>().Instance).Describe());

@@ -19,8 +19,8 @@ public class GenericMethodTests
 
         Assert.True(store.Instance.Save(_template));
         Assert.True(new TemplatePublisher(store.Instance, new Mock<TaxTable>().Instance).Publish("reminder"));
-        store.Verify(c => c.Save(Any<Template>()), t => t.Exactly(2));
-        store.Verify(c => c.Save(Any<CustomTemplate>()), t => t.Once);
+        store.Verify(c => c.Save(Any<Template>()), Times.Exactly(2));
+        store.Verify(c => c.Save(Any<CustomTemplate>()), Times.Once);
     }
 
     [Fact]
@@ -38,7 +38,7 @@ public class GenericMethodTests
         Assert.Equal(0, store.Instance.Count<string>());
         Assert.Same(_template, store.Instance.Load<Template>("invoice"));
         Assert.Same(_custom, store.Instance.Load<CustomTemplate>("invoice"));
-        store.Verify(c => c.Count<string>(), t => t.Once);
+        store.Verify(c => c.Count<string>(), Times.Once);
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public class GenericMethodTests
         Assert.Equal(0.25m, new TemplatePublisher(new Mock<TemplateStore>().Instance, taxes.Instance).Tax(25));
         Assert.Equal(0.12m, taxes.Instance.Lookup("food"));
         Assert.Equal(0m, taxes.Instance.Lookup(25L));
-        taxes.Verify(c => c.Lookup(Any<int>()), t => t.Once);
+        taxes.Verify(c => c.Lookup(Any<int>()), Times.Once);
     }
 
     [Fact]
@@ -99,8 +99,8 @@ public class GenericMethodTests
         Assert.Equal(1.5m, new TemplatePublisher(new Mock<TemplateStore>().Instance, new Mock<TaxTable>().Instance).Rate("1.5"));
         Assert.Equal(3, CodeUnderTest.Parse<int>("abc"));
         Assert.Same(_template, CodeUnderTest.Parse<Template>("invoice"));
-        rates.Verify(s => s.Parse<decimal>("1.5"), t => t.Once);
-        rates.Verify(s => s.Parse<int>(Any<string>()), t => t.Once);
+        rates.Verify(s => s.Parse<decimal>("1.5"), Times.Once);
+        rates.Verify(s => s.Parse<int>(Any<string>()), Times.Once);
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public class GenericMethodTests
 
         Assert.Null(CodeUnderTest.Parse<string>("1.5"));
         Assert.Equal(0d, CodeUnderTest.Parse<double>("1.5"));
-        rates.Verify(s => s.Parse<double>(Any<string>()), t => t.Once);
+        rates.Verify(s => s.Parse<double>(Any<string>()), Times.Once);
     }
 
     [Fact]
@@ -122,8 +122,8 @@ public class GenericMethodTests
 
         Assert.True(new TemplatePublisher(new Mock<TemplateStore>().Instance, new Mock<TaxTable>().Instance).Announce("reminder"));
         Assert.True(CodeUnderTest.Publish(_template));
-        rates.Verify(s => s.Publish(Any<CustomTemplate>()), t => t.Once);
-        rates.Verify(s => s.Publish(Any<Template>()), t => t.Exactly(2));
+        rates.Verify(s => s.Publish(Any<CustomTemplate>()), Times.Once);
+        rates.Verify(s => s.Publish(Any<Template>()), Times.Exactly(2));
         rates.VerifyNoOtherCalls();
     }
 
@@ -137,7 +137,7 @@ public class GenericMethodTests
         Assert.Equal(3, new TemplatePublisher(new Mock<TemplateStore>().Instance, new Mock<TaxTable>().Instance).Retries());
         Assert.Equal("Doppelganger", CodeUnderTest.Read<string>("name"));
         Assert.Null(CodeUnderTest.Read<Template>("name"));
-        settings.Verify(s => s.Read<int>(Any<string>()), t => t.Once);
+        settings.Verify(s => s.Read<int>(Any<string>()), Times.Once);
     }
 
     // Only this test uses Convert, so its instantiations are compiled before the profiler rewrites it

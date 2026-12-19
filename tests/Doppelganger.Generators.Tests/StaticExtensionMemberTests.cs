@@ -149,13 +149,13 @@ public class StaticExtensionMemberTests
                     {
                         using var clock = new StaticMock<DateTime>();
                         clock.SetupExtension(e => e.Tomorrow.Returns(new DateTime(2026, 1, 2)));
-                        clock.VerifyExtension(e => e.StartOfMonth(2026, Any<int>()), t => t.Once);
+                        clock.VerifyExtension(e => e.StartOfMonth(2026, Any<int>()), Times.Once);
                         clock.SetupExtension(e => e.TryStartOfMonth(Any<string>(), out Out(new DateTime(2026, 1, 1))).Returns(true));
 
                         using var settings = new SettingsStaticMock();
                         settings.SetupExtension(e => e.Limit.Set(Any<int>()));
                         settings.SetupExtension(e => e.Reset());
-                        settings.VerifyExtension(e => e.Name("key"), t => t.Once);
+                        settings.VerifyExtension(e => e.Name("key"), Times.Once);
                     }
                 }
             }
@@ -178,7 +178,7 @@ public class StaticExtensionMemberTests
                 public static void Run()
                 {
                     using var clock = new StaticMock<DateTime>();
-                    clock.VerifyExtension(e => e.Tomorrow, t => t.Once);
+                    clock.VerifyExtension(e => e.Tomorrow, Times.Once);
                 }
             }
             """,
@@ -209,7 +209,7 @@ public class StaticExtensionMemberTests
                 public static void Run()
                 {
                     using var settings = new SettingsStaticMock();
-                    settings.VerifyExtension(e => e.Name("key"), t => t.Once);
+                    settings.VerifyExtension(e => e.Name("key"), Times.Once);
                 }
             }
             """,

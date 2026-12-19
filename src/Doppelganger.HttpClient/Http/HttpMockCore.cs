@@ -58,9 +58,9 @@ internal sealed class HttpMockCore(MockBehavior behavior)
         return new HttpResponseMessage(HttpStatusCode.NotFound) { RequestMessage = request };
     }
 
-    public void Verify(IRequestMatcher matcher, Func<IVerifyTimes, Times> expected)
+    public void Verify(IRequestMatcher matcher, Times times)
     {
-        var times = Times.From(expected);
+        ArgumentNullException.ThrowIfNull(times);
         int count;
         lock (_lock)
         {

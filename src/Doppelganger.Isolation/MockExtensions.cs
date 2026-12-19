@@ -29,9 +29,9 @@ public static class MockExtensions
 
         /// <summary>
         /// Verifies that an extension method was called on the mock's instance the expected number of times, such as
-        /// <c>VerifyExtension(e =&gt; e.Contains(Any&lt;int&gt;()), t =&gt; t.Once)</c>.
+        /// <c>VerifyExtension(e =&gt; e.Contains(Any&lt;int&gt;()), Times.Once)</c>.
         /// </summary>
-        public void VerifyExtension(Func<IMockedExtensions<T>, ICall> call, Func<IVerifyTimes, Times> times)
+        public void VerifyExtension(Func<IMockedExtensions<T>, ICall> call, Times times)
         {
             ArgumentNullException.ThrowIfNull(mock);
             ArgumentNullException.ThrowIfNull(call);

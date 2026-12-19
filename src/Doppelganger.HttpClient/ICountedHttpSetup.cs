@@ -21,7 +21,7 @@ public interface ICountedHttpSetup<TFunction, TThrowFunction> : ICompletedSetup
     /// <summary>
     /// Responds to the next <paramref name="times"/> matching requests with <paramref name="statusCode"/> and an empty body.
     /// </summary>
-    ICountedHttpSetup<TFunction, TThrowFunction> ThenReturns(HttpStatusCode statusCode, Func<ISetupTimes, Times> times);
+    ICountedHttpSetup<TFunction, TThrowFunction> ThenReturns(HttpStatusCode statusCode, ExactTimes times);
 
     /// <summary>
     /// Responds to every later matching request with <paramref name="statusCode"/> and <paramref name="content"/> as a
@@ -33,7 +33,7 @@ public interface ICountedHttpSetup<TFunction, TThrowFunction> : ICompletedSetup
     /// Responds to the next <paramref name="times"/> matching requests with <paramref name="statusCode"/> and
     /// <paramref name="content"/> as a JSON body.
     /// </summary>
-    ICountedHttpSetup<TFunction, TThrowFunction> ThenReturns<TContent>(HttpStatusCode statusCode, TContent content, Func<ISetupTimes, Times> times);
+    ICountedHttpSetup<TFunction, TThrowFunction> ThenReturns<TContent>(HttpStatusCode statusCode, TContent content, ExactTimes times);
 
     /// <summary>
     /// Responds with the result of <paramref name="responseFunction"/>, called with the request member's parameters for
@@ -52,13 +52,13 @@ public interface ICountedHttpSetup<TFunction, TThrowFunction> : ICompletedSetup
     /// the next <paramref name="times"/> matching requests.
     /// </summary>
     [OverloadResolutionPriority(1)]
-    ICountedHttpSetup<TFunction, TThrowFunction> ThenReturnsUsing(TFunction responseFunction, Func<ISetupTimes, Times> times);
+    ICountedHttpSetup<TFunction, TThrowFunction> ThenReturnsUsing(TFunction responseFunction, ExactTimes times);
 
     /// <summary>
     /// Responds with the result of <paramref name="responseFunction"/>, called with the next <paramref name="times"/>
     /// matching requests.
     /// </summary>
-    ICountedHttpSetup<TFunction, TThrowFunction> ThenReturnsUsing(Func<HttpRequestMessage, HttpResponseMessage> responseFunction, Func<ISetupTimes, Times> times);
+    ICountedHttpSetup<TFunction, TThrowFunction> ThenReturnsUsing(Func<HttpRequestMessage, HttpResponseMessage> responseFunction, ExactTimes times);
 
     /// <summary>
     /// Throws <paramref name="exception"/> for every later matching request.
@@ -68,7 +68,7 @@ public interface ICountedHttpSetup<TFunction, TThrowFunction> : ICompletedSetup
     /// <summary>
     /// Throws <paramref name="exception"/> for the next <paramref name="times"/> matching requests.
     /// </summary>
-    ICountedHttpSetup<TFunction, TThrowFunction> ThenThrows(Exception exception, Func<ISetupTimes, Times> times);
+    ICountedHttpSetup<TFunction, TThrowFunction> ThenThrows(Exception exception, ExactTimes times);
 
     /// <summary>
     /// Throws a new <typeparamref name="TException"/> for every later matching request.
@@ -79,7 +79,7 @@ public interface ICountedHttpSetup<TFunction, TThrowFunction> : ICompletedSetup
     /// <summary>
     /// Throws a new <typeparamref name="TException"/> for the next <paramref name="times"/> matching requests.
     /// </summary>
-    ICountedHttpSetup<TFunction, TThrowFunction> ThenThrows<TException>(Func<ISetupTimes, Times> times)
+    ICountedHttpSetup<TFunction, TThrowFunction> ThenThrows<TException>(ExactTimes times)
         where TException : Exception, new();
 
     /// <summary>
@@ -105,18 +105,18 @@ public interface ICountedHttpSetup<TFunction, TThrowFunction> : ICompletedSetup
     /// <paramref name="times"/> matching requests.
     /// </summary>
     [OverloadResolutionPriority(1)]
-    ICountedHttpSetup<TFunction, TThrowFunction> ThenThrowsUsing(TThrowFunction exceptionFunction, Func<ISetupTimes, Times> times);
+    ICountedHttpSetup<TFunction, TThrowFunction> ThenThrowsUsing(TThrowFunction exceptionFunction, ExactTimes times);
 
     /// <summary>
     /// Throws the exception <paramref name="exceptionFunction"/> makes from the next <paramref name="times"/> matching
     /// requests.
     /// </summary>
-    ICountedHttpSetup<TFunction, TThrowFunction> ThenThrowsUsing(Func<HttpRequestMessage, Exception> exceptionFunction, Func<ISetupTimes, Times> times);
+    ICountedHttpSetup<TFunction, TThrowFunction> ThenThrowsUsing(Func<HttpRequestMessage, Exception> exceptionFunction, ExactTimes times);
 
     /// <summary>
     /// Throws the exception <paramref name="exceptionFunction"/> makes for the next <paramref name="times"/> matching
     /// requests.
     /// </summary>
     [OverloadResolutionPriority(1)]
-    ICountedHttpSetup<TFunction, TThrowFunction> ThenThrowsUsing(Func<Exception> exceptionFunction, Func<ISetupTimes, Times> times);
+    ICountedHttpSetup<TFunction, TThrowFunction> ThenThrowsUsing(Func<Exception> exceptionFunction, ExactTimes times);
 }

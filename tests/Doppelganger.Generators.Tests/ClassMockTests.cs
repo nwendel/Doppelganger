@@ -44,7 +44,7 @@ public class ClassMockTests
                     var m = new Mock<Asdf>(x => x.New("asdf"), MockBehavior.Strict);
                     var p = new Mock<HasParameterlessCtor>(x => x.New());
                     m.Setup(b => b.VirtualMethod(1).Returns(2));
-                    m.Verify(c => c.VirtualMethod(1), t => t.Once);
+                    m.Verify(c => c.VirtualMethod(1), Times.Once);
                 }
             }
             """);
@@ -364,7 +364,7 @@ public class ClassMockTests
                     repository.Setup(b => b.Count().Returns(3));
                     repository.Setup(b => b.Name.Returns("a"));
                     repository.Setup(b => b.Pending().Returns(4));
-                    repository.Verify(c => c.Load(Arguments.Any<int>()), t => t.Once);
+                    repository.Verify(c => c.Load(Arguments.Any<int>()), Times.Once);
                     new Mock<Clock>().Setup(b => b.Now().Returns(DateTime.MinValue));
                 }
             }

@@ -12,7 +12,7 @@ public class GenericHelperTests
         mock.Setup(b => b.Greet(Any<string>()).ReturnsUsing(name => $"Hello {name}"));
 
         Assert.Equal("Hello Ada", mock.Instance.Greet("Ada"));
-        mock.Verify(c => c.Greet("Ada"), t => t.Once);
+        mock.Verify(c => c.Greet("Ada"), Times.Once);
     }
 
     [SimulacrumGenerator]

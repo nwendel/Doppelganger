@@ -46,9 +46,9 @@ public class PropertyTests
 
         calculator.Name = "a";
 
-        mock.Verify(c => c.Name.Set("a"), t => t.Once);
-        mock.Verify(c => c.Name.Set(Any<string?>()), t => t.Once);
-        Assert.Throws<MockException>(() => mock.Verify(c => c.Name.Set("b"), t => t.Once));
+        mock.Verify(c => c.Name.Set("a"), Times.Once);
+        mock.Verify(c => c.Name.Set(Any<string?>()), Times.Once);
+        Assert.Throws<MockException>(() => mock.Verify(c => c.Name.Set("b"), Times.Once));
     }
 
     [Fact]
@@ -59,9 +59,9 @@ public class PropertyTests
 
         calculator[1] = 5;
 
-        mock.Verify(c => c.Indexer(1).Set(5), t => t.Once);
-        mock.Verify(c => c.Indexer(1).Set(Any<int>()), t => t.Once);
-        mock.Verify(c => c.Indexer(Any<int>()).Set(5), t => t.Once);
-        mock.Verify(c => c.Indexer(2).Set(Any<int>()), t => t.Never);
+        mock.Verify(c => c.Indexer(1).Set(5), Times.Once);
+        mock.Verify(c => c.Indexer(1).Set(Any<int>()), Times.Once);
+        mock.Verify(c => c.Indexer(Any<int>()).Set(5), Times.Once);
+        mock.Verify(c => c.Indexer(2).Set(Any<int>()), Times.Never);
     }
 }

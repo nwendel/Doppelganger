@@ -21,7 +21,7 @@ public class DynamicParameterTests
         var mock = new Mock<IDynamicService>();
         mock.Instance.Echo("a", 1);
 
-        mock.Verify(c => c.Echo(Any<object>(), 1), t => t.Once);
+        mock.Verify(c => c.Echo(Any<object>(), 1), Times.Once);
     }
 
     [Fact]

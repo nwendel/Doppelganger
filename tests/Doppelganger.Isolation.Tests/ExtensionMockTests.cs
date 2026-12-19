@@ -11,7 +11,7 @@ public class ExtensionMockTests
         numbers.SetupExtension(e => e.Any().Returns(true));
 
         Assert.True(CodeUnderTest.Any(numbers.Instance));
-        numbers.VerifyExtension(e => e.Any(), t => t.Once);
+        numbers.VerifyExtension(e => e.Any(), Times.Once);
     }
 
     [Fact]
@@ -24,7 +24,7 @@ public class ExtensionMockTests
 
         Assert.False(CodeUnderTest.Any(empty));
         Assert.True(CodeUnderTest.Any(other));
-        numbers.VerifyExtension(e => e.Any(), t => t.Never);
+        numbers.VerifyExtension(e => e.Any(), Times.Never);
     }
 
     [Fact]
@@ -43,7 +43,7 @@ public class ExtensionMockTests
         Assert.True(three);
         Assert.False(four);
         Assert.Equal(10, CodeUnderTest.ElementAt(numbers.Instance, 1));
-        numbers.VerifyExtension(e => e.Contains(Any<int>()), t => t.Exactly(2));
+        numbers.VerifyExtension(e => e.Contains(Any<int>()), Times.Exactly(2));
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public class ExtensionMockTests
         list.SetupExtension(e => e.Any().Returns(true));
 
         Assert.True(CodeUnderTest.Any<int>(list.Instance));
-        list.VerifyExtension(e => e.Any(), t => t.Once);
+        list.VerifyExtension(e => e.Any(), Times.Once);
     }
 
     [Fact]
@@ -78,8 +78,8 @@ public class ExtensionMockTests
 
         Assert.Equal(3, collection.Instance.Count);
         Assert.Equal(7, CodeUnderTest.Count(sequence));
-        collection.Verify(b => b.Count, t => t.Once);
-        collection.VerifyExtension(e => e.Count(), t => t.Once);
+        collection.Verify(b => b.Count, Times.Once);
+        collection.VerifyExtension(e => e.Count(), Times.Once);
     }
 
     [Fact]
@@ -113,13 +113,13 @@ public class ExtensionMockTests
 
         _ = CodeUnderTest.Any(numbers.Instance);
         _ = CodeUnderTest.Contains(numbers.Instance, 5);
-        numbers.VerifyExtension(e => e.Any(), t => t.Once);
+        numbers.VerifyExtension(e => e.Any(), Times.Once);
 
         var exception = Assert.Throws<MockException>(numbers.VerifyNoOtherCalls);
         Assert.Contains("Enumerable.Contains<int>(5)", exception.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("GetEnumerator", exception.Message, StringComparison.Ordinal);
 
-        numbers.VerifyExtension(e => e.Contains(5), t => t.Once);
+        numbers.VerifyExtension(e => e.Contains(5), Times.Once);
         numbers.VerifyNoOtherCalls();
     }
 
@@ -133,8 +133,8 @@ public class ExtensionMockTests
 
         Assert.Equal(3, sum.Invoke(null, [numbers.Instance]));
 
-        numbers.Verify(b => b.GetEnumerator(), t => t.Once);
-        numbers.VerifyExtension(e => e.Sum(), t => t.Never);
+        numbers.Verify(b => b.GetEnumerator(), Times.Once);
+        numbers.VerifyExtension(e => e.Sum(), Times.Never);
     }
 
     [Fact]
@@ -147,7 +147,7 @@ public class ExtensionMockTests
         var exception = Assert.Throws<MockException>(numbers.VerifyNoOtherCalls);
         Assert.Contains("Sum", exception.Message, StringComparison.Ordinal);
 
-        numbers.VerifyExtension(e => e.Sum(), t => t.Once);
+        numbers.VerifyExtension(e => e.Sum(), Times.Once);
         numbers.VerifyNoOtherCalls();
     }
 
@@ -165,7 +165,7 @@ public class ExtensionMockTests
         Assert.Equal("described", report.Describe(shape.Instance, "big"));
         Assert.Equal("labelled", report.Label(shape.Instance));
         Assert.Equal(200, report.Scaled(shape.Instance, 2));
-        shape.VerifyExtension(e => e.Label, t => t.Once);
+        shape.VerifyExtension(e => e.Label, Times.Once);
 
         // Real extensions run on other shapes; on the mock, an unmatched call gets the default
         var square = new Square();
@@ -184,11 +184,11 @@ public class ExtensionMockTests
 
         Assert.Null(report.Label(shape.Instance));
         Assert.Equal(0, report.Scaled(shape.Instance, 2));
-        shape.VerifyExtension(e => e.Label, t => t.Once);
-        shape.VerifyExtension(e => e.Scaled(2), t => t.Once);
+        shape.VerifyExtension(e => e.Label, Times.Once);
+        shape.VerifyExtension(e => e.Scaled(2), Times.Once);
 
         // The extensions' own code never ran
-        shape.Verify(b => b.Name, t => t.Never);
+        shape.Verify(b => b.Name, Times.Never);
     }
 
     [Fact]

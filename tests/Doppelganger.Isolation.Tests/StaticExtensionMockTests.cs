@@ -25,7 +25,7 @@ public class StaticExtensionMockTests
             file.SetupExtension(e => e.ReadAllJson(Any<string>()).Returns("{}"));
 
             Assert.Equal("{}", planner.Load("settings.json"));
-            file.VerifyExtension(e => e.ReadAllJson(InFolder("settings.json")), t => t.Once);
+            file.VerifyExtension(e => e.ReadAllJson(InFolder("settings.json")), Times.Once);
         }
 
         Assert.Throws<DirectoryNotFoundException>(() => planner.Load("settings.json"));
@@ -41,7 +41,7 @@ public class StaticExtensionMockTests
             clock.SetupExtension(e => e.Tomorrow.Returns(_date));
 
             Assert.Equal(_date, planner.NextRun());
-            clock.VerifyExtension(e => e.Tomorrow, t => t.Once);
+            clock.VerifyExtension(e => e.Tomorrow, Times.Once);
         }
 
         Assert.Equal(DateTime.Today.AddDays(1), planner.NextRun());
@@ -55,7 +55,7 @@ public class StaticExtensionMockTests
 
         Assert.Null(planner.Load("a.json"));
 
-        file.VerifyExtension(e => e.ReadAllJson(InFolder("a.json")), t => t.Once);
+        file.VerifyExtension(e => e.ReadAllJson(InFolder("a.json")), Times.Once);
     }
 
     [Fact]
@@ -80,8 +80,8 @@ public class StaticExtensionMockTests
 
         Assert.Equal(_date, planner.MonthStart(2026, 7));
         Assert.Equal(default, planner.MonthStart(2025, 7));
-        clock.VerifyExtension(e => e.StartOfMonth(Any<int>(), 7), t => t.Exactly(2));
-        clock.VerifyExtension(e => e.StartOfMonth(2025, Any<int>()), t => t.Once);
+        clock.VerifyExtension(e => e.StartOfMonth(Any<int>(), 7), Times.Exactly(2));
+        clock.VerifyExtension(e => e.StartOfMonth(2025, Any<int>()), Times.Once);
     }
 
     [Fact]
@@ -95,8 +95,8 @@ public class StaticExtensionMockTests
 
         // The other overload has no setup, so it returns the default
         Assert.Equal(0m, planner.Inverse("USD", "SEK"));
-        rates.VerifyExtension(e => e.Inverse("USD", "SEK"), t => t.Once);
-        rates.VerifyExtension(e => e.Inverse("SEK"), t => t.Never);
+        rates.VerifyExtension(e => e.Inverse("USD", "SEK"), Times.Once);
+        rates.VerifyExtension(e => e.Inverse("SEK"), Times.Never);
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public class StaticExtensionMockTests
             planner.ChangeFirstDay(DayOfWeek.Saturday);
 
             Assert.Equal(DayOfWeek.Sunday, planner.FirstDay());
-            clock.VerifyExtension(e => e.FirstDay.Set(DayOfWeek.Saturday), t => t.Once);
+            clock.VerifyExtension(e => e.FirstDay.Set(DayOfWeek.Saturday), Times.Once);
         }
 
         // The setter's setup kept the real one from running
@@ -129,7 +129,7 @@ public class StaticExtensionMockTests
         planner.Reset();
 
         Assert.Equal("dark", planner.Theme());
-        settings.VerifyExtension(e => e.Reset(), t => t.Once);
+        settings.VerifyExtension(e => e.Reset(), Times.Once);
     }
 
     [Fact]
@@ -159,12 +159,12 @@ public class StaticExtensionMockTests
         Assert.Contains("ExchangeRates.Rate(\"USD\")", exception.Message, StringComparison.Ordinal);
         Assert.Contains("ExchangeRatesExtensions.Inverse(\"EUR\")", exception.Message, StringComparison.Ordinal);
 
-        rates.Verify(s => s.Log(Any<string>()), t => t.Once);
-        rates.Verify(s => s.Rate("USD"), t => t.Once);
+        rates.Verify(s => s.Log(Any<string>()), Times.Once);
+        rates.Verify(s => s.Rate("USD"), Times.Once);
         exception = Assert.Throws<MockException>(rates.VerifyNoOtherCalls);
         Assert.DoesNotContain("ExchangeRates.Rate", exception.Message, StringComparison.Ordinal);
 
-        rates.VerifyExtension(e => e.Inverse("EUR"), t => t.Once);
+        rates.VerifyExtension(e => e.Inverse("EUR"), Times.Once);
         rates.VerifyNoOtherCalls();
     }
 
@@ -177,7 +177,7 @@ public class StaticExtensionMockTests
 
         planner.ChangeFirstDay(DayOfWeek.Friday);
 
-        var exception = Assert.Throws<MockException>(() => clock.VerifyExtension(e => e.Tomorrow, t => t.Once));
+        var exception = Assert.Throws<MockException>(() => clock.VerifyExtension(e => e.Tomorrow, Times.Once));
         Assert.StartsWith("Expected DateTimeExtensions.Tomorrow to be called exactly once, but it was called 0 times.", exception.Message, StringComparison.Ordinal);
         Assert.Contains("DateTimeExtensions.FirstDay = Friday", exception.Message, StringComparison.Ordinal);
     }
@@ -218,8 +218,8 @@ public class StaticExtensionMockTests
         // Both record; the inner one answers USD, the outer one the rest
         Assert.Equal(3m, planner.Inverse("USD"));
         Assert.Equal(2m, planner.Inverse("EUR"));
-        outer.VerifyExtension(e => e.Inverse(Any<string>()), t => t.Exactly(2));
-        inner.VerifyExtension(e => e.Inverse("EUR"), t => t.Once);
+        outer.VerifyExtension(e => e.Inverse(Any<string>()), Times.Exactly(2));
+        inner.VerifyExtension(e => e.Inverse("EUR"), Times.Once);
     }
 
     [Fact]

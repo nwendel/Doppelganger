@@ -42,7 +42,7 @@ Write the same lambda as the code under test, in `Setup` and `Verify`:
 ```csharp
 something.Setup(b => b.Asdf(x => x.CallIt("hello")));
 something.Setup(b => b.Asdf(x => x.CallIt(Any<string>())));
-something.Verify(c => c.Asdf(x => x.CallIt("hello")), t => t.Once);
+something.Verify(c => c.Asdf(x => x.CallIt("hello")), Times.Once);
 ```
 
 `Asdf` matches when the delegate it receives, run against a throwaway mock of `IFoo`, calls `CallIt("hello")`.

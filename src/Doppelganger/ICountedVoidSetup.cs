@@ -13,7 +13,7 @@ public interface ICountedVoidSetup<TAction, TThrowFunction> : ICompletedSetup
     /// <summary>
     /// Lets the next <paramref name="times"/> matching calls run, doing nothing.
     /// </summary>
-    ICountedVoidSetup<TAction, TThrowFunction> ThenTimes(Func<ISetupTimes, Times> times);
+    ICountedVoidSetup<TAction, TThrowFunction> ThenTimes(ExactTimes times);
 
     /// <summary>
     /// Runs <paramref name="callback"/> with the arguments of every later matching call.
@@ -23,7 +23,7 @@ public interface ICountedVoidSetup<TAction, TThrowFunction> : ICompletedSetup
     /// <summary>
     /// Runs <paramref name="callback"/> with the arguments of the next <paramref name="times"/> matching calls.
     /// </summary>
-    ICountedVoidSetup<TAction, TThrowFunction> ThenCallback(TAction callback, Func<ISetupTimes, Times> times);
+    ICountedVoidSetup<TAction, TThrowFunction> ThenCallback(TAction callback, ExactTimes times);
 
     /// <summary>
     /// Throws <paramref name="exception"/> on every later matching call.
@@ -33,7 +33,7 @@ public interface ICountedVoidSetup<TAction, TThrowFunction> : ICompletedSetup
     /// <summary>
     /// Throws <paramref name="exception"/> on the next <paramref name="times"/> matching calls.
     /// </summary>
-    ICountedVoidSetup<TAction, TThrowFunction> ThenThrows(Exception exception, Func<ISetupTimes, Times> times);
+    ICountedVoidSetup<TAction, TThrowFunction> ThenThrows(Exception exception, ExactTimes times);
 
     /// <summary>
     /// Throws a new <typeparamref name="TException"/> on every later matching call.
@@ -44,7 +44,7 @@ public interface ICountedVoidSetup<TAction, TThrowFunction> : ICompletedSetup
     /// <summary>
     /// Throws a new <typeparamref name="TException"/> on the next <paramref name="times"/> matching calls.
     /// </summary>
-    ICountedVoidSetup<TAction, TThrowFunction> ThenThrows<TException>(Func<ISetupTimes, Times> times)
+    ICountedVoidSetup<TAction, TThrowFunction> ThenThrows<TException>(ExactTimes times)
         where TException : Exception, new();
 
     /// <summary>
@@ -62,11 +62,11 @@ public interface ICountedVoidSetup<TAction, TThrowFunction> : ICompletedSetup
     /// Throws the exception <paramref name="exceptionFunction"/> makes from the arguments of the next
     /// <paramref name="times"/> matching calls.
     /// </summary>
-    ICountedVoidSetup<TAction, TThrowFunction> ThenThrowsUsing(TThrowFunction exceptionFunction, Func<ISetupTimes, Times> times);
+    ICountedVoidSetup<TAction, TThrowFunction> ThenThrowsUsing(TThrowFunction exceptionFunction, ExactTimes times);
 
     /// <summary>
     /// Throws the exception <paramref name="exceptionFunction"/> makes for the next <paramref name="times"/> matching calls.
     /// </summary>
     [OverloadResolutionPriority(1)]
-    ICountedVoidSetup<TAction, TThrowFunction> ThenThrowsUsing(Func<Exception> exceptionFunction, Func<ISetupTimes, Times> times);
+    ICountedVoidSetup<TAction, TThrowFunction> ThenThrowsUsing(Func<Exception> exceptionFunction, ExactTimes times);
 }

@@ -46,14 +46,14 @@ internal abstract class HttpSetup(IRequestMatcher matcher)
 
     public override string ToString() => Matcher.ToString()!;
 
-    protected void AddStep(Func<HttpCall, HttpResponseMessage> response, Func<ISetupTimes, Times>? times)
+    protected void AddStep(Func<HttpCall, HttpResponseMessage> response, ExactTimes? times)
     {
         if (_steps.Count > 0 && _steps[^1].Count is null)
         {
             throw new MockException("A response without a count answers every request, so nothing can follow it.");
         }
 
-        _steps.Add(new Step(response, times is null ? null : Times.Count(times)));
+        _steps.Add(new Step(response, times is null ? null : ExactTimes.Count(times)));
     }
 
     // Count is null for a response that answers every request
@@ -88,83 +88,83 @@ internal sealed class HttpSetup<TFunction, TAction, TThrowFunction>(
 
     public ICompletedSetup Returns(HttpStatusCode statusCode) => Respond(StatusResponse(statusCode), null);
 
-    public ICountedHttpSetup<TFunction, TThrowFunction> Returns(HttpStatusCode statusCode, Func<ISetupTimes, Times> times) => Respond(StatusResponse(statusCode), times);
+    public ICountedHttpSetup<TFunction, TThrowFunction> Returns(HttpStatusCode statusCode, ExactTimes times) => Respond(StatusResponse(statusCode), times);
 
     public ICompletedSetup Returns<TContent>(HttpStatusCode statusCode, TContent content) => Respond(JsonResponse(statusCode, content), null);
 
-    public ICountedHttpSetup<TFunction, TThrowFunction> Returns<TContent>(HttpStatusCode statusCode, TContent content, Func<ISetupTimes, Times> times) => Respond(JsonResponse(statusCode, content), times);
+    public ICountedHttpSetup<TFunction, TThrowFunction> Returns<TContent>(HttpStatusCode statusCode, TContent content, ExactTimes times) => Respond(JsonResponse(statusCode, content), times);
 
     public ICompletedSetup ReturnsUsing(TFunction responseFunction) => Respond(FunctionResponse(responseFunction), null);
 
-    public ICountedHttpSetup<TFunction, TThrowFunction> ReturnsUsing(TFunction responseFunction, Func<ISetupTimes, Times> times) => Respond(FunctionResponse(responseFunction), times);
+    public ICountedHttpSetup<TFunction, TThrowFunction> ReturnsUsing(TFunction responseFunction, ExactTimes times) => Respond(FunctionResponse(responseFunction), times);
 
     public ICompletedSetup ReturnsUsing(Func<HttpRequestMessage, HttpResponseMessage> responseFunction) => Respond(FunctionResponse(responseFunction), null);
 
-    public ICountedHttpSetup<TFunction, TThrowFunction> ReturnsUsing(Func<HttpRequestMessage, HttpResponseMessage> responseFunction, Func<ISetupTimes, Times> times) => Respond(FunctionResponse(responseFunction), times);
+    public ICountedHttpSetup<TFunction, TThrowFunction> ReturnsUsing(Func<HttpRequestMessage, HttpResponseMessage> responseFunction, ExactTimes times) => Respond(FunctionResponse(responseFunction), times);
 
     public ICompletedSetup Throws(Exception exception) => Respond(ExceptionResponse(exception), null);
 
-    public ICountedHttpSetup<TFunction, TThrowFunction> Throws(Exception exception, Func<ISetupTimes, Times> times) => Respond(ExceptionResponse(exception), times);
+    public ICountedHttpSetup<TFunction, TThrowFunction> Throws(Exception exception, ExactTimes times) => Respond(ExceptionResponse(exception), times);
 
     public ICompletedSetup Throws<TException>()
         where TException : Exception, new()
         => Respond(ExceptionResponse<TException>(), null);
 
-    public ICountedHttpSetup<TFunction, TThrowFunction> Throws<TException>(Func<ISetupTimes, Times> times)
+    public ICountedHttpSetup<TFunction, TThrowFunction> Throws<TException>(ExactTimes times)
         where TException : Exception, new()
         => Respond(ExceptionResponse<TException>(), times);
 
     public ICompletedSetup ThrowsUsing(TThrowFunction exceptionFunction) => Respond(ExceptionResponse(exceptionFunction), null);
 
-    public ICountedHttpSetup<TFunction, TThrowFunction> ThrowsUsing(TThrowFunction exceptionFunction, Func<ISetupTimes, Times> times) => Respond(ExceptionResponse(exceptionFunction), times);
+    public ICountedHttpSetup<TFunction, TThrowFunction> ThrowsUsing(TThrowFunction exceptionFunction, ExactTimes times) => Respond(ExceptionResponse(exceptionFunction), times);
 
     public ICompletedSetup ThrowsUsing(Func<HttpRequestMessage, Exception> exceptionFunction) => Respond(ExceptionResponse(exceptionFunction), null);
 
-    public ICountedHttpSetup<TFunction, TThrowFunction> ThrowsUsing(Func<HttpRequestMessage, Exception> exceptionFunction, Func<ISetupTimes, Times> times) => Respond(ExceptionResponse(exceptionFunction), times);
+    public ICountedHttpSetup<TFunction, TThrowFunction> ThrowsUsing(Func<HttpRequestMessage, Exception> exceptionFunction, ExactTimes times) => Respond(ExceptionResponse(exceptionFunction), times);
 
     public ICompletedSetup ThrowsUsing(Func<Exception> exceptionFunction) => Respond(ExceptionResponse(exceptionFunction), null);
 
-    public ICountedHttpSetup<TFunction, TThrowFunction> ThrowsUsing(Func<Exception> exceptionFunction, Func<ISetupTimes, Times> times) => Respond(ExceptionResponse(exceptionFunction), times);
+    public ICountedHttpSetup<TFunction, TThrowFunction> ThrowsUsing(Func<Exception> exceptionFunction, ExactTimes times) => Respond(ExceptionResponse(exceptionFunction), times);
 
     public ICompletedSetup ThenReturns(HttpStatusCode statusCode) => Returns(statusCode);
 
-    public ICountedHttpSetup<TFunction, TThrowFunction> ThenReturns(HttpStatusCode statusCode, Func<ISetupTimes, Times> times) => Returns(statusCode, times);
+    public ICountedHttpSetup<TFunction, TThrowFunction> ThenReturns(HttpStatusCode statusCode, ExactTimes times) => Returns(statusCode, times);
 
     public ICompletedSetup ThenReturns<TContent>(HttpStatusCode statusCode, TContent content) => Returns(statusCode, content);
 
-    public ICountedHttpSetup<TFunction, TThrowFunction> ThenReturns<TContent>(HttpStatusCode statusCode, TContent content, Func<ISetupTimes, Times> times) => Returns(statusCode, content, times);
+    public ICountedHttpSetup<TFunction, TThrowFunction> ThenReturns<TContent>(HttpStatusCode statusCode, TContent content, ExactTimes times) => Returns(statusCode, content, times);
 
     public ICompletedSetup ThenReturnsUsing(TFunction responseFunction) => ReturnsUsing(responseFunction);
 
-    public ICountedHttpSetup<TFunction, TThrowFunction> ThenReturnsUsing(TFunction responseFunction, Func<ISetupTimes, Times> times) => ReturnsUsing(responseFunction, times);
+    public ICountedHttpSetup<TFunction, TThrowFunction> ThenReturnsUsing(TFunction responseFunction, ExactTimes times) => ReturnsUsing(responseFunction, times);
 
     public ICompletedSetup ThenReturnsUsing(Func<HttpRequestMessage, HttpResponseMessage> responseFunction) => ReturnsUsing(responseFunction);
 
-    public ICountedHttpSetup<TFunction, TThrowFunction> ThenReturnsUsing(Func<HttpRequestMessage, HttpResponseMessage> responseFunction, Func<ISetupTimes, Times> times) => ReturnsUsing(responseFunction, times);
+    public ICountedHttpSetup<TFunction, TThrowFunction> ThenReturnsUsing(Func<HttpRequestMessage, HttpResponseMessage> responseFunction, ExactTimes times) => ReturnsUsing(responseFunction, times);
 
     public ICompletedSetup ThenThrows(Exception exception) => Throws(exception);
 
-    public ICountedHttpSetup<TFunction, TThrowFunction> ThenThrows(Exception exception, Func<ISetupTimes, Times> times) => Throws(exception, times);
+    public ICountedHttpSetup<TFunction, TThrowFunction> ThenThrows(Exception exception, ExactTimes times) => Throws(exception, times);
 
     public ICompletedSetup ThenThrows<TException>()
         where TException : Exception, new()
         => Throws<TException>();
 
-    public ICountedHttpSetup<TFunction, TThrowFunction> ThenThrows<TException>(Func<ISetupTimes, Times> times)
+    public ICountedHttpSetup<TFunction, TThrowFunction> ThenThrows<TException>(ExactTimes times)
         where TException : Exception, new()
         => Throws<TException>(times);
 
     public ICompletedSetup ThenThrowsUsing(TThrowFunction exceptionFunction) => ThrowsUsing(exceptionFunction);
 
-    public ICountedHttpSetup<TFunction, TThrowFunction> ThenThrowsUsing(TThrowFunction exceptionFunction, Func<ISetupTimes, Times> times) => ThrowsUsing(exceptionFunction, times);
+    public ICountedHttpSetup<TFunction, TThrowFunction> ThenThrowsUsing(TThrowFunction exceptionFunction, ExactTimes times) => ThrowsUsing(exceptionFunction, times);
 
     public ICompletedSetup ThenThrowsUsing(Func<HttpRequestMessage, Exception> exceptionFunction) => ThrowsUsing(exceptionFunction);
 
-    public ICountedHttpSetup<TFunction, TThrowFunction> ThenThrowsUsing(Func<HttpRequestMessage, Exception> exceptionFunction, Func<ISetupTimes, Times> times) => ThrowsUsing(exceptionFunction, times);
+    public ICountedHttpSetup<TFunction, TThrowFunction> ThenThrowsUsing(Func<HttpRequestMessage, Exception> exceptionFunction, ExactTimes times) => ThrowsUsing(exceptionFunction, times);
 
     public ICompletedSetup ThenThrowsUsing(Func<Exception> exceptionFunction) => ThrowsUsing(exceptionFunction);
 
-    public ICountedHttpSetup<TFunction, TThrowFunction> ThenThrowsUsing(Func<Exception> exceptionFunction, Func<ISetupTimes, Times> times) => ThrowsUsing(exceptionFunction, times);
+    public ICountedHttpSetup<TFunction, TThrowFunction> ThenThrowsUsing(Func<Exception> exceptionFunction, ExactTimes times) => ThrowsUsing(exceptionFunction, times);
 
     private static Func<HttpCall, HttpResponseMessage> StatusResponse(HttpStatusCode statusCode)
         => _ => new HttpResponseMessage(statusCode);
@@ -218,7 +218,7 @@ internal sealed class HttpSetup<TFunction, TAction, TThrowFunction>(
         return call => throw invokeThrowFunction(exceptionFunction, call);
     }
 
-    private HttpSetup<TFunction, TAction, TThrowFunction> Respond(Func<HttpCall, HttpResponseMessage> response, Func<ISetupTimes, Times>? times)
+    private HttpSetup<TFunction, TAction, TThrowFunction> Respond(Func<HttpCall, HttpResponseMessage> response, ExactTimes? times)
     {
         AddStep(response, times);
         return this;

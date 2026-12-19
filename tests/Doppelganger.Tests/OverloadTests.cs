@@ -19,10 +19,10 @@ public class OverloadTests
         Assert.Equal("int?", overloads.Describe((int?)1));
         Assert.Equal("generic", overloads.Describe<long>(1L));
 
-        mock.Verify(c => c.Describe(Any<string>()), t => t.Once);
-        mock.Verify(c => c.Describe(Any<object>()), t => t.Once);
-        mock.Verify(c => c.Describe(Any<int?>()), t => t.Once);
-        mock.Verify(c => c.Describe<long>(Any<long>()), t => t.Once);
+        mock.Verify(c => c.Describe(Any<string>()), Times.Once);
+        mock.Verify(c => c.Describe(Any<object>()), Times.Once);
+        mock.Verify(c => c.Describe(Any<int?>()), Times.Once);
+        mock.Verify(c => c.Describe<long>(Any<long>()), Times.Once);
     }
 
     [Fact]
@@ -37,8 +37,8 @@ public class OverloadTests
         Assert.True(overloads.TryRead(out string? text));
         Assert.Equal(5, number);
         Assert.Equal("five", text);
-        mock.Verify(c => c.TryRead(out int _), t => t.Once);
-        mock.Verify(c => c.TryRead(out string _), t => t.Once);
+        mock.Verify(c => c.TryRead(out int _), Times.Once);
+        mock.Verify(c => c.TryRead(out string _), Times.Once);
     }
 
     [Fact]
@@ -53,8 +53,8 @@ public class OverloadTests
         Assert.False(overloads.TryRead("b"));
         Assert.True(overloads.TryRead(out string? text));
         Assert.Equal("out", text);
-        mock.Verify(c => c.TryRead(Any<string>()), t => t.Exactly(2));
-        mock.Verify(c => c.TryRead(out string _), t => t.Once);
+        mock.Verify(c => c.TryRead(Any<string>()), Times.Exactly(2));
+        mock.Verify(c => c.TryRead(out string _), Times.Once);
     }
 
     [Fact]
@@ -73,10 +73,10 @@ public class OverloadTests
         overloads.Swap(ref big);
         overloads.Swap(6);
         Assert.Equal(-6, big);
-        mock.Verify(c => c.Measure(Any<int>()), t => t.Once);
-        mock.Verify(c => c.Measure(in Ref(Any<int>())), t => t.Once);
-        mock.Verify(c => c.Swap(6), t => t.Once);
-        mock.Verify(c => c.Swap(ref Ref(6)), t => t.Once);
+        mock.Verify(c => c.Measure(Any<int>()), Times.Once);
+        mock.Verify(c => c.Measure(in Ref(Any<int>())), Times.Once);
+        mock.Verify(c => c.Swap(6), Times.Once);
+        mock.Verify(c => c.Swap(ref Ref(6)), Times.Once);
     }
 
     [Fact]
@@ -89,6 +89,6 @@ public class OverloadTests
 
         Assert.Equal("by index", overloads[1]);
         Assert.Equal("by key", overloads["a"]);
-        mock.Verify(c => c.Indexer(Any<string>()), t => t.Once);
+        mock.Verify(c => c.Indexer(Any<string>()), Times.Once);
     }
 }

@@ -21,7 +21,7 @@ public class GenericClassTests
         Assert.Equal(42, CodeUnderTest.Get(cache.Instance, "answer"));
         Assert.Equal(0, cache.Instance.Get("other"));
         Assert.Equal(1, cache.Instance.Count);
-        cache.Verify(c => c.Get("answer"), t => t.Once);
+        cache.Verify(c => c.Get("answer"), Times.Once);
     }
 
     [Fact]
@@ -45,8 +45,8 @@ public class GenericClassTests
 
         Assert.Same(_template, CodeUnderTest.Get(templates.Instance, "invoice"));
         Assert.Equal("Invoice", CodeUnderTest.Get(names.Instance, "invoice"));
-        templates.Verify(c => c.Get(Any<string>()), t => t.Once);
-        names.Verify(c => c.Get(Any<string>()), t => t.Once);
+        templates.Verify(c => c.Get(Any<string>()), Times.Once);
+        names.Verify(c => c.Get(Any<string>()), Times.Once);
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public class GenericClassTests
         Assert.True(cache.Instance.TryGet("reminder", out var found));
         Assert.Same(_custom, found);
         cache.Instance.Put("invoice", _template);
-        cache.Verify(c => c.Put("invoice", _template), t => t.Once);
+        cache.Verify(c => c.Put("invoice", _template), Times.Once);
     }
 
     [Fact]
@@ -81,7 +81,7 @@ public class GenericClassTests
         repository.Setup(r => r.Find(1).Returns(_template));
 
         Assert.Equal("Template invoice", CodeUnderTest.Describe(repository.Instance, 1));
-        repository.Verify(r => r.Find(1), t => t.Once);
+        repository.Verify(r => r.Find(1), Times.Once);
         Assert.Throws<InvalidOperationException>(() => new TemplateRepository("templates").Find(1));
         Assert.Throws<InvalidOperationException>(() => new Repository<Template>("templates").Find(1));
     }
@@ -96,7 +96,7 @@ public class GenericClassTests
         Assert.Equal(42, CodeUnderTest.DefaultNumber());
         Assert.Equal(42, CodeUnderTest.DefaultOf<int>());
         Assert.Equal(1, CodeUnderTest.Create<int>("one"));
-        defaults.Verify(s => s.Value, t => t.Exactly(2));
+        defaults.Verify(s => s.Value, Times.Exactly(2));
     }
 
     [Fact]
@@ -120,8 +120,8 @@ public class GenericClassTests
         Assert.Same(_template, CodeUnderTest.Create<Template>("invoice"));
         Assert.Equal("Invoice", CodeUnderTest.Create<string>("invoice"));
         Assert.Throws<InvalidOperationException>(() => CodeUnderTest.Create<CustomTemplate>("invoice"));
-        templates.Verify(s => s.Create(Any<string>()), t => t.Once);
-        names.Verify(s => s.Create(Any<string>()), t => t.Once);
+        templates.Verify(s => s.Create(Any<string>()), Times.Once);
+        names.Verify(s => s.Create(Any<string>()), Times.Once);
     }
 
     [Fact]
@@ -145,7 +145,7 @@ public class GenericClassTests
 
         Assert.Throws<InvalidOperationException>(() => Defaults<int>.Value);
         Assert.Throws<InvalidOperationException>(() => Defaults<long>.Value);
-        var exception = Assert.Throws<MockException>(() => defaults.Verify(s => s.Value, t => t.Once));
+        var exception = Assert.Throws<MockException>(() => defaults.Verify(s => s.Value, Times.Once));
         Assert.Contains("Defaults<int>.Value was called once from the test itself", exception.Message, StringComparison.Ordinal);
     }
 }

@@ -203,9 +203,9 @@ internal sealed class MockCore(MockBehavior behavior) : ISimulacrumBehavior
         }
     }
 
-    public void Verify(CallMatcher matcher, Func<IVerifyTimes, Times> expected)
+    public void Verify(CallMatcher matcher, Times times)
     {
-        var times = Times.From(expected);
+        ArgumentNullException.ThrowIfNull(times);
         int count;
         lock (_lock)
         {

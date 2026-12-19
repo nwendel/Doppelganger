@@ -4,7 +4,7 @@ namespace Doppelganger;
 
 /// <summary>
 /// The responses of a setup for a member that returns a value; see <see cref="ISetup{TResult, TFunction, TAction, TThrowFunction}"/>.
-/// A response without a count answers every matching call. A counted one, such as <c>Returns(503, t =&gt; t.Exactly(3))</c>,
+/// A response without a count answers every matching call. A counted one, such as <c>Returns(503, Times.Exactly(3))</c>,
 /// answers that many calls and is followed by <c>ThenReturns</c> or <c>ThenThrows</c>; once all its steps are used up, the
 /// setup no longer applies and calls fall through to an earlier setup or the mock's default.
 /// </summary>
@@ -47,33 +47,33 @@ public interface IResponseSetup<TResult, TFunction, TThrowFunction> : ICall
     /// <summary>
     /// Returns <paramref name="value"/> from the next <paramref name="times"/> matching calls.
     /// </summary>
-    ICountedSetup<TResult, TFunction, TThrowFunction> Returns(TResult value, Func<ISetupTimes, Times> times);
+    ICountedSetup<TResult, TFunction, TThrowFunction> Returns(TResult value, ExactTimes times);
 
     /// <summary>
     /// Returns the result of <paramref name="valueFunction"/> for the next <paramref name="times"/> matching calls.
     /// </summary>
-    ICountedSetup<TResult, TFunction, TThrowFunction> ReturnsUsing(TFunction valueFunction, Func<ISetupTimes, Times> times);
+    ICountedSetup<TResult, TFunction, TThrowFunction> ReturnsUsing(TFunction valueFunction, ExactTimes times);
 
     /// <summary>
     /// Throws <paramref name="exception"/> on the next <paramref name="times"/> matching calls.
     /// </summary>
-    ICountedSetup<TResult, TFunction, TThrowFunction> Throws(Exception exception, Func<ISetupTimes, Times> times);
+    ICountedSetup<TResult, TFunction, TThrowFunction> Throws(Exception exception, ExactTimes times);
 
     /// <summary>
     /// Throws a new <typeparamref name="TException"/> on the next <paramref name="times"/> matching calls.
     /// </summary>
-    ICountedSetup<TResult, TFunction, TThrowFunction> Throws<TException>(Func<ISetupTimes, Times> times)
+    ICountedSetup<TResult, TFunction, TThrowFunction> Throws<TException>(ExactTimes times)
         where TException : Exception, new();
 
     /// <summary>
     /// Throws the exception <paramref name="exceptionFunction"/> makes from the arguments of the next
     /// <paramref name="times"/> matching calls.
     /// </summary>
-    ICountedSetup<TResult, TFunction, TThrowFunction> ThrowsUsing(TThrowFunction exceptionFunction, Func<ISetupTimes, Times> times);
+    ICountedSetup<TResult, TFunction, TThrowFunction> ThrowsUsing(TThrowFunction exceptionFunction, ExactTimes times);
 
     /// <summary>
     /// Throws the exception <paramref name="exceptionFunction"/> makes for the next <paramref name="times"/> matching calls.
     /// </summary>
     [OverloadResolutionPriority(1)]
-    ICountedSetup<TResult, TFunction, TThrowFunction> ThrowsUsing(Func<Exception> exceptionFunction, Func<ISetupTimes, Times> times);
+    ICountedSetup<TResult, TFunction, TThrowFunction> ThrowsUsing(Func<Exception> exceptionFunction, ExactTimes times);
 }

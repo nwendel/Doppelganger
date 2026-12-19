@@ -80,7 +80,7 @@ Static events can't be mocked yet:
 
 ```csharp
 // CS1061, and DOPPEL009
-console.Verify(s => s.CancelKeyPress, t => t.Once);
+console.Verify(s => s.CancelKeyPress, Times.Once);
 ```
 
 Setups on the generated mocks are typed like `Mock<T>`'s, so the compiler catches the rest.

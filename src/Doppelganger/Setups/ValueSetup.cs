@@ -37,59 +37,59 @@ internal class ValueSetup<TResult, TFunction, TAction, TThrowFunction>(Func<Call
 
     public ICompletedSetup Returns(TResult value) => AddResponse(ValueResponse(value), null);
 
-    public ICountedSetup<TResult, TFunction, TThrowFunction> Returns(TResult value, Func<ISetupTimes, Times> times) => AddResponse(ValueResponse(value), times);
+    public ICountedSetup<TResult, TFunction, TThrowFunction> Returns(TResult value, ExactTimes times) => AddResponse(ValueResponse(value), times);
 
     public ICompletedSetup ReturnsUsing(TFunction valueFunction) => AddResponse(FunctionResponse(valueFunction), null);
 
-    public ICountedSetup<TResult, TFunction, TThrowFunction> ReturnsUsing(TFunction valueFunction, Func<ISetupTimes, Times> times) => AddResponse(FunctionResponse(valueFunction), times);
+    public ICountedSetup<TResult, TFunction, TThrowFunction> ReturnsUsing(TFunction valueFunction, ExactTimes times) => AddResponse(FunctionResponse(valueFunction), times);
 
     public ICompletedSetup Throws(Exception exception) => AddResponse(ExceptionResponse(exception), null);
 
-    public ICountedSetup<TResult, TFunction, TThrowFunction> Throws(Exception exception, Func<ISetupTimes, Times> times) => AddResponse(ExceptionResponse(exception), times);
+    public ICountedSetup<TResult, TFunction, TThrowFunction> Throws(Exception exception, ExactTimes times) => AddResponse(ExceptionResponse(exception), times);
 
     public ICompletedSetup Throws<TException>()
         where TException : Exception, new()
         => AddResponse(ExceptionResponse<TException>(), null);
 
-    public ICountedSetup<TResult, TFunction, TThrowFunction> Throws<TException>(Func<ISetupTimes, Times> times)
+    public ICountedSetup<TResult, TFunction, TThrowFunction> Throws<TException>(ExactTimes times)
         where TException : Exception, new()
         => AddResponse(ExceptionResponse<TException>(), times);
 
     public ICompletedSetup ThrowsUsing(TThrowFunction exceptionFunction) => AddResponse(ExceptionResponse(exceptionFunction), null);
 
-    public ICountedSetup<TResult, TFunction, TThrowFunction> ThrowsUsing(TThrowFunction exceptionFunction, Func<ISetupTimes, Times> times) => AddResponse(ExceptionResponse(exceptionFunction), times);
+    public ICountedSetup<TResult, TFunction, TThrowFunction> ThrowsUsing(TThrowFunction exceptionFunction, ExactTimes times) => AddResponse(ExceptionResponse(exceptionFunction), times);
 
     public ICompletedSetup ThrowsUsing(Func<Exception> exceptionFunction) => AddResponse(ExceptionResponse(exceptionFunction), null);
 
-    public ICountedSetup<TResult, TFunction, TThrowFunction> ThrowsUsing(Func<Exception> exceptionFunction, Func<ISetupTimes, Times> times) => AddResponse(ExceptionResponse(exceptionFunction), times);
+    public ICountedSetup<TResult, TFunction, TThrowFunction> ThrowsUsing(Func<Exception> exceptionFunction, ExactTimes times) => AddResponse(ExceptionResponse(exceptionFunction), times);
 
     public ICompletedSetup ThenReturns(TResult value) => Returns(value);
 
-    public ICountedSetup<TResult, TFunction, TThrowFunction> ThenReturns(TResult value, Func<ISetupTimes, Times> times) => Returns(value, times);
+    public ICountedSetup<TResult, TFunction, TThrowFunction> ThenReturns(TResult value, ExactTimes times) => Returns(value, times);
 
     public ICompletedSetup ThenReturnsUsing(TFunction valueFunction) => ReturnsUsing(valueFunction);
 
-    public ICountedSetup<TResult, TFunction, TThrowFunction> ThenReturnsUsing(TFunction valueFunction, Func<ISetupTimes, Times> times) => ReturnsUsing(valueFunction, times);
+    public ICountedSetup<TResult, TFunction, TThrowFunction> ThenReturnsUsing(TFunction valueFunction, ExactTimes times) => ReturnsUsing(valueFunction, times);
 
     public ICompletedSetup ThenThrows(Exception exception) => Throws(exception);
 
-    public ICountedSetup<TResult, TFunction, TThrowFunction> ThenThrows(Exception exception, Func<ISetupTimes, Times> times) => Throws(exception, times);
+    public ICountedSetup<TResult, TFunction, TThrowFunction> ThenThrows(Exception exception, ExactTimes times) => Throws(exception, times);
 
     public ICompletedSetup ThenThrows<TException>()
         where TException : Exception, new()
         => Throws<TException>();
 
-    public ICountedSetup<TResult, TFunction, TThrowFunction> ThenThrows<TException>(Func<ISetupTimes, Times> times)
+    public ICountedSetup<TResult, TFunction, TThrowFunction> ThenThrows<TException>(ExactTimes times)
         where TException : Exception, new()
         => Throws<TException>(times);
 
     public ICompletedSetup ThenThrowsUsing(TThrowFunction exceptionFunction) => ThrowsUsing(exceptionFunction);
 
-    public ICountedSetup<TResult, TFunction, TThrowFunction> ThenThrowsUsing(TThrowFunction exceptionFunction, Func<ISetupTimes, Times> times) => ThrowsUsing(exceptionFunction, times);
+    public ICountedSetup<TResult, TFunction, TThrowFunction> ThenThrowsUsing(TThrowFunction exceptionFunction, ExactTimes times) => ThrowsUsing(exceptionFunction, times);
 
     public ICompletedSetup ThenThrowsUsing(Func<Exception> exceptionFunction) => ThrowsUsing(exceptionFunction);
 
-    public ICountedSetup<TResult, TFunction, TThrowFunction> ThenThrowsUsing(Func<Exception> exceptionFunction, Func<ISetupTimes, Times> times) => ThrowsUsing(exceptionFunction, times);
+    public ICountedSetup<TResult, TFunction, TThrowFunction> ThenThrowsUsing(Func<Exception> exceptionFunction, ExactTimes times) => ThrowsUsing(exceptionFunction, times);
 
     // A fixed value must fit the derived result. A function's result isn't known up front, so it only applies to the
     // setup's own types.
@@ -104,7 +104,7 @@ internal class ValueSetup<TResult, TFunction, TAction, TThrowFunction>(Func<Call
         return _fitsResult(result);
     }
 
-    private ValueSetup<TResult, TFunction, TAction, TThrowFunction> AddResponse(Response response, Func<ISetupTimes, Times>? times)
+    private ValueSetup<TResult, TFunction, TAction, TThrowFunction> AddResponse(Response response, ExactTimes? times)
     {
         AddStep(response, times);
         return this;

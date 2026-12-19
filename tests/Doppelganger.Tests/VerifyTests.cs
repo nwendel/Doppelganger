@@ -13,10 +13,10 @@ public class VerifyTests
         calculator.Add(1, 2);
         calculator.Add(1, 3);
 
-        mock.Verify(c => c.Add(1, 2), t => t.Once);
-        mock.Verify(c => c.Add(1, Any<int>()), t => t.Exactly(2));
-        mock.Verify(c => c.Add(2, Any<int>()), t => t.Never);
-        mock.Verify(c => c.Clear(), t => t.AtMost(1));
+        mock.Verify(c => c.Add(1, 2), Times.Once);
+        mock.Verify(c => c.Add(1, Any<int>()), Times.Exactly(2));
+        mock.Verify(c => c.Add(2, Any<int>()), Times.Never);
+        mock.Verify(c => c.Clear(), Times.AtMost(1));
     }
 
     [Fact]
@@ -28,7 +28,7 @@ public class VerifyTests
         calculator.Add(1, 3);
         calculator.Name = "x";
 
-        var exception = Assert.Throws<MockException>(() => mock.Verify(c => c.Add(1, Any<int>(b => b > 5)), t => t.AtLeast(1)));
+        var exception = Assert.Throws<MockException>(() => mock.Verify(c => c.Add(1, Any<int>(b => b > 5)), Times.AtLeast(1)));
         Assert.Equal(
             $"Expected ICalculator.Add(1, Any<int>(b => b > 5)) to be called at least once, but it was called 0 times.{Environment.NewLine}"
             + $"Calls made on the mock:{Environment.NewLine}    ICalculator.Add(1, 3){Environment.NewLine}    ICalculator.Name = \"x\"",
@@ -40,7 +40,7 @@ public class VerifyTests
     {
         var mock = new Mock<ICalculator>();
 
-        var exception = Assert.Throws<MockException>(() => mock.Verify(c => c.Add(Not(0), Any<int>()), t => t.Once));
+        var exception = Assert.Throws<MockException>(() => mock.Verify(c => c.Add(Not(0), Any<int>()), Times.Once));
         Assert.StartsWith("Expected ICalculator.Add(Not(0), Any<int>()) to be called exactly once", exception.Message, StringComparison.Ordinal);
     }
 
@@ -52,7 +52,7 @@ public class VerifyTests
 
         _ = calculator.Name;
 
-        mock.Verify(c => c.Name, t => t.Once);
+        mock.Verify(c => c.Name, Times.Once);
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public class VerifyTests
 
         _ = calculator.AddAsync(1, 2);
 
-        mock.Verify(c => c.AddAsync(1, 2), t => t.Once);
+        mock.Verify(c => c.AddAsync(1, 2), Times.Once);
     }
 
     [Fact]
@@ -76,8 +76,8 @@ public class VerifyTests
         calculator.Add(1, 2);
         calculator.Clear();
 
-        mock.Verify(c => c.Add(1, 2), t => t.Once);
-        mock.Verify(c => c.Clear(), t => t.Once);
+        mock.Verify(c => c.Add(1, 2), Times.Once);
+        mock.Verify(c => c.Clear(), Times.Once);
         mock.VerifyNoOtherCalls();
     }
 
@@ -89,7 +89,7 @@ public class VerifyTests
 
         calculator.Add(1, 2);
         calculator.Clear();
-        mock.Verify(c => c.Add(1, 2), t => t.Once);
+        mock.Verify(c => c.Add(1, 2), Times.Once);
 
         var exception = Assert.Throws<MockException>(mock.VerifyNoOtherCalls);
         Assert.Contains("ICalculator.Clear()", exception.Message, StringComparison.Ordinal);
@@ -101,7 +101,7 @@ public class VerifyTests
     {
         var mock = new Mock<ICalculator>();
         mock.Setup(b => b.Add(1, 2).Returns(3));
-        mock.Verify(c => c.Name.Set("a"), t => t.Never);
+        mock.Verify(c => c.Name.Set("a"), Times.Never);
 
         mock.VerifyNoOtherCalls();
     }

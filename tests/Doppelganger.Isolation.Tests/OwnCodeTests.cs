@@ -17,7 +17,7 @@ public class OwnCodeTests
         Assert.Equal(now, new Timekeeper().Stamp());
         Assert.Equal(default, CodeUnderTest.Today());
 
-        clock.Verify(s => s.UtcNow, t => t.Once);
+        clock.Verify(s => s.UtcNow, Times.Once);
         var exception = Assert.Throws<MockException>(clock.VerifyNoOtherCalls);
         Assert.Contains("DateTime.Today", exception.Message, StringComparison.Ordinal);
     }
@@ -29,7 +29,7 @@ public class OwnCodeTests
 
         Assert.Throws<MockException>(() => new Timekeeper().Stamp());
         Assert.NotEqual(default, new Timekeeper().Offset());
-        clock.Verify(s => s.UtcNow, t => t.Once);
+        clock.Verify(s => s.UtcNow, Times.Once);
     }
 
     [Fact]
@@ -40,8 +40,8 @@ public class OwnCodeTests
 
         Assert.Equal(default, new Timekeeper().Due());
 
-        clock.VerifyExtension(e => e.Tomorrow, t => t.Once);
-        clock.Verify(s => s.Today, t => t.Never);
+        clock.VerifyExtension(e => e.Tomorrow, Times.Once);
+        clock.Verify(s => s.Today, Times.Never);
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public class OwnCodeTests
 
             // File.Exists uses Path inside .NET, which isn't the user's code
             Assert.True(new Timekeeper().Exists(path));
-            paths.Verify(s => s.Combine("a", "b"), t => t.Once);
+            paths.Verify(s => s.Combine("a", "b"), Times.Once);
             paths.VerifyNoOtherCalls();
         }
         finally
@@ -73,7 +73,7 @@ public class OwnCodeTests
 
         Assert.Equal(["/a"], new Timekeeper().Existing(["/a", "/b"]));
 
-        file.Verify(s => s.Exists(Any<string>()), t => t.Exactly(2));
+        file.Verify(s => s.Exists(Any<string>()), Times.Exactly(2));
     }
 
     [Fact]
@@ -84,7 +84,7 @@ public class OwnCodeTests
 
         Assert.Equal([0.5m, 0m], new Timekeeper().Inverses(["USD", "SEK"]));
 
-        rates.VerifyExtension(e => e.Inverse(Any<string>()), t => t.Exactly(2));
+        rates.VerifyExtension(e => e.Inverse(Any<string>()), Times.Exactly(2));
     }
 
     [Fact]
@@ -94,7 +94,7 @@ public class OwnCodeTests
         var utcNow = typeof(DateTime).GetProperty(nameof(DateTime.UtcNow))!;
 
         Assert.NotEqual(default, utcNow.GetValue(null));
-        clock.Verify(s => s.UtcNow, t => t.Never);
+        clock.Verify(s => s.UtcNow, Times.Never);
     }
 
     [Fact]
@@ -113,7 +113,7 @@ public class OwnCodeTests
         shape.SetupExtension(e => e.Inspect().Returns("mocked"));
 
         Assert.Equal("mocked", CodeUnderTest.Inspect(shape.Instance));
-        shape.VerifyExtension(e => e.Inspect(), t => t.Once);
+        shape.VerifyExtension(e => e.Inspect(), Times.Once);
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public class OwnCodeTests
 
         Assert.NotEqual(default, DateTime.UtcNow);
 
-        var exception = Assert.Throws<MockException>(() => clock.Verify(s => s.UtcNow, t => t.Once));
+        var exception = Assert.Throws<MockException>(() => clock.Verify(s => s.UtcNow, Times.Once));
         Assert.Contains("DateTime.UtcNow was called once from the test itself, which isn't intercepted", exception.Message, StringComparison.Ordinal);
     }
 
@@ -134,7 +134,7 @@ public class OwnCodeTests
         using var clock = new StaticMock<DateTime>();
         clock.Setup(s => s.Today.Returns(DateTime.UtcNow.Date));
 
-        var exception = Assert.Throws<MockException>(() => clock.Verify(s => s.UtcNow, t => t.Once));
+        var exception = Assert.Throws<MockException>(() => clock.Verify(s => s.UtcNow, Times.Once));
         Assert.DoesNotContain("from the test itself", exception.Message, StringComparison.Ordinal);
     }
 
@@ -147,7 +147,7 @@ public class OwnCodeTests
 
         Assert.True(numbers.Instance.Any());
 
-        var exception = Assert.Throws<MockException>(() => numbers.VerifyExtension(e => e.Any(), t => t.Once));
+        var exception = Assert.Throws<MockException>(() => numbers.VerifyExtension(e => e.Any(), Times.Once));
         Assert.Contains("Enumerable.Any was called once from the test itself, which isn't intercepted", exception.Message, StringComparison.Ordinal);
     }
 }

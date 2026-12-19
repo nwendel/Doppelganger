@@ -66,7 +66,7 @@ public class MockMembersGeneratorTests
                     using var rates = new StaticMock<Rates>();
                     rates.Setup(s => s.Rate(Any<string>(), "EUR").Returns(2m));
                     rates.Setup(s => s.Currency.Returns("SEK"));
-                    rates.Verify(s => s.Log("a", 1, Any<object>()), t => t.Once);
+                    rates.Verify(s => s.Log("a", 1, Any<object>()), Times.Once);
                     rates.Setup(s => s.TryParse(Any<string>(), out Out(1)).Returns(true));
                     rates.Setup(s => s.ByRef(ref Ref(Any<int>())).Callback((ref int value) => value++));
                     rates.Setup(s => s.Generic<int>().Returns(1));
@@ -126,7 +126,7 @@ public class MockMembersGeneratorTests
                         using var settings = new SettingsStaticMock();
                         settings.Setup(s => s.Load(Any<string>()).ReturnsUsing(key => key + "!"));
                         settings.Setup(s => s.Retries.Returns(3));
-                        settings.Verify(s => s.Log("a", 1, Any<object>()), t => t.Once);
+                        settings.Verify(s => s.Log("a", 1, Any<object>()), Times.Once);
                         settings.Setup(s => s.ByRef(ref Ref(1)));
 
                         using var global = new GlobalSettingsStaticMock();
@@ -230,7 +230,7 @@ public class MockMembersGeneratorTests
                     mock.Setup(b => b.Title.Returns("t"));
                     mock.Setup(b => b.Code.Returns("c"));
                     mock.Setup(b => b.Indexer(0).Returns(1));
-                    mock.Verify(c => c.Load(Arguments.Any<int>()), t => t.Once);
+                    mock.Verify(c => c.Load(Arguments.Any<int>()), Times.Once);
                     _ = new Mock<Repository>(x => x.New(5));
                 }
             }
@@ -383,14 +383,14 @@ public class MockMembersGeneratorTests
                     mock.Setup(b => b.Authenticate(Any<string[]>()).Returns(true));
                     mock.Setup(b => b.Authenticate(new[] { "a", "b" }).Returns(true));
                     mock.Setup(b => b.Log("x"));
-                    mock.Verify(c => c.Sum(Any<IEnumerable<int>>()), t => t.Never);
+                    mock.Verify(c => c.Sum(Any<IEnumerable<int>>()), Times.Never);
                     mock.Setup(b => b.Authenticate().Returns(true));
                     mock.Setup(b => b.Authenticate(null!).Returns(true));
                     mock.Setup(b => b.Authenticate("a").Returns(true));
                     mock.Setup(b => b.Authenticate("a", Any<string>()).Returns(true));
                     mock.Setup(b => b.Log("x", 1, null, Any<object?>()));
                     mock.Setup(b => b.Log("x", new object?[] { 1 }));
-                    mock.Verify(c => c.Sum(1, 2), t => t.Never);
+                    mock.Verify(c => c.Sum(1, 2), Times.Never);
                     mock.Setup(b => b.Delete("form"));
                     mock.Setup(b => b.Delete("form", 2, 3, 4));
                     mock.Setup(b => b.First<int>(1, 2).Returns(1));
@@ -426,7 +426,7 @@ public class MockMembersGeneratorTests
                     mock.Setup(b => b.SaveAsync("x"));
                     mock.Setup(b => b.Log("x"));
                     mock.Setup(b => b.Log("x", level: 4, enabled: false));
-                    mock.Verify(c => c.Get<int>(), t => t.Never);
+                    mock.Verify(c => c.Get<int>(), Times.Never);
                 }
             }
             """));
@@ -544,7 +544,7 @@ public class MockMembersGeneratorTests
                     var mock = new Mock<IScheduledActionRepository>();
                     mock.Setup(b => b.Get(1).Returns(new ScheduledAction()));
                     mock.Setup(b => b.Add(Any<ScheduledAction>()));
-                    mock.Verify(c => c.Find(Any<System.Func<ScheduledAction, bool>>()), t => t.Never);
+                    mock.Verify(c => c.Find(Any<System.Func<ScheduledAction, bool>>()), Times.Never);
 
                     var customers = new Mock<ICustomerRepository>();
                     customers.Setup(b => b.Get("a").Returns(new Customer()));
@@ -554,7 +554,7 @@ public class MockMembersGeneratorTests
 
                     var handlers = new Mock<IHandlers>();
                     handlers.Setup(b => b.Handle(1));
-                    handlers.Verify(c => c.Handle("a"), t => t.Never);
+                    handlers.Verify(c => c.Handle("a"), Times.Never);
                 }
 
                 public static void Open<T, TKey>() where T : class, IEntity<TKey> where TKey : notnull
@@ -767,7 +767,7 @@ public class MockMembersGeneratorTests
                     keyed.Setup(b => b.Add(key, 0, Any<int>()).Returns(1));
                     keyed.Setup(b => b.Pick(key, 0, Any<int>()).Returns(2));
                     keyed.Setup(b => b.Indexer(key, Any<int>()).Returns("a"));
-                    keyed.Verify(c => c.Add(a: 0, b: Any<int>(), key: key), t => t.Once);
+                    keyed.Verify(c => c.Add(a: 0, b: Any<int>(), key: key), Times.Once);
                     pair.Setup(b => b.Store(key, 0, Any<int>()));
                 }
             }
@@ -819,7 +819,7 @@ public class MockMembersGeneratorTests
                     mock.Setup(b => b.Delete("form", Any<int[]>()));
                     mock.Setup(b => b.Convert(Arguments.Any<int>()).Returns(1));
                     mock.Setup(b => b.Indexer(Any<int>()).Returns("a"));
-                    mock.Verify(c => c.Add(formId, Any<int>()), t => t.Once);
+                    mock.Verify(c => c.Add(formId, Any<int>()), Times.Once);
 
                     var strings = new Mock<IStrings>();
                     strings.Setup(b => b.Save(Any<string>(), 0));
@@ -852,7 +852,7 @@ public class MockMembersGeneratorTests
                     var tryResolve = new Mock<TryResolve>();
                     tryResolve.Setup(x => x.Invoke(Any<string>(), out Out(1)).Returns(true));
                     var func = new Mock<Func<int, string>>();
-                    func.Verify(x => x.Invoke(1), t => t.Never);
+                    func.Verify(x => x.Invoke(1), Times.Never);
                 }
             }
             """));

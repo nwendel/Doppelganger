@@ -52,9 +52,9 @@ public sealed class StaticMock<T> : IDisposable
 
     /// <summary>
     /// Verifies that a static was called the expected number of times in this mock's flow, such as
-    /// <c>Verify(s =&gt; s.Now, t =&gt; t.Once)</c>. Setters are verified with <c>s =&gt; s.Name.Set("a")</c>.
+    /// <c>Verify(s =&gt; s.Now, Times.Once)</c>. Setters are verified with <c>s =&gt; s.Name.Set("a")</c>.
     /// </summary>
-    public void Verify(Func<IMockedStatics<T>, ICall> call, Func<IVerifyTimes, Times> times)
+    public void Verify(Func<IMockedStatics<T>, ICall> call, Times times)
     {
         ArgumentNullException.ThrowIfNull(call);
         var members = CreateMembers(nameof(Verify));
@@ -75,9 +75,9 @@ public sealed class StaticMock<T> : IDisposable
 
     /// <summary>
     /// Verifies that a static extension member declared for <typeparamref name="T"/> was called the expected number of
-    /// times in this mock's flow, such as <c>VerifyExtension(e =&gt; e.Tomorrow, t =&gt; t.Once)</c>.
+    /// times in this mock's flow, such as <c>VerifyExtension(e =&gt; e.Tomorrow, Times.Once)</c>.
     /// </summary>
-    public void VerifyExtension(Func<IMockedStaticExtensions<T>, ICall> call, Func<IVerifyTimes, Times> times)
+    public void VerifyExtension(Func<IMockedStaticExtensions<T>, ICall> call, Times times)
     {
         ArgumentNullException.ThrowIfNull(call);
         var extensions = CreateExtensions(nameof(VerifyExtension));

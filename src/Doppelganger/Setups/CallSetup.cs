@@ -32,14 +32,14 @@ internal abstract class CallSetup(Func<CallMatcher> record, object? root, Result
 
     protected virtual bool CanRespondTo(MethodInfo method) => true;
 
-    protected void AddStep(Response response, Func<ISetupTimes, Times>? times = null)
+    protected void AddStep(Response response, ExactTimes? times = null)
     {
         if (_steps.Count > 0 && _steps[^1].Count is null)
         {
             throw new MockException("A response without a count answers every call, so nothing can follow it.");
         }
 
-        _steps.Add(new Step(response, times is null ? null : Times.Count(times)));
+        _steps.Add(new Step(response, times is null ? null : ExactTimes.Count(times)));
     }
 
     // Extension calls on the mock leave out the receiver, as the delegate has the setup member's parameters. What the

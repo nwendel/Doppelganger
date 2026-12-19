@@ -16,7 +16,7 @@ public class StaticMockTests
             clock.Setup(s => s.Now.Returns(_fixedNow));
 
             Assert.Equal(_fixedNow, service.Stamp());
-            clock.Verify(s => s.Now, t => t.Once);
+            clock.Verify(s => s.Now, Times.Once);
         }
 
         Assert.NotEqual(_fixedNow, service.Stamp());
@@ -62,8 +62,8 @@ public class StaticMockTests
 
         Assert.Equal(20m, service.Convert(10m, "USD"));
         Assert.Equal(30m, service.Cross(10m, "SEK", "EUR"));
-        rates.Verify(s => s.Rate(Any<string>()), t => t.Once);
-        rates.Verify(s => s.Rate("SEK", Any<string>()), t => t.Once);
+        rates.Verify(s => s.Rate(Any<string>()), Times.Once);
+        rates.Verify(s => s.Rate("SEK", Any<string>()), Times.Once);
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public class StaticMockTests
         using var rates = new StaticMock<ExchangeRates>();
         rates.Setup(s => s
             .Rate("USD")
-            .Returns(2m, t => t.Once)
+            .Returns(2m, Times.Once)
             .ThenReturns(3m));
 
         Assert.Equal(20m, service.Convert(10m, "USD"));
@@ -92,11 +92,11 @@ public class StaticMockTests
         using var inner = new StaticMock<ExchangeRates>();
         inner.Setup(s => s
             .Rate("USD")
-            .Returns(2m, t => t.Once));
+            .Returns(2m, Times.Once));
 
         Assert.Equal(20m, service.Convert(10m, "USD"));
         Assert.Equal(10m, service.Convert(10m, "USD"));
-        inner.Verify(s => s.Rate("USD"), t => t.Exactly(2));
+        inner.Verify(s => s.Rate("USD"), Times.Exactly(2));
     }
 
     [Fact]
@@ -108,7 +108,7 @@ public class StaticMockTests
 
         service.Convert(42m, "NOK");
 
-        rates.Verify(s => s.Log("Converting 42 to NOK"), t => t.Once);
+        rates.Verify(s => s.Log("Converting 42 to NOK"), Times.Once);
     }
 
     [Fact]
@@ -155,7 +155,7 @@ public class StaticMockTests
             service.Rebase("JPY");
 
             Assert.Equal("5 CHF", service.Describe(5m));
-            rates.Verify(s => s.BaseCurrency.Set("JPY"), t => t.Once);
+            rates.Verify(s => s.BaseCurrency.Set("JPY"), Times.Once);
         }
 
         // The setter's setup kept the real one from running
@@ -203,8 +203,8 @@ public class StaticMockTests
         // Both record; the inner one answers USD, the outer one the rest
         Assert.Equal(3m, service.Convert(1m, "USD"));
         Assert.Equal(2m, service.Convert(1m, "EUR"));
-        outer.Verify(s => s.Rate(Any<string>()), t => t.Exactly(2));
-        inner.Verify(s => s.Rate("EUR"), t => t.Once);
+        outer.Verify(s => s.Rate(Any<string>()), Times.Exactly(2));
+        inner.Verify(s => s.Rate("EUR"), Times.Once);
     }
 
     [Fact]
@@ -215,12 +215,12 @@ public class StaticMockTests
         rates.Setup(s => s.Rate(Any<string>()).Returns(1m));
 
         service.Convert(1m, "USD");
-        rates.Verify(s => s.Rate("USD"), t => t.Once);
+        rates.Verify(s => s.Rate("USD"), Times.Once);
 
         var exception = Assert.Throws<MockException>(rates.VerifyNoOtherCalls);
         Assert.Contains("ExchangeRates.Log(\"Converting 1 to USD\")", exception.Message, StringComparison.Ordinal);
 
-        rates.Verify(s => s.Log(Any<string>()), t => t.Once);
+        rates.Verify(s => s.Log(Any<string>()), Times.Once);
         rates.VerifyNoOtherCalls();
     }
 

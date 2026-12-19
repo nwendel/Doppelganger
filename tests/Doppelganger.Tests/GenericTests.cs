@@ -24,7 +24,7 @@ public class GenericTests
 
         Assert.Equal("one", customers.Get(1));
         Assert.Equal(1, customers.Count());
-        customersMock.Verify(c => c.Get(1), t => t.Once);
+        customersMock.Verify(c => c.Get(1), Times.Once);
     }
 
     [Fact]

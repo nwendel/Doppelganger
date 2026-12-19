@@ -116,6 +116,6 @@ public class ThrowsTests
 
         Assert.Throws<InvalidOperationException>(() => calculator.Add(1, 2));
 
-        mock.Verify(c => c.Add(1, 2), t => t.Once);
+        mock.Verify(c => c.Add(1, 2), Times.Once);
     }
 }

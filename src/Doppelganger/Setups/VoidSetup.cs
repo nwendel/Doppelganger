@@ -12,59 +12,59 @@ internal sealed class VoidSetup<TAction, TThrowFunction>(Func<CallMatcher> recor
 {
     protected override Response DefaultResponse => (invocation, arguments) => invocation.CreateValueReturn(Complete(), arguments);
 
-    public ICountedVoidSetup<TAction, TThrowFunction> Times(Func<ISetupTimes, Times> times) => AddResponse(DefaultResponse, times);
+    public ICountedVoidSetup<TAction, TThrowFunction> Times(ExactTimes times) => AddResponse(DefaultResponse, times);
 
     public ICompletedSetup Callback(TAction callback) => AddResponse(CallbackResponse(callback), null);
 
-    public ICountedVoidSetup<TAction, TThrowFunction> Callback(TAction callback, Func<ISetupTimes, Times> times) => AddResponse(CallbackResponse(callback), times);
+    public ICountedVoidSetup<TAction, TThrowFunction> Callback(TAction callback, ExactTimes times) => AddResponse(CallbackResponse(callback), times);
 
     public ICompletedSetup Throws(Exception exception) => AddResponse(ExceptionResponse(exception), null);
 
-    public ICountedVoidSetup<TAction, TThrowFunction> Throws(Exception exception, Func<ISetupTimes, Times> times) => AddResponse(ExceptionResponse(exception), times);
+    public ICountedVoidSetup<TAction, TThrowFunction> Throws(Exception exception, ExactTimes times) => AddResponse(ExceptionResponse(exception), times);
 
     public ICompletedSetup Throws<TException>()
         where TException : Exception, new()
         => AddResponse(ExceptionResponse<TException>(), null);
 
-    public ICountedVoidSetup<TAction, TThrowFunction> Throws<TException>(Func<ISetupTimes, Times> times)
+    public ICountedVoidSetup<TAction, TThrowFunction> Throws<TException>(ExactTimes times)
         where TException : Exception, new()
         => AddResponse(ExceptionResponse<TException>(), times);
 
     public ICompletedSetup ThrowsUsing(TThrowFunction exceptionFunction) => AddResponse(ExceptionResponse(exceptionFunction), null);
 
-    public ICountedVoidSetup<TAction, TThrowFunction> ThrowsUsing(TThrowFunction exceptionFunction, Func<ISetupTimes, Times> times) => AddResponse(ExceptionResponse(exceptionFunction), times);
+    public ICountedVoidSetup<TAction, TThrowFunction> ThrowsUsing(TThrowFunction exceptionFunction, ExactTimes times) => AddResponse(ExceptionResponse(exceptionFunction), times);
 
     public ICompletedSetup ThrowsUsing(Func<Exception> exceptionFunction) => AddResponse(ExceptionResponse(exceptionFunction), null);
 
-    public ICountedVoidSetup<TAction, TThrowFunction> ThrowsUsing(Func<Exception> exceptionFunction, Func<ISetupTimes, Times> times) => AddResponse(ExceptionResponse(exceptionFunction), times);
+    public ICountedVoidSetup<TAction, TThrowFunction> ThrowsUsing(Func<Exception> exceptionFunction, ExactTimes times) => AddResponse(ExceptionResponse(exceptionFunction), times);
 
-    public ICountedVoidSetup<TAction, TThrowFunction> ThenTimes(Func<ISetupTimes, Times> times) => Times(times);
+    public ICountedVoidSetup<TAction, TThrowFunction> ThenTimes(ExactTimes times) => Times(times);
 
     public ICompletedSetup ThenCallback(TAction callback) => Callback(callback);
 
-    public ICountedVoidSetup<TAction, TThrowFunction> ThenCallback(TAction callback, Func<ISetupTimes, Times> times) => Callback(callback, times);
+    public ICountedVoidSetup<TAction, TThrowFunction> ThenCallback(TAction callback, ExactTimes times) => Callback(callback, times);
 
     public ICompletedSetup ThenThrows(Exception exception) => Throws(exception);
 
-    public ICountedVoidSetup<TAction, TThrowFunction> ThenThrows(Exception exception, Func<ISetupTimes, Times> times) => Throws(exception, times);
+    public ICountedVoidSetup<TAction, TThrowFunction> ThenThrows(Exception exception, ExactTimes times) => Throws(exception, times);
 
     public ICompletedSetup ThenThrows<TException>()
         where TException : Exception, new()
         => Throws<TException>();
 
-    public ICountedVoidSetup<TAction, TThrowFunction> ThenThrows<TException>(Func<ISetupTimes, Times> times)
+    public ICountedVoidSetup<TAction, TThrowFunction> ThenThrows<TException>(ExactTimes times)
         where TException : Exception, new()
         => Throws<TException>(times);
 
     public ICompletedSetup ThenThrowsUsing(TThrowFunction exceptionFunction) => ThrowsUsing(exceptionFunction);
 
-    public ICountedVoidSetup<TAction, TThrowFunction> ThenThrowsUsing(TThrowFunction exceptionFunction, Func<ISetupTimes, Times> times) => ThrowsUsing(exceptionFunction, times);
+    public ICountedVoidSetup<TAction, TThrowFunction> ThenThrowsUsing(TThrowFunction exceptionFunction, ExactTimes times) => ThrowsUsing(exceptionFunction, times);
 
     public ICompletedSetup ThenThrowsUsing(Func<Exception> exceptionFunction) => ThrowsUsing(exceptionFunction);
 
-    public ICountedVoidSetup<TAction, TThrowFunction> ThenThrowsUsing(Func<Exception> exceptionFunction, Func<ISetupTimes, Times> times) => ThrowsUsing(exceptionFunction, times);
+    public ICountedVoidSetup<TAction, TThrowFunction> ThenThrowsUsing(Func<Exception> exceptionFunction, ExactTimes times) => ThrowsUsing(exceptionFunction, times);
 
-    private VoidSetup<TAction, TThrowFunction> AddResponse(Response response, Func<ISetupTimes, Times>? times)
+    private VoidSetup<TAction, TThrowFunction> AddResponse(Response response, ExactTimes? times)
     {
         AddStep(response, times);
         return this;
