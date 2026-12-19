@@ -149,6 +149,33 @@ new Mock<Repository>();
 new Mock<Repository>(x => x.New("Server=."));
 ```
 
+## Intercepting attributes
+
+Simulacra reports these at a method that carries an attribute marked `[SimulacrumGenerator]`, which intercepts every
+method it is put on (see the [Simulacra README](../src/Simulacra/README.md)). Doppelganger doesn't use such attributes
+itself.
+
+All are errors.
+
+| Rule | Description |
+|---|---|
+| `SIMULACRA007` | The attribute class is marked `[SimulacrumGenerator]` but doesn't implement `ISimulacrumBehavior`. |
+| `SIMULACRA008` | Simulacra.Isolation isn't referenced, and its profiler is what rewrites the method. |
+| `SIMULACRA009` | The method can't be intercepted: a local function, a method without a body, a method of a generic type, one with ref returns, ref struct or pointer parameters, or a parameter type the generated code can't name. The message says which. |
+
+```csharp
+// SIMULACRA007: TraceAttribute doesn't implement ISimulacrumBehavior
+[Trace]
+public int Add(int a, int b) => a + b;
+
+// SIMULACRA009: methods of generic types can't be intercepted
+public class Cache<T>
+{
+    [Memoize]
+    public T Load(string key) => ...;
+}
+```
+
 ## Compiler errors
 
 Since the setup members have the mocked type's signatures, the compiler catches the rest:

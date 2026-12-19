@@ -1,13 +1,15 @@
 # Class mocking and non-virtual members (design notes)
 
-Status (updated 2026-12-06): **mostly built.** Plain class mocking (section 1) and the profiler route for
+Status (updated 2026-12-19): **mostly built.** Plain class mocking (section 1) and the profiler route for
 non-overridable members, sealed classes, statics and extension methods (section 3) are in the code; see "Still open"
 at the end for what isn't. The `[Mockable]` interceptor design in section 2 was not built: the profiler replaced it.
 Started 2026-11-03 as discussion notes; the decisions below are kept as the record of why.
 Naming and syntax follow the current code: `new Mock<T>()`, `.Instance`, Simulacra / simulacrum,
 `[SimulacrumGenerator]`, `IMockedMembers<T>`, `using static Doppelganger.Arguments;`.
 
-Today only interfaces and delegates can be mocked; `new Mock<SomeClass>()` is SIMULACRA003.
+Interfaces, delegates and classes can be mocked. A class is subclassed (section 1); with Doppelganger.Isolation its
+non-virtual members and sealed classes can be set up too (section 3). Records are still SIMULACRA003, and so are sealed
+classes without Isolation.
 
 ---
 
@@ -408,7 +410,7 @@ Your own classes, non-virtual members included: no new API.
 ```csharp
 var repo = new Mock<InvoiceRepository>(c => c.New(connectionString));
 repo.Setup(b => b.Load(42).Returns(invoice));    // Load is non-virtual
-repo.Verify(c => c.MarkSent(42), Times.Once);
+repo.Verify(c => c.MarkSent(42), t => t.Once);
 ```
 
 ### Static mocking (decided 2026-11-08)
@@ -428,7 +430,7 @@ clock.Setup(s => s.Now.Returns(new DateTime(2026, 11, 7)));
 using var file = new FileStaticMock();                           // System.IO.FileStaticMock
 file.Setup(s => s.ReadAllText(Any<string>()).ReturnsUsing(path => "template"));
 file.Setup(s => s.Delete("a.txt"));                              // void: does nothing
-file.Verify(s => s.ReadAllText("invoice.txt"), Times.Once);
+file.Verify(s => s.ReadAllText("invoice.txt"), t => t.Once);
 ```
 
 Both are source-generated and typed like `Mock<T>`: completion on the statics, a missing `Returns` is a compile error,
@@ -490,7 +492,7 @@ extension members in Doppelganger.Isolation (they need the profiler):
 ```csharp
 var numbers = new Mock<IEnumerable<int>>();
 numbers.SetupExtension(e => e.Any().Returns(true));
-numbers.VerifyExtension(e => e.Any(), Times.Once);
+numbers.VerifyExtension(e => e.Any(), t => t.Once);
 numbers.VerifyNoOtherCalls();          // one method for the mock's own members and its extension calls
 ```
 
@@ -573,7 +575,7 @@ clock.SetupExtension(e => e.Tomorrow.Returns(new DateTime(2026, 1, 2)));
 
 using var file = new FileStaticMock();
 file.SetupExtension(e => e.ReadAllJson(Any<string>()).Returns("{}"));
-file.VerifyExtension(e => e.ReadAllJson("a.json"), Times.Once);
+file.VerifyExtension(e => e.ReadAllJson("a.json"), t => t.Once);
 file.VerifyNoOtherCalls();             // own statics and static extension members together
 ```
 
@@ -703,7 +705,7 @@ public class InvoiceRepository
 var repository = new Mock<InvoiceRepository>(x => x.New(connectionString));
 repository.Setup(b => b.Load(42).Returns(invoice));   // hooked by the profiler
 repository.Setup(b => b.Name.Returns("main"));        // hooked by the profiler
-repository.Verify(c => c.MarkSent(42), Times.Once);   // overridden by the simulacrum, as today
+repository.Verify(c => c.MarkSent(42), t => t.Once);   // overridden by the simulacrum, as today
 ```
 
 Decided:
@@ -803,11 +805,9 @@ The code layout is the same in both, so the split was only a packaging change.
 1. **`Equals`, `GetHashCode` and `ToString` setups.** No syntax yet: `IMockedMembers<T>` already has instance members
    with those names, which win over generated extension members. They keep the real implementation until then.
 2. **Protected members.** Excluded today; awaiting Niklas's decision (see "Member rules" above).
-3. **Missing-package hint.** Setting up a non-virtual member without `Doppelganger.Isolation` gives a bare CS1061, with
-   no hint that the package would make it work.
-4. **Constructor interception (`NextInstance`-style mocking of `new`).** A spike works, with one test, but there is no
+3. **Constructor interception (`NextInstance`-style mocking of `new`).** A spike works, with one test, but there is no
    public API.
-5. **Generic static classes under Isolation.** Members of generic classes, members inherited from generic bases and
+4. **Generic static classes under Isolation.** Members of generic classes, members inherited from generic bases and
    `StaticMock` of a constructed generic type work: the prologue passes the type's type arguments, as it does a generic
    method's, and a mock only answers its own instantiation. A generic static class (`static class Holder<T>`) still
    gets no generated mock class, and mocks created in generic code (`Mock<Repo<T>>`, `StaticMock<Defaults<T>>`) get no

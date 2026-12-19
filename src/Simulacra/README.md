@@ -27,3 +27,5 @@ public class Weather
     public Forecast GetForecast(string city) => ...;
 }
 ```
+
+The generator reports an attribute that isn't a behavior (SIMULACRA007), a missing Simulacra.Isolation reference (SIMULACRA008) and a method that can't be intercepted (SIMULACRA009). See [Diagnostics](https://github.com/nwendel/Doppelganger/blob/main/docs/diagnostics.md#intercepting-attributes).
