@@ -133,16 +133,16 @@ calculator.Setup(b => b
 
 A `Callback` before the first response runs on every call the setup answers.
 
-On void methods, `Callback`, `Throws` and `ThrowsUsing` take a count, and `Times` counts calls that just run.
-`ThenCallback`, `ThenThrows`, `ThenThrowsUsing` and `ThenTimes` follow a counted step.
+On void methods, `Callback`, `Throws` and `ThrowsUsing` take a count, and `Repeat` counts calls that just run.
+`ThenCallback`, `ThenThrows`, `ThenThrowsUsing` and `ThenRepeat` follow a counted step.
 
 ```csharp
 // runs once, throws once, runs twice, then falls through
 calculator.Setup(b => b
     .Clear()
-    .Times(Times.Once)
+    .Repeat(Times.Once)
     .ThenThrows<InvalidOperationException>(Times.Once)
-    .ThenTimes(Times.Exactly(2)));
+    .ThenRepeat(Times.Exactly(2)));
 
 // throws twice, then runs
 calculator.Setup(b => b

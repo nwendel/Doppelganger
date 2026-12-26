@@ -13,7 +13,7 @@ public interface ICountedVoidSetup<TAction, TThrowFunction> : ICompletedSetup
     /// <summary>
     /// Lets the next <paramref name="times"/> matching calls run, doing nothing.
     /// </summary>
-    ICountedVoidSetup<TAction, TThrowFunction> ThenTimes(ExactTimes times);
+    ICountedVoidSetup<TAction, TThrowFunction> ThenRepeat(ExactTimes times);
 
     /// <summary>
     /// Runs <paramref name="callback"/> with the arguments of every later matching call.

@@ -45,7 +45,7 @@ public interface IVoidSetup<TAction, TThrowFunction> : ICall, ICompletedSetup
     /// <summary>
     /// Lets the next <paramref name="times"/> matching calls run, doing nothing.
     /// </summary>
-    ICountedVoidSetup<TAction, TThrowFunction> Times(ExactTimes times);
+    ICountedVoidSetup<TAction, TThrowFunction> Repeat(ExactTimes times);
 
     /// <summary>
     /// Runs <paramref name="callback"/> with the arguments of the next <paramref name="times"/> matching calls.

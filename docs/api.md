@@ -134,13 +134,13 @@ The setup of a member that returns `void`, `Task` or `ValueTask`, or of a setter
 | `Throws<TException>()` | Throws a new `TException` every call. |
 | `ThrowsUsing(TThrowFunction function)` | Throws what `function` creates from the call's arguments. |
 | `ThrowsUsing(Func<Exception> function)` | Throws what `function` creates. |
-| `Times(ExactTimes times)` | Lets the next `times` calls run. |
+| `Repeat(ExactTimes times)` | Lets the next `times` calls run. |
 
 On async members, all `Throws` methods return a faulted task.
 
 `Callback`, `Throws` and `ThrowsUsing` also take a count as a last argument, such as `Throws<IOException>(Times.Once)`.
-Counted steps and `Times` return an `ICountedVoidSetup`, which has `ThenCallback`, `ThenThrows`, `ThenThrowsUsing` and
-`ThenTimes`.
+Counted steps and `Repeat` return an `ICountedVoidSetup`, which has `ThenCallback`, `ThenThrows`, `ThenThrowsUsing` and
+`ThenRepeat`.
 
 ## IPropertySetup&lt;TValue&gt;
 

@@ -12,7 +12,7 @@ internal sealed class VoidSetup<TAction, TThrowFunction>(Func<CallMatcher> recor
 {
     protected override Response DefaultResponse => (invocation, arguments) => invocation.CreateValueReturn(Complete(), arguments);
 
-    public ICountedVoidSetup<TAction, TThrowFunction> Times(ExactTimes times) => AddResponse(DefaultResponse, times);
+    public ICountedVoidSetup<TAction, TThrowFunction> Repeat(ExactTimes times) => AddResponse(DefaultResponse, times);
 
     public ICompletedSetup Callback(TAction callback) => AddResponse(CallbackResponse(callback), null);
 
@@ -38,7 +38,7 @@ internal sealed class VoidSetup<TAction, TThrowFunction>(Func<CallMatcher> recor
 
     public ICountedVoidSetup<TAction, TThrowFunction> ThrowsUsing(Func<Exception> exceptionFunction, ExactTimes times) => AddResponse(ExceptionResponse(exceptionFunction), times);
 
-    public ICountedVoidSetup<TAction, TThrowFunction> ThenTimes(ExactTimes times) => Times(times);
+    public ICountedVoidSetup<TAction, TThrowFunction> ThenRepeat(ExactTimes times) => Repeat(times);
 
     public ICompletedSetup ThenCallback(TAction callback) => Callback(callback);
 

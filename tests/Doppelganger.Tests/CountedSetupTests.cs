@@ -139,15 +139,15 @@ public class CountedSetupTests
     }
 
     [Fact]
-    public void Times_VoidChain_AnswersInOrder()
+    public void Repeat_VoidChain_AnswersInOrder()
     {
         var mock = new Mock<ICalculator>(MockBehavior.Strict);
         var calculator = mock.Instance;
         mock.Setup(b => b
             .Clear()
-            .Times(Times.Once)
+            .Repeat(Times.Once)
             .ThenThrows<InvalidOperationException>(Times.Once)
-            .ThenTimes(Times.Exactly(2)));
+            .ThenRepeat(Times.Exactly(2)));
 
         calculator.Clear();
         Assert.Throws<InvalidOperationException>(calculator.Clear);
@@ -189,7 +189,7 @@ public class CountedSetupTests
     }
 
     [Fact]
-    public void Throws_CountedSetter_ThenTimesAllowsTheRest()
+    public void Throws_CountedSetter_ThenRepeatAllowsTheRest()
     {
         var mock = new Mock<ICalculator>(MockBehavior.Strict);
         var calculator = mock.Instance;
@@ -197,7 +197,7 @@ public class CountedSetupTests
             .Name
             .Set("a")
             .Throws<InvalidOperationException>(Times.Once)
-            .ThenTimes(Times.Once));
+            .ThenRepeat(Times.Once));
 
         Assert.Throws<InvalidOperationException>(() => calculator.Name = "a");
         calculator.Name = "a";
@@ -212,7 +212,7 @@ public class CountedSetupTests
         mock.Setup(b => b
             .SaveAsync()
             .ThrowsUsing(() => new TimeoutException(), Times.Once)
-            .ThenTimes(Times.Once));
+            .ThenRepeat(Times.Once));
 
         await Assert.ThrowsAsync<TimeoutException>(calculator.SaveAsync);
         await calculator.SaveAsync();
