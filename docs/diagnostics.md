@@ -173,6 +173,10 @@ public int Add(int a, int b) => a + b;
 public int Sum(Span<int> values) => ...;
 ```
 
+At run time, the assembly's module initializer throws an `IsolationException` when the profiler can't intercept such a
+method, rather than let it run without its attributes. The message names the method and its attributes, then the reason,
+one of those under [Troubleshooting](isolation.md#troubleshooting).
+
 ## Compiler errors
 
 Since the setup members have the mocked type's signatures, the compiler catches the rest:

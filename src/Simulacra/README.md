@@ -28,4 +28,6 @@ public class Weather
 }
 ```
 
+Without the profiler the method would run without its attributes, so the assembly fails to run instead: its module initializer throws an IsolationException that names the method, its attributes and why the profiler can't intercept, such as the startup hook not running.
+
 The generator reports an attribute that isn't a behavior (SIMULACRA007), a missing Simulacra.Isolation reference (SIMULACRA008) and a method that can't be intercepted (SIMULACRA009). See [Diagnostics](https://github.com/nwendel/Doppelganger/blob/main/docs/diagnostics.md#intercepting-attributes).

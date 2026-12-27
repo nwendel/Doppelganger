@@ -147,8 +147,9 @@ public static class SimulacrumHooks
     /// <summary>
     /// Called by generated code in a module initializer, for a method that carries attributes marked
     /// <see cref="SimulacrumGeneratorAttribute"/>: makes its calls, from then on, run through its instances of
-    /// <paramref name="attributeTypes"/>, in that order, then the method itself. Without the profiler the calls run the
-    /// method unchanged, and <see cref="Interception.Failure"/> says why.
+    /// <paramref name="attributeTypes"/>, in that order, then the method itself. Throws an
+    /// <see cref="IsolationException"/> naming the method and its attributes when the profiler can't intercept, such as
+    /// when it isn't loaded, rather than leave the method running without them.
     /// </summary>
     public static void Intercept(MethodInfo method, Type[] attributeTypes)
     {

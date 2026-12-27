@@ -20,8 +20,9 @@ internal sealed class InterceptedMethod : ISimulacrum
 
     public IList<ISimulacrumBehavior> Behaviors => _pipeline.Behaviors;
 
-    // Called from a generated module initializer, before any of the method's calls run. Without the profiler the calls
-    // run the method unchanged; Interception.Failure says why.
+    // Called from a generated module initializer, before any of the method's calls run. Throws when the profiler can't
+    // intercept, as the method would otherwise run without its attributes, unnoticed; the module's code then fails to
+    // run at all.
     public static void Intercept(MethodInfo method, Type[] attributeTypes)
     {
         var behaviors = attributeTypes.SelectMany(t => method.GetCustomAttributes(t, inherit: false)).Cast<ISimulacrumBehavior>();
@@ -32,10 +33,15 @@ internal sealed class InterceptedMethod : ISimulacrum
             Interception.Intercept(method, intercepted.Handle);
 #pragma warning restore CA2000
         }
-        catch (IsolationException)
+        catch (IsolationException exception)
         {
+            var attributes = string.Join(", ", attributeTypes.Select(static t => $"[{GetAttributeName(t)}]"));
+            throw new IsolationException($"{method.DeclaringType}.{method.Name} has {attributes}, but its calls can't be intercepted: {exception.Message}", exception);
         }
     }
+
+    private static string GetAttributeName(Type type)
+        => type.Name.EndsWith("Attribute", StringComparison.Ordinal) ? type.Name[..^"Attribute".Length] : type.Name;
 
     private object? Handle(MethodInfo called, object? instance, object?[] arguments, Func<object?[], object?> next)
     {
