@@ -21,7 +21,8 @@ public static class Interception
     /// Runs <paramref name="handler"/> for calls of <paramref name="method"/>, on any instance, until the returned handle
     /// is disposed. A generic method is given as its definition, and the handler gets the instantiation that was called. A
     /// member of a generic type is given as the member of one instantiation, such as <c>Cache&lt;int&gt;.Get</c>, and only
-    /// calls of that instantiation are handled.
+    /// calls of that instantiation are handled, or as the member of the type's definition, and calls of every
+    /// instantiation are.
     /// </summary>
     public static IDisposable Intercept(MethodInfo method, InterceptionHandler handler, InterceptionOptions? options = null)
     {

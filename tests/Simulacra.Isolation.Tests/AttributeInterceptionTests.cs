@@ -38,6 +38,51 @@ public class AttributeInterceptionTests
     }
 
     [Fact]
+    public void StaticMethodOfGenericType_EachInstantiation_IsIntercepted()
+    {
+        Assert.Equal("Int32 1", MemoizedCache<int>.Load(1));
+        Assert.Equal("Int32 1", MemoizedCache<int>.Load(1));
+        Assert.Equal("String 1", MemoizedCache<string>.Load(1));
+        Assert.Equal("String 1", MemoizedCache<string>.Load(1));
+        Assert.Equal("Uri 1", MemoizedCache<Uri>.Load(1));
+
+        Assert.Equal(1, MemoizedCache<int>.Loads);
+        Assert.Equal(1, MemoizedCache<string>.Loads);
+        Assert.Equal(1, MemoizedCache<Uri>.Loads);
+    }
+
+    [Fact]
+    public void InstanceMethodOfGenericType_CalledTwice_RunsItsBodyOnce()
+    {
+        var cache = new MemoizedCache<string>();
+
+        Assert.Equal("a", cache.Get("a"));
+        Assert.Equal("a", cache.Get("a"));
+        Assert.Equal("b", cache.Get("b"));
+
+        Assert.Equal(2, cache.Gets);
+    }
+
+    [Fact]
+    public void GenericMethodOfGenericType_EachInstantiation_IsIntercepted()
+    {
+        Assert.Equal(new KeyValuePair<long, string>(1, "a"), MemoizedCache<long>.Pair(1L, "a"));
+        Assert.Equal(new KeyValuePair<long, string>(1, "a"), MemoizedCache<long>.Pair(1L, "a"));
+        Assert.Equal(new KeyValuePair<long, int>(1, 2), MemoizedCache<long>.Pair(1L, 2));
+
+        Assert.Equal(2, MemoizedCache<long>.Pairs);
+    }
+
+    [Fact]
+    public void MethodOfTypeNestedInGenericType_CalledTwice_RunsItsBodyOnce()
+    {
+        Assert.Equal([1, 2], MemoizedCache<short>.Entry.Read([1, 2]));
+        Assert.Equal([1, 2], MemoizedCache<short>.Entry.Read([1, 2]));
+
+        Assert.Equal(1, MemoizedCache<short>.Entry.Reads);
+    }
+
+    [Fact]
     public async Task AsyncMethod_CalledTwice_ReturnsTheSameTask()
     {
         Assert.Equal(30, await Memoized.LoadAsync(3));

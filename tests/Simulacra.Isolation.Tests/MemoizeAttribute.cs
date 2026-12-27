@@ -16,7 +16,7 @@ public sealed class MemoizeAttribute : Attribute, ISimulacrumBehavior
         ArgumentNullException.ThrowIfNull(invocation);
         ArgumentNullException.ThrowIfNull(next);
 
-        var key = (invocation.Instance, $"{invocation.Method}({string.Join(", ", invocation.Arguments)})");
+        var key = (invocation.Instance, $"{invocation.Method.DeclaringType}.{invocation.Method}({string.Join(", ", invocation.Arguments)})");
         return _results.GetOrAdd(key, _ => next(invocation));
     }
 }

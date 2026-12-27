@@ -40,8 +40,9 @@ internal sealed class InterceptedMethod : ISimulacrum
     private object? Handle(MethodInfo called, object? instance, object?[] arguments, Func<object?[], object?> next)
     {
         // The invocation keeps the values the call was made with: the hook assigns ref and out arguments from what is
-        // left in arguments
-        var invocation = new MethodInvocation(this, instance, called, _hasOutputs ? (object?[])arguments.Clone() : arguments, (_, original) => next(original));
+        // left in arguments. For a static method the hooks pass a first argument that is a reference as the instance,
+        // for extension methods; it has none.
+        var invocation = new MethodInvocation(this, called.IsStatic ? null : instance, called, _hasOutputs ? (object?[])arguments.Clone() : arguments, (_, original) => next(original));
         var result = _pipeline.Execute(invocation);
         if (_hasOutputs)
         {

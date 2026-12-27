@@ -161,19 +161,16 @@ All are errors.
 |---|---|
 | `SIMULACRA007` | The attribute class is marked `[SimulacrumGenerator]` but doesn't implement `ISimulacrumBehavior`. |
 | `SIMULACRA008` | Simulacra.Isolation isn't referenced, and its profiler is what rewrites the method. |
-| `SIMULACRA009` | The method can't be intercepted: a local function, a method without a body, a method of a generic type, one with ref returns, ref struct or pointer parameters, or a parameter type the generated code can't name. The message says which. |
+| `SIMULACRA009` | The method can't be intercepted: a local function, a method without a body, one with ref returns, ref struct or pointer parameters, or a parameter type the generated code can't name. The message says which. |
 
 ```csharp
 // SIMULACRA007: TraceAttribute doesn't implement ISimulacrumBehavior
 [Trace]
 public int Add(int a, int b) => a + b;
 
-// SIMULACRA009: methods of generic types can't be intercepted
-public class Cache<T>
-{
-    [Memoize]
-    public T Load(string key) => ...;
-}
+// SIMULACRA009: ref structs can't be intercepted
+[Memoize]
+public int Sum(Span<int> values) => ...;
 ```
 
 ## Compiler errors

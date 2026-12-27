@@ -67,11 +67,12 @@ public sealed class InterceptedMethodsGenerator : IIncrementalGenerator
             return new InterceptedMethodModel(string.Empty, string.Empty, 0, string.Empty, default, diagnostics.ToEquatableArray());
         }
 
+        var declaringType = GetTypeExpression(method.ContainingType, compilation);
         return new InterceptedMethodModel(
-            GetTypeExpression(method.ContainingType, compilation),
+            declaringType,
             method.MetadataName,
             method.TypeParameters.Length,
-            string.Join(", ", method.Parameters.Select(static p => SimulacrumEmitter.GetRuntimeType(p.Type) + (p.RefKind == RefKind.None ? string.Empty : ".MakeByRefType()"))),
+            string.Join(", ", method.Parameters.Select(p => GetRuntimeType(p.Type, declaringType) + (p.RefKind == RefKind.None ? string.Empty : ".MakeByRefType()"))),
             attributes.Select(static a => SimulacrumEmitter.GetTypeOf(a.AttributeClass!)).Distinct().ToEquatableArray(),
             default);
     }
@@ -134,7 +135,7 @@ public sealed class InterceptedMethodsGenerator : IIncrementalGenerator
         return false;
     }
 
-    // The profiler rewrites a method's body, shared by all instantiations of a generic type, and boxes its arguments
+    // The profiler boxes a method's arguments
     private static string? GetUnsupportedReason(IMethodSymbol method, Compilation compilation)
     {
         if (method.MethodKind != MethodKind.Ordinary)
@@ -145,14 +146,6 @@ public sealed class InterceptedMethodsGenerator : IIncrementalGenerator
         if (method.IsAbstract || method.IsExtern || method.IsPartialDefinition || method.ContainingType.TypeKind == TypeKind.Interface)
         {
             return "it has no body to rewrite";
-        }
-
-        for (var type = method.ContainingType; type is not null; type = type.ContainingType)
-        {
-            if (type.IsGenericType)
-            {
-                return "methods of generic types can't be";
-            }
         }
 
         if (!SourceGeneration.Signatures.IsSupported(method))
@@ -173,9 +166,62 @@ public sealed class InterceptedMethodsGenerator : IIncrementalGenerator
         _ => true,
     };
 
-    // A type the generated code can't name, such as a private nested class, is found from the nearest one it can
+    // A type the generated code can't name, such as a private nested class, is found from the nearest one it can. A
+    // generic type is its definition, whose rewritten methods all instantiations share.
     private static string GetTypeExpression(INamedTypeSymbol type, Compilation compilation)
         => compilation.IsSymbolAccessibleWithin(type, compilation.Assembly) || type.ContainingType is null
-            ? SimulacrumEmitter.GetTypeOf(type)
+            ? IsInGenericType(type) ? $"typeof({GetUnboundName(type)})" : SimulacrumEmitter.GetTypeOf(type)
             : $"{GetTypeExpression(type.ContainingType, compilation)}.GetNestedType(\"{type.MetadataName}\", global::System.Reflection.BindingFlags.Public | global::System.Reflection.BindingFlags.NonPublic)!";
+
+    private static bool IsInGenericType(INamedTypeSymbol? type)
+        => type is not null && (type.IsGenericType || IsInGenericType(type.ContainingType));
+
+    private static string GetUnboundName(INamedTypeSymbol type)
+    {
+        var prefix = type.ContainingType is { } containing
+            ? GetUnboundName(containing) + "."
+            : type.ContainingNamespace.IsGlobalNamespace ? "global::" : $"global::{type.ContainingNamespace.ToDisplayString()}.";
+        return type.Arity == 0 ? prefix + type.Name : $"{prefix}{type.Name}<{new string(',', type.Arity - 1)}>";
+    }
+
+    // A type parameter of the declaring type, or of a type it is nested in, is one of the definition's generic arguments,
+    // the outermost type's first
+    private static string GetRuntimeType(ITypeSymbol type, string declaringType)
+    {
+        if (!MentionsTypeParameterOfType(type))
+        {
+            return SimulacrumEmitter.GetRuntimeType(type);
+        }
+
+        return type switch
+        {
+            ITypeParameterSymbol parameter => $"{declaringType}.GetGenericArguments()[{GetPosition(parameter)}]",
+            IArrayTypeSymbol { Rank: 1, IsSZArray: true } array => $"{GetRuntimeType(array.ElementType, declaringType)}.MakeArrayType()",
+            IArrayTypeSymbol array => $"{GetRuntimeType(array.ElementType, declaringType)}.MakeArrayType({array.Rank})",
+            INamedTypeSymbol named => $"typeof({GetUnboundName(named.OriginalDefinition)}).MakeGenericType({string.Join(", ", GetAllTypeArguments(named).Select(t => GetRuntimeType(t, declaringType)))})",
+            _ => SimulacrumEmitter.GetRuntimeType(type),
+        };
+    }
+
+    private static bool MentionsTypeParameterOfType(ITypeSymbol type) => type switch
+    {
+        ITypeParameterSymbol parameter => parameter.TypeParameterKind == TypeParameterKind.Type,
+        IArrayTypeSymbol array => MentionsTypeParameterOfType(array.ElementType),
+        INamedTypeSymbol named => GetAllTypeArguments(named).Any(MentionsTypeParameterOfType),
+        _ => false,
+    };
+
+    private static int GetPosition(ITypeParameterSymbol parameter)
+    {
+        var position = parameter.Ordinal;
+        for (var type = parameter.DeclaringType?.ContainingType; type is not null; type = type.ContainingType)
+        {
+            position += type.Arity;
+        }
+
+        return position;
+    }
+
+    private static IEnumerable<ITypeSymbol> GetAllTypeArguments(INamedTypeSymbol type)
+        => (type.ContainingType is { } containing ? GetAllTypeArguments(containing) : []).Concat(type.TypeArguments);
 }

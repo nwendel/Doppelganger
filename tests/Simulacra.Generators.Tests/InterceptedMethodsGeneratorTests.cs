@@ -84,6 +84,41 @@ public class InterceptedMethodsGeneratorTests
     }
 
     [Fact]
+    public void Generate_MethodsOfGenericTypes_FindThemOnTheDefinition()
+    {
+        var result = Run("""
+            public class Cache<T>
+            {
+                [Count]
+                public T Load(T[] keys, System.Collections.Generic.List<T> values) => keys[0];
+
+                [Count]
+                public static System.Collections.Generic.KeyValuePair<T, U> Pair<U>(T key, U value) => new(key, value);
+
+                public class Entry<V>
+                {
+                    [Count]
+                    public V Read(T key, V value) => value;
+                }
+
+                private sealed class Hidden
+                {
+                    [Count]
+                    private int Run(T key) => 1;
+                }
+            }
+            """);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilationDiagnostics);
+        var source = result.Sources["SimulacraInterception.g.cs"];
+        Assert.Contains("GetInterceptedMethod(typeof(global::Tests.Cache<>), \"Load\", 0, [typeof(global::Tests.Cache<>).GetGenericArguments()[0].MakeArrayType(), typeof(global::System.Collections.Generic.List<>).MakeGenericType(typeof(global::Tests.Cache<>).GetGenericArguments()[0])]), [typeof(global::Tests.CountAttribute)]);", source, StringComparison.Ordinal);
+        Assert.Contains("\"Pair\", 1, [typeof(global::Tests.Cache<>).GetGenericArguments()[0], global::System.Type.MakeGenericMethodParameter(0)]", source, StringComparison.Ordinal);
+        Assert.Contains("GetInterceptedMethod(typeof(global::Tests.Cache<>.Entry<>), \"Read\", 0, [typeof(global::Tests.Cache<>.Entry<>).GetGenericArguments()[0], typeof(global::Tests.Cache<>.Entry<>).GetGenericArguments()[1]])", source, StringComparison.Ordinal);
+        Assert.Contains("typeof(global::Tests.Cache<>).GetNestedType(\"Hidden\", global::System.Reflection.BindingFlags.Public | global::System.Reflection.BindingFlags.NonPublic)!.GetGenericArguments()[0]", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Generate_UnmarkedAttribute_GeneratesNothing()
     {
         var result = Run("""
@@ -133,7 +168,6 @@ public class InterceptedMethodsGeneratorTests
     }
 
     [Theory]
-    [InlineData("public class Service<T> { [Count] public int Run() => 1; }", "methods of generic types")]
     [InlineData("public abstract class Service { [Count] public abstract int Run(); }", "no body")]
     [InlineData("public class Service { [Count] public int Run(System.Span<int> values) => 1; }", "ref structs")]
     [InlineData("public class Service { public int Run() { [Count] static int Local() => 1; return Local(); } }", "local functions")]

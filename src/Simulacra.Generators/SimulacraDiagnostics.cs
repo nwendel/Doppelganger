@@ -83,5 +83,5 @@ internal static class SimulacraDiagnostics
         category: _category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "Only methods with a body can be intercepted, outside generic types, whose arguments and result can be boxed, of types the generated code can name.");
+        description: "Only methods with a body can be intercepted, whose arguments and result can be boxed, of types the generated code can name.");
 }
