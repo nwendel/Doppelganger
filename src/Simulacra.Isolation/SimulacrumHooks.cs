@@ -277,7 +277,7 @@ public static class SimulacrumHooks
             || (_interceptingMarkedCall == -method.Id && method.FindReplacement(instance, true, called)?.ObservedCall is { } observedCall && observedCall(instance));
         _interceptingMarkedCall = 0;
         var replacements = method.FindReplacements(instance, marked, called);
-        var result = replacements.Count > 0
+        var result = replacements.Length > 0
             ? Replace(method, called, instance, replacements, 0, arguments)
             : IsSimulacrum(method, instance)
                 ? CallSimulacrum(method, called, instance, arguments)
@@ -313,12 +313,16 @@ public static class SimulacrumHooks
 
     // Each replacement can pass on to the one before it; after the last, the simulacrum's pipeline or the real method
     // runs
-    private static object? Replace(HookedMethod method, MethodBase called, object? instance, IReadOnlyList<Replacement> replacements, int index, object?[] arguments)
-        => index < replacements.Count
-            ? replacements[index].Invoke(instance, called, arguments, next => Replace(method, called, instance, replacements, index + 1, next))
+    private static object? Replace(HookedMethod method, MethodBase called, object? instance, ImmutableArray<Replacement> replacements, int index, object?[] arguments)
+        => index < replacements.Length
+            ? replacements[index].Invoke(instance, called, arguments, PassOn(method, called, instance, replacements, index + 1))
             : IsSimulacrum(method, instance)
                 ? CallSimulacrum(method, called, instance, arguments)
                 : CallOriginal(instance, method, called, arguments);
+
+    // Apart from Replace, as its closure would be made on every call of it, the last one too
+    private static Func<object?[], object?> PassOn(HookedMethod method, MethodBase called, object? instance, ImmutableArray<Replacement> replacements, int index)
+        => arguments => Replace(method, called, instance, replacements, index, arguments);
 
     private static bool IsSimulacrum(HookedMethod method, object? instance)
         => method.ForSimulacra && !method.Method.IsStatic && instance is not null && FindSimulacrum(instance) is not null;
@@ -347,7 +351,7 @@ public static class SimulacrumHooks
     // changed.
     private static object? CallOriginal(object? instance, HookedMethod method, MethodBase called, object?[] arguments)
     {
-        _bypass = (PassesFirstArgument(method.Method) ? arguments[0] : instance, method.Id);
+        _bypass = (method.PassesFirstArgument ? arguments[0] : instance, method.Id);
         try
         {
             return called.Invoke(instance, arguments);
@@ -377,13 +381,16 @@ public static class SimulacrumHooks
 
     internal sealed class HookedMethod(int id, MethodBase method)
     {
-        private ImmutableList<Replacement> _replacements = [];
+        // Latest first
+        private ImmutableArray<Replacement> _replacements = [];
 
         public int Id { get; } = id;
 
         public MethodBase Method { get; } = method;
 
         public bool ForSimulacra { get; set; }
+
+        public bool PassesFirstArgument { get; } = SimulacrumHooks.PassesFirstArgument(method);
 
         // Of the generic type definition the method is declared on, those of the types it is nested in included
         public int TypeArgumentCount { get; } = method.DeclaringType is { IsGenericTypeDefinition: true } type ? type.GetGenericArguments().Length : 0;
@@ -450,36 +457,39 @@ public static class SimulacrumHooks
         // called is null while the instantiation of a generic type isn't known yet
         public Replacement? FindReplacement(object? instance, bool markedCall, MethodBase? called)
         {
-            var replacements = _replacements;
-
-            for (var i = replacements.Count - 1; i >= 0; i--)
+            foreach (var replacement in _replacements)
             {
-                if (replacements[i].Matches(instance, markedCall, called))
+                if (replacement.Matches(instance, markedCall, called))
                 {
-                    return replacements[i];
+                    return replacement;
                 }
             }
 
             return null;
         }
 
-        // Latest first
-        public IReadOnlyList<Replacement> FindReplacements(object? instance, bool markedCall, MethodBase called)
+        // Latest first. Usually all of them match, which needs no new list.
+        public ImmutableArray<Replacement> FindReplacements(object? instance, bool markedCall, MethodBase called)
         {
             var replacements = _replacements;
-            List<Replacement>? matching = null;
-            for (var i = replacements.Count - 1; i >= 0; i--)
+            ImmutableArray<Replacement>.Builder? matching = null;
+            for (var i = 0; i < replacements.Length; i++)
             {
                 if (replacements[i].Matches(instance, markedCall, called))
                 {
-                    (matching ??= []).Add(replacements[i]);
+                    matching?.Add(replacements[i]);
+                }
+                else if (matching is null)
+                {
+                    matching = ImmutableArray.CreateBuilder<Replacement>();
+                    matching.AddRange(replacements, i);
                 }
             }
 
-            return matching ?? (IReadOnlyList<Replacement>)[];
+            return matching?.ToImmutable() ?? replacements;
         }
 
-        public void Add(Replacement replacement) => ImmutableInterlocked.Update(ref _replacements, static (list, item) => list.Add(item), replacement);
+        public void Add(Replacement replacement) => ImmutableInterlocked.Update(ref _replacements, static (list, item) => list.Insert(0, item), replacement);
 
         public void Remove(Replacement replacement) => ImmutableInterlocked.Update(ref _replacements, static (list, item) => list.Remove(item), replacement);
     }

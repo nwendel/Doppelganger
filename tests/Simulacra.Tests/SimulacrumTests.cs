@@ -277,6 +277,31 @@ public class SimulacrumTests
     }
 
     [Fact]
+    public void InsertBehavior_AfterACall_AppliesToTheNextCall()
+    {
+        var calculator = Simulacrum.Create<ICalculator>(new DefaultBehavior());
+        Assert.Equal(0, calculator.Add(1, 2));
+
+        calculator.InsertBehavior(0, new AnonymousBehavior(static (invocation, next) => invocation.CreateValueReturn(3)));
+
+        Assert.Equal(3, calculator.Add(1, 2));
+    }
+
+    [Fact]
+    public void InsertBehavior_DuringACall_AppliesFromTheNextCall()
+    {
+        var calculator = Simulacrum.Create<ICalculator>(new DefaultBehavior());
+        calculator.InsertBehavior(0, new AnonymousBehavior((invocation, next) =>
+        {
+            calculator.InsertBehavior(1, new AnonymousBehavior(static (invocation, next) => invocation.CreateValueReturn(3)));
+            return next(invocation);
+        }));
+
+        Assert.Equal(0, calculator.Add(1, 2));
+        Assert.Equal(3, calculator.Add(1, 2));
+    }
+
+    [Fact]
     public void RecordingBehavior_RecordsInvocations()
     {
         var recorder = new RecordingBehavior();
